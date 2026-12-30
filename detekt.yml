@@ -1,0 +1,72 @@
+# detekt config for preview-apis, used with --build-upon-default-config.
+# Only deviations from the defaults live here; everything else stays strict.
+build:
+  maxIssues: 0
+
+complexity:
+  CyclomaticComplexMethod:
+    threshold: 20
+    excludes: ['**/compose/**', '**/xml/**']
+  ComplexCondition:
+    excludes: ['**/compose/**', '**/xml/**']
+  LargeClass:
+    excludes: ['**/compose/**', '**/xml/**']
+  LongMethod:
+    threshold: 80
+    excludes: ['**/test/**', '**/*Test*.kt', '**/compose/**', '**/xml/**']
+  LongParameterList:
+    functionThreshold: 9
+    constructorThreshold: 10
+  NestedBlockDepth:
+    threshold: 5
+  TooManyFunctions:
+    thresholdInClasses: 25
+    excludes: ['**/compose/**', '**/xml/**', '**/*Test*.kt']
+    thresholdInInterfaces: 20
+    thresholdInObjects: 25
+    thresholdInEnums: 15
+
+exceptions:
+  TooGenericExceptionCaught:
+    active: false
+  SwallowedException:
+    active: false
+  ThrowingExceptionsWithoutMessageOrCause:
+    active: false
+  InstanceOfCheckForException:
+    active: false
+
+naming:
+  MatchingDeclarationName:
+    active: false
+
+performance:
+  SpreadOperator:
+    active: false
+
+potential-bugs:
+  ImplicitUnitReturnType:
+    active: false
+
+style:
+  MagicNumber:
+    active: false
+  MaxLineLength:
+    maxLineLength: 120
+  ReturnCount:
+    max: 8
+  ThrowsCount:
+    max: 12
+  WildcardImport:
+    active: false
+  ForbiddenComment:
+    active: false
+  LoopWithTooManyJumpStatements:
+    maxJumpCount: 3
+  UnusedPrivateMember:
+    active: true
+# Interpreter dispatch (lexer/parser/evaluator/layout) is table-like by nature:
+# complexity there is data, not tangled control flow. Other rules still apply.
+
+  UseCheckOrError:
+    excludes: ['**/*Test*.kt']
