@@ -88,15 +88,18 @@ private fun PropBag.putColor(key: String, color: ColorValue?) {
     str(key + "Name", color.name)
 }
 
-private fun ColorValue.toUnified(): PropValue = if (name == null) {
-    PropValue.Color(argb and 0xFFFF_FFFFL)
-} else {
-    PropValue.MapVal(
-        mapOf(
-            "argb" to PropValue.Color(argb and 0xFFFF_FFFFL),
-            "name" to PropValue.Str(name),
-        ),
-    )
+private fun ColorValue.toUnified(): PropValue {
+    val colorName = name
+    return if (colorName == null) {
+        PropValue.Color(argb and 0xFFFF_FFFFL)
+    } else {
+        PropValue.MapVal(
+            mapOf(
+                "argb" to PropValue.Color(argb and 0xFFFF_FFFFL),
+                "name" to PropValue.Str(colorName),
+            ),
+        )
+    }
 }
 
 internal fun ComposePropValue.toUnified(): PropValue = when (this) {
