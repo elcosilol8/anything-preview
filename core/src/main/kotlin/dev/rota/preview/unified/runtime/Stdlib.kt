@@ -47,7 +47,7 @@ private fun BindingsBuilder.mathBindings() {
         if (low > high) throw EvalException("clamp: low ($low) must be <= high ($high)")
         Value.Num(value.coerceIn(low, high))
     }
-    `val`("pi", Value.Num(Math.PI))
+    value("pi", Value.Num(Math.PI))
 }
 
 private fun BindingsBuilder.conversionBindings() {

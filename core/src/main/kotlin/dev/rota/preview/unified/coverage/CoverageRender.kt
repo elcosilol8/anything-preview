@@ -147,8 +147,11 @@ public fun CoverageReport.toJson(): String {
     CoverageLevel.entries.forEachIndexed { index, level ->
         val comma = if (index == CoverageLevel.entries.lastIndex) "" else ","
         out.appendLine(
-            "    {\"level\": ${jsonString(level.code)}, \"title\": ${jsonString(level.title)}, " +
-                "\"proven\": ${provenCountAt(level)}, \"percent\": ${jsonNumber(percentAt(level))}}$comma",
+            """    {"level": """ +
+                """${jsonString(level.code)}, "title": """ +
+                """${jsonString(level.title)}, "proven": """ +
+                """${provenCountAt(level)}, "percent": """ +
+                """${jsonNumber(percentAt(level))}}$comma""",
         )
     }
     out.appendLine("  ],")
@@ -158,8 +161,10 @@ public fun CoverageReport.toJson(): String {
         val comma = if (index == sorted.lastIndex) "" else ","
         val proven = result.provenLevels.sortedBy { it.rank }.joinToString(", ") { jsonString(it.code) }
         out.appendLine(
-            "    {\"id\": ${jsonString(result.entry.id)}, \"category\": ${jsonString(result.entry.category)}, " +
-                "\"provenLevels\": [$proven]}$comma",
+            """    {"id": """ +
+                """${jsonString(result.entry.id)}, "category": """ +
+                """${jsonString(result.entry.category)}, "provenLevels": """ +
+                """[$proven]}$comma""",
         )
     }
     out.appendLine("  ],")
@@ -168,10 +173,13 @@ public fun CoverageReport.toJson(): String {
         val comma = if (index == rejected.lastIndex) "" else ","
         val e = item.evidence
         out.appendLine(
-            "    {\"entry\": ${jsonString(e.entryId)}, \"level\": ${jsonString(e.level.code)}, " +
-                "\"test\": ${jsonString(e.testId)}, \"oracle\": ${jsonString(e.oracleId)}, " +
-                "\"oracleKind\": ${jsonString(e.oracleKind.name)}, " +
-                "\"reason\": ${jsonString(item.rejection.message)}}$comma",
+            """    {"entry": """ +
+                """${jsonString(e.entryId)}, "level": """ +
+                """${jsonString(e.level.code)}, "test": """ +
+                """${jsonString(e.testId)}, "oracle": """ +
+                """${jsonString(e.oracleId)}, "oracleKind": """ +
+                """${jsonString(e.oracleKind.name)}, "reason": """ +
+                """${jsonString(item.rejection.message)}}$comma""",
         )
     }
     out.appendLine("  ]")
@@ -188,8 +196,10 @@ public fun CoverageSummary.toJson(): String {
     CoverageLevel.entries.forEachIndexed { index, level ->
         val comma = if (index == CoverageLevel.entries.lastIndex) "" else ","
         out.appendLine(
-            "    {\"level\": ${jsonString(level.code)}, \"proven\": ${provenCountAt(level)}, " +
-                "\"percent\": ${jsonNumber(percentAt(level))}}$comma",
+            """    {"level": """ +
+                """${jsonString(level.code)}, "proven": """ +
+                """${provenCountAt(level)}, "percent": """ +
+                """${jsonNumber(percentAt(level))}}$comma""",
         )
     }
     out.appendLine("  ],")

@@ -155,68 +155,89 @@ class CoverageBoundaryTest {
         val out = StringBuilder(source.length)
         var i = 0
         while (i < source.length) {
-            when {
-                source.startsWith("/*", i) -> {
-                    var depth = 1
-                    i += 2
-                    while (i < source.length && depth > 0) {
-                        when {
-                            source.startsWith("/*", i) -> {
-                                depth++
-                                i += 2
-                            }
-                            source.startsWith("*/", i) -> {
-                                depth--
-                                i += 2
-                            }
-                            else -> {
-                                if (source[i] == '\n') out.append('\n')
-                                i++
-                            }
-                        }
-                    }
-                    out.append(' ')
-                }
-                source.startsWith("//", i) -> {
-                    while (i < source.length && source[i] != '\n') i++
-                }
-                source.startsWith("\"\"\"", i) -> {
-                    i += 3
-                    while (i < source.length && !source.startsWith("\"\"\"", i)) {
-                        if (source[i] == '\n') out.append('\n')
-                        i++
-                    }
-                    i = minOf(i + 3, source.length)
-                    out.append("\"\"")
-                }
-                source[i] == '"' -> {
-                    i++
-                    while (i < source.length && source[i] != '"' && source[i] != '\n') {
-                        if (source[i] == '\\') i++
-                        i++
-                    }
-                    i = minOf(i + 1, source.length)
-                    out.append("\"\"")
-                }
-                source[i] == '\'' -> {
-                    // Char literal only if it closes on the same line shortly;
-                    // otherwise it is an apostrophe in code-adjacent text.
-                    val close = source.indexOf('\'', i + 1)
-                    if (close in (i + 1)..(i + 4) && !source.substring(i, close).contains('\n')) {
-                        i = close + 1
-                        out.append("' '")
-                    } else {
-                        out.append(source[i])
-                        i++
-                    }
-                }
+            i = when {
+                source.startsWith("/*", i) -> stripBlockComment(source, i, out)
+                source.startsWith("//", i) -> stripLineComment(source, i)
+                source.startsWith("\"\"\"", i) -> stripRawString(source, i, out)
+                source[i] == '"' -> stripQuotedString(source, i, out)
+                source[i] == '\'' -> stripCharLiteral(source, i, out)
                 else -> {
                     out.append(source[i])
-                    i++
+                    i + 1
                 }
             }
         }
         return out.toString()
+    }
+
+    /** Skips a (possibly nested) block comment starting at [start]; newlines
+     * inside it are kept in [out]. Returns the index just past the comment. */
+    private fun stripBlockComment(source: String, start: Int, out: StringBuilder): Int {
+        var depth = 1
+        var i = start + 2
+        while (i < source.length && depth > 0) {
+            when {
+                source.startsWith("/*", i) -> {
+                    depth++
+                    i += 2
+                }
+                source.startsWith("*/", i) -> {
+                    depth--
+                    i += 2
+                }
+                else -> {
+                    if (source[i] == '\n') out.append('\n')
+                    i++
+                }
+            }
+        }
+        out.append(' ')
+        return i
+    }
+
+    /** Skips a line comment starting at [start]; the newline itself is kept
+     * by the caller loop. Returns the index of the newline (or the end). */
+    private fun stripLineComment(source: String, start: Int): Int {
+        var i = start
+        while (i < source.length && source[i] != '\n') i++
+        return i
+    }
+
+    /** Skips a raw string starting at [start], keeping its newlines in [out]
+     * and writing an empty string literal in its place. */
+    private fun stripRawString(source: String, start: Int, out: StringBuilder): Int {
+        var i = start + 3
+        while (i < source.length && !source.startsWith("\"\"\"", i)) {
+            if (source[i] == '\n') out.append('\n')
+            i++
+        }
+        out.append("\"\"")
+        return minOf(i + 3, source.length)
+    }
+
+    /** Skips an escaped string literal starting at [start], writing an empty
+     * string literal in its place. */
+    private fun stripQuotedString(source: String, start: Int, out: StringBuilder): Int {
+        var i = start + 1
+        while (i < source.length && source[i] != '"' && source[i] != '\n') {
+            if (source[i] == '\\') i++
+            i++
+        }
+        out.append("\"\"")
+        return minOf(i + 1, source.length)
+    }
+
+    /** Skips a char literal starting at [start] when it closes on the same
+     * line shortly; otherwise the quote is an apostrophe and is kept. */
+    private fun stripCharLiteral(source: String, start: Int, out: StringBuilder): Int {
+        val close = source.indexOf('\'', start + 1)
+        return if (close in (start + 1)..(start + 4) && !source.substring(start, close).contains('\n')) {
+            out.append("' '")
+            close + 1
+        } else {
+            out.append(source[start])
+            start + 1
+        }
     }
 
     /**

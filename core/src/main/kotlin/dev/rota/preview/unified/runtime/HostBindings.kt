@@ -11,11 +11,11 @@ public annotation class BindingsDsl
  *
  * ```
  * val bindings = bindings {
- *     `val`("pi", Value.Num(3.14159))
+ *     value("pi", Value.Num(3.14159))
  *     fnNum2("dp") { value, density -> value * density }
  *     fn("color") { _, args -> makeColor(args) }
  *     namespace("theme") {
- *         `val`("primary", primaryColor)
+ *         value("primary", primaryColor)
  *         fnStr("resolve") { name -> resolveThemeColor(name) }
  *     }
  * }
@@ -74,13 +74,13 @@ public class BindingsBuilder internal constructor() {
         values[name] = value
     }
 
-    /** Registers a plain value: `` `val`("pi", Value.Num(3.14159)) ``. */
-    public fun `val`(name: String, value: Value) {
+    /** Registers a plain value: `value("pi", Value.Num(3.14159))`. */
+    public fun value(name: String, value: Value) {
         put(name, value)
     }
 
     /** Registers a plain Kotlin value, converted with [Value.of]. */
-    public fun `val`(name: String, value: Any?) {
+    public fun value(name: String, value: Any?) {
         put(name, Value.of(value))
     }
 

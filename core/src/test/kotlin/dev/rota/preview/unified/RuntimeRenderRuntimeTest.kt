@@ -160,11 +160,11 @@ class RuntimeRenderRuntimeTest {
     @Test
     fun `bindings DSL registers values functions namespaces and typed helpers`() {
         val host = bindings {
-            `val`("density", 2.0)
+            value("density", 2.0)
             fnNum2("dp") { value, density -> value * density }
             fnStr("shout") { it.uppercase() + "!" }
             namespace("theme") {
-                `val`("name", "light")
+                value("name", "light")
                 fn1("resolve") { _, arg -> Value.Str("color:${(arg as Value.Str).value}") }
             }
         }
@@ -176,18 +176,18 @@ class RuntimeRenderRuntimeTest {
 
         assertThrows(IllegalArgumentException::class.java) {
             bindings {
-                `val`("x", 1)
-                `val`("x", 2)
+                value("x", 1)
+                value("x", 2)
             }
         }
-        val merged = host.plus(bindings { `val`("extra", true) })
+        val merged = host.plus(bindings { value("extra", true) })
         assertTrue("extra" in merged)
         assertThrows(IllegalArgumentException::class.java) {
-            host.plus(bindings { `val`("density", 3.0) })
+            host.plus(bindings { value("density", 3.0) })
         }
         assertEquals(
             Value.Num(3.0),
-            Evaluator(host.plus(bindings { `val`("density", 3.0) }, replace = true))
+            Evaluator(host.plus(bindings { value("density", 3.0) }, replace = true))
                 .evaluate("density"),
         )
     }
@@ -232,7 +232,7 @@ class RuntimeRenderRuntimeTest {
         val colorValue = color.toValue()
         assertEquals(color, colorValue.toPropValue())
         val evaluator = Evaluator(
-            bindings { `val`("primary", colorValue) }.plus(irBindings()),
+            bindings { value("primary", colorValue) }.plus(irBindings()),
         )
         assertEquals(Value.Num(0x67.toDouble()), evaluator.evaluate("primary.red"))
         assertEquals(Value.Str("#FF6750A4"), evaluator.evaluate("primary.hex"))
@@ -249,7 +249,7 @@ class RuntimeRenderRuntimeTest {
         assertEquals(dim, dim.toValue().toPropValue())
         assertEquals(
             Value.Num(16.0),
-            Evaluator(bindings { `val`("pad", dim.toValue()) }).evaluate("pad.dp"),
+            Evaluator(bindings { value("pad", dim.toValue()) }).evaluate("pad.dp"),
         )
         assertEquals(
             PropValue.Ref(RefKind("color"), "primary"),
