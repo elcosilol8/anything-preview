@@ -170,17 +170,27 @@ private val ROW_KINDS = setOf(
 )
 
 private val DRAWER_KINDS = setOf(
-    "ModalNavigationDrawer", "DismissibleNavigationDrawer",
+    "ModalNavigationDrawer",
+    "DismissibleNavigationDrawer",
     "PermanentNavigationDrawer",
 )
 
 private val PLACEHOLDER_KINDS = setOf(
-    "DatePicker", "DateRangePicker", "TimePicker", "Canvas", "AndroidView",
+    "DatePicker",
+    "DateRangePicker",
+    "TimePicker",
+    "Canvas",
+    "AndroidView",
 )
 
 private val OVERLAY_KINDS = setOf(
-    "AlertDialog", "Dialog", "ModalBottomSheet", "DatePickerDialog",
-    "DropdownMenu", "ExposedDropdownMenu", "SnackbarHost",
+    "AlertDialog",
+    "Dialog",
+    "ModalBottomSheet",
+    "DatePickerDialog",
+    "DropdownMenu",
+    "ExposedDropdownMenu",
+    "SnackbarHost",
 )
 
 @Composable
@@ -328,15 +338,12 @@ private fun RenderTextField(node: UiNode.Generic, modifier: Modifier, onAction: 
     }
 }
 
-private fun UiNode.Generic.propText(name: String): String? =
-    (props[name] as? PropValue.Str)?.value
+private fun UiNode.Generic.propText(name: String): String? = (props[name] as? PropValue.Str)?.value
         ?: (props[name] as? PropValue.EnumVal)?.path
 
-private fun UiNode.Generic.boolProp(name: String): Boolean? =
-    (props[name] as? PropValue.Bool)?.value
+private fun UiNode.Generic.boolProp(name: String): Boolean? = (props[name] as? PropValue.Bool)?.value
 
-private fun UiNode.Generic.numProp(name: String): Double? =
-    (props[name] as? PropValue.Num)?.value
+private fun UiNode.Generic.numProp(name: String): Double? = (props[name] as? PropValue.Num)?.value
 
 @Composable
 private fun RenderLeaf(node: UiNode, modifier: Modifier, onAction: (String) -> Unit) {
