@@ -64,12 +64,14 @@ public sealed interface ClaimRejection {
     }
 
     /** Passing evidence, but against a non-external oracle above L0. */
-    public data class OracleNotExternal(public val level: FidelityLevel, public val oracleKind: OracleKind) : ClaimRejection {
+    public data class OracleNotExternal(public val level: FidelityLevel, public val oracleKind: OracleKind) :
+        ClaimRejection {
         override val message: String
             get() = "${level.code} requires an external oracle; $oracleKind evidence is observed, not counted"
     }
 
-    public data class EvidenceForOtherEntry(public val claimedId: String, public val evidenceId: String) : ClaimRejection {
+    public data class EvidenceForOtherEntry(public val claimedId: String, public val evidenceId: String) :
+        ClaimRejection {
         override val message: String
             get() = "evidence is for '$evidenceId', not for claimed entry '$claimedId'"
     }
