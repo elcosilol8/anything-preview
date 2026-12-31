@@ -358,6 +358,5 @@ public object ComposePreviewBridge {
         return result.rootOrNull?.count() ?: -1
     }
 
-    public fun isSuccess(source: String): Boolean =
-        composeSource(source).isSuccess
+    public fun isSuccess(source: String): Boolean = composeSource(source).isSuccess
 }

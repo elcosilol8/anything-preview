@@ -40,13 +40,13 @@ jobs:
             "platforms;android-37.1" "build-tools;37.0.0"
 
       - name: ktlint
-        run: ./gradlew ktlintCheck --no-daemon
+        run: ./gradlew ktlintCheck --no-daemon --continue
 
       - name: detekt
-        run: ./gradlew detekt --no-daemon
+        run: ./gradlew detekt --no-daemon --continue
 
       - name: Unit tests (core suite + androidApp)
-        run: ./gradlew :core:test :androidApp:testDebugUnitTest --no-daemon
+        run: ./gradlew :core:test :androidApp:testDebugUnitTest --no-daemon --continue
 
       - name: Assemble debug APK
         run: ./gradlew :androidApp:assembleDebug --no-daemon
