@@ -18,7 +18,8 @@ import org.junit.jupiter.api.Test
  *
  * - `ir` imports nothing from `dev.rotalexdev.anything.preview` (outside `ir` itself)
  * - `spi` -> `ir`; `dsl` -> `ir, spi`; `runtime` -> `ir`; `render` -> `ir`
- * - `frontends` -> `ir, spi, xml, compose` (the legacy interpreters)
+ * - `frontends` -> `ir, spi, render, xml, compose` (legacy interpreters +
+ *   the bounds layout pass; render itself only depends on `ir`, no cycle)
  * - `coverage` -> `ir, spi`
  * - nobody inside `unified` imports `frontends` (only the app / registry
  *   wiring outside `unified` may), which the rules above already imply
@@ -39,7 +40,7 @@ class CoverageBoundaryTest {
         "dsl" to setOf("ir", "spi"),
         "runtime" to setOf("ir"),
         "render" to setOf("ir"),
-        "frontends" to setOf("ir", "spi", "xml", "compose"),
+        "frontends" to setOf("ir", "spi", "render", "xml", "compose"),
         "coverage" to setOf("ir", "spi"),
     )
 
