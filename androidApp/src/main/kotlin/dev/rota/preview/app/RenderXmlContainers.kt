@@ -29,6 +29,7 @@ import dev.rota.preview.xml.ChipGroupNode
 import dev.rota.preview.xml.GridLayoutNode
 import dev.rota.preview.xml.LinearNode
 import dev.rota.preview.xml.Orientation
+import dev.rota.preview.xml.RadioGroupNode
 import dev.rota.preview.xml.TableRowNode
 import dev.rota.preview.xml.UnknownNode
 
@@ -113,6 +114,17 @@ internal fun RenderTableRow(node: TableRowNode, modifier: Modifier) {
     Row(modifier.fillMaxWidth()) {
         node.children.forEach { child ->
             Box(Modifier.weight(1f)) { RenderXmlNode(child) }
+        }
+    }
+}
+
+@Composable
+internal fun RenderRadioGroup(node: RadioGroupNode, modifier: Modifier) {
+    if (node.orientation == Orientation.VERTICAL) {
+        Column(modifier) { node.children.forEach { RenderXmlNode(it) } }
+    } else {
+        Row(modifier, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            node.children.forEach { RenderXmlNode(it) }
         }
     }
 }
