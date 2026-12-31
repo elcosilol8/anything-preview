@@ -42,4 +42,3 @@ internal fun ArrangementToken.toPropValue(): PropValue = when (this) {
     is ArrangementToken.Named -> PropValue.EnumVal("Arrangement", name)
     else -> PropValue.EnumVal("Arrangement", this::class.simpleName ?: toString())
 }
-
