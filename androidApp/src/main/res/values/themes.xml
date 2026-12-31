@@ -1,4 +1,4 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <style name="Theme.PreviewApis" parent="android:Theme.Material.NoActionBar" />
+    <style name="Theme.AnythingPreview" parent="android:Theme.Material.NoActionBar" />
 </resources>

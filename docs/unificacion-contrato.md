@@ -1,4 +1,4 @@
-# Unificación preview-apis — contrato entre carriles
+# Unificación anything-preview — contrato entre carriles
 
 Objetivo (Jessica, 2026-12-31): algo real y bien hecho, orgullo open
 source, sin importar si lleva 200k o 300k líneas. Calidad > conteo:

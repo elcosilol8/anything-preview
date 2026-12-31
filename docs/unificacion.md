@@ -1,4 +1,4 @@
-# Unificación preview-apis
+# Unificación anything-preview
 
 Una sola superficie de preview para cualquier frontend: un IR único y
 abierto, un SPI de frontend registrable, y cobertura medida contra un
@@ -208,15 +208,9 @@ val result = preview(registry.require(FrontendId("acme-html"))) {
   sentido cuando el IR sea la única superficie que consumen la app y los
   frontends; mover todo de golpe antes de eso es riesgo sin beneficio.
   Hasta entonces, el test de fronteras es la puerta.
-- **Licencia: pendiente de decisión de Jessica.** El repo no tiene
-  archivo `LICENSE`. Sin licencia, aunque el repositorio sea público,
-  nadie tiene permiso legal de usar, copiar o contribuir al código
-  (queda bajo copyright por defecto), y "orgullo open source" no se
-  sostiene. Qué licencia adoptar — permisiva, copyleft, u otra — es una
-  decisión de la autora y este documento no la toma. Hasta que se
-  decida, no asumir que el código es reutilizable por terceros. (La
-  referencia conceptual a CodeAssist es GPL-3.0 y no se copió código;
-  eso no obliga ni sugiere una licencia para este proyecto.)
+- **Licencia: Apache-2.0.** Decidida por Jessica el 2026-12-31; el texto
+  completo está en `LICENSE` en la raíz del repo. (La referencia
+  conceptual a CodeAssist es GPL-3.0 y no se copió código.)
 - **Evidencia real contra oráculo externo.** La maquinaria de cobertura
   está; la evidencia L1+ de los frontends XML/Compose contra un oráculo
   externo (layoutlib/dispositivo) todavía no se produjo en el formato

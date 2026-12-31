@@ -1,4 +1,4 @@
-# detekt 2.0 config for preview-apis, used with buildUponDefaultConfig.
+# detekt 2.0 config for anything-preview, used with buildUponDefaultConfig.
 # Only deviations from the defaults live here; everything else stays strict.
 # Migrated from the 1.23 schema: threshold* -> allowed*, build.maxIssues
 # dropped (the Gradle task fails on any issue), UseCheckOrError removed

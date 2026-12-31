@@ -1,4 +1,9 @@
-# preview-apis — APIs propias estilo CodeAssist, sin copiar GPL
+# anything-preview
+
+**Preview de cualquier UI desde su fuente**: intérpretes propios en Kotlin
+para layout XML de Android y Compose, sobre un IR único con frontends
+registrables — la idea es que mañana entre cualquier framework sin tocar
+el core. Antes se llamaba `preview-apis`.
 
 Implementación original en Kotlin puro (cero dependencias obligatorias en
 `core`), referencia conceptual de CodeAssist (GPL-3.0): ni una línea copiada.
@@ -107,7 +112,7 @@ es anterior a Kotlin 2.5 y al Kotlin built-in de AGP 9).
 
 GitHub Actions (`.github/workflows/ci.yml`) en cada push a `main` y PR:
 ktlint, detekt, tests de ambos módulos, `assembleDebug` y el APK debug como
-artifact (`preview-apis-debug-apk-<sha>`).
+artifact (`anything-preview-debug-apk-<sha>`).
 
 ## Dónde encaja (separado por repo)
 - Lutter: 01/02 preview XML+Compose, 03 edición incremental, 04 fixes del
@@ -128,6 +133,10 @@ por frontend con denominador declarado y evidencia contra oráculo
 paquetes las vigila un test que lee las fuentes.
 
 Arquitectura destino, cómo agregar un frontend nuevo y qué falta todavía
-(módulos Gradle, evidencia real contra oráculo, licencia pendiente de
-decisión): `docs/unificacion.md`. Contrato entre carriles:
-`docs/unificacion-contrato.md`.
+(módulos Gradle, evidencia real contra oráculo): `docs/unificacion.md`.
+Contrato entre carriles: `docs/unificacion-contrato.md`.
+
+## Licencia
+
+Licensed under the Apache License, Version 2.0. Ver [`LICENSE`](LICENSE)
+para el texto completo.

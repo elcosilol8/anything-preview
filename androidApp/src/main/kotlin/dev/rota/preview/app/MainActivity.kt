@@ -62,7 +62,7 @@ public fun PreviewStudioApp() {
     val studio = remember { PreviewStudio() }
     var tab by remember { mutableIntStateOf(0) }
     Scaffold(
-        topBar = { TopAppBar(title = { Text("preview-apis") }) },
+        topBar = { TopAppBar(title = { Text("anything-preview") }) },
     ) { padding ->
         Column(Modifier.fillMaxSize().padding(padding)) {
             TabRow(selectedTabIndex = tab) {

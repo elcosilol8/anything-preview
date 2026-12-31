@@ -22,7 +22,7 @@ public object Samples {
             Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 Card {
                     Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Text("preview-apis", fontSize = 20.sp, fontWeight = FontWeight.Bold)
+                        Text("anything-preview", fontSize = 20.sp, fontWeight = FontWeight.Bold)
                         Text("Intérprete Compose propio, determinista y sin dependencias.")
                         HorizontalDivider()
                         Row(horizontalArrangement = Arrangement.SpaceBetween) {
@@ -94,7 +94,7 @@ public object Samples {
                 <TextView
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
-                    android:text="preview-apis XML"
+                    android:text="anything-preview XML"
                     android:textSize="20sp"
                     android:textStyle="bold" />
                 <TextView

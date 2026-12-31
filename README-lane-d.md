@@ -1,4 +1,4 @@
-# preview-apis — lane D (APIs 7, 9, 10 + DSL + build)
+# anything-preview — lane D (APIs 7, 9, 10 + DSL + build)
 
 Kotlin puro, cero dependencias obligatorias. Solo JDK para el cache en
 disco (`FileTaskCache`), el pool paralelo opcional y el build script.
@@ -70,7 +70,7 @@ kotlin build.main.kts clean
 - Tests: compila `src/test` y corre cada `fun main` runner descubierto.
 - ktlint (`~/workspace/tools/ktlint-detekt/ktlint`, `--format` para
   autofix) y detekt (jar con JRE 21, `detekt.yml` sobre defaults).
-- Zip determinista en `build/preview-apis.zip`; reporte en
+- Zip determinista en `build/anything-preview.zip`; reporte en
   `build/report.json`.
 - Libs externas: el core no necesita ninguna. El ejemplo opcional
   `deps/serialization-json.main.kts` resuelve

@@ -12,5 +12,5 @@ dependencyResolutionManagement {
         mavenCentral()
     }
 }
-rootProject.name = "preview-apis"
+rootProject.name = "anything-preview"
 include(":core", ":androidApp")

@@ -322,7 +322,7 @@ private fun executorTests() {
         assertEquals("0,1,2,3,4,5,6,7", result.outputs(TaskId("join")).text("joined"))
     }
     test("file cache survives a new executor and ignores corruption") {
-        val directory = File(System.getProperty("java.io.tmpdir"), "preview-apis-test-${System.nanoTime()}")
+        val directory = File(System.getProperty("java.io.tmpdir"), "anything-preview-test-${System.nanoTime()}")
         try {
             var runs = 0
             fun buildGraph(): TaskGraph = taskGraph {

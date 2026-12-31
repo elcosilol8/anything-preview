@@ -26,7 +26,7 @@ public data class CorpusCase(
     /** Surface entry ids this case exercises (see engine.coverage). */
     public val entryIds: List<String> = emptyList(),
     /** Where the snippet pattern comes from; honesty about provenance. */
-    public val origin: String = "hand-written for preview-apis corpus",
+    public val origin: String = "hand-written for anything-preview corpus",
     public val tags: Set<String> = emptySet(),
 ) {
     init {

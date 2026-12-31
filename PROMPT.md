@@ -1,5 +1,5 @@
 # Prompt de integración
-Integrá preview-apis en el repo destino sin copiar código GPL de CodeAssist.
+Integrá anything-preview en el repo destino sin copiar código GPL de CodeAssist.
 Rama nueva desde la destino, PR encadenados sobre rama de integración y un PR
 final. Sin diferidos ni @Ignore nuevos; no borrar/renombrar tests nombrados.
 Verificá con Gradle/CI reales del repo. Este repo ya compila con Gradle
