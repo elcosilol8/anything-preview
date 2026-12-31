@@ -333,8 +333,7 @@ internal class OnGloballyPositionedModifier(private val callback: (LayoutCoordin
 public fun Modifier.onSizeChanged(onSizeChanged: (IntSize) -> Unit): Modifier =
     this then OnSizeChangedModifier(onSizeChanged)
 
-internal class OnSizeChangedModifier(private val callback: (IntSize) -> Unit) :
-    LayoutAwareModifier {
+internal class OnSizeChangedModifier(private val callback: (IntSize) -> Unit) : LayoutAwareModifier {
     private var lastSize: IntSize? = null
 
     override fun onPlaced(coordinates: LayoutCoordinates) {

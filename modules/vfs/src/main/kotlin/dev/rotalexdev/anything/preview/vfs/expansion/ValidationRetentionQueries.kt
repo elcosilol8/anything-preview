@@ -812,11 +812,8 @@ public object VfsQueries {
         .map { it.path }
 
     /** Largest [limit] files under [root]. */
-    public fun largest(
-        vfs: VirtualFileSystem,
-        root: VPath = VPath.ROOT,
-        limit: Int = 20,
-    ): List<VfsStat> = vfs.walk(root).sortedByDescending { it.sizeBytes }.take(limit)
+    public fun largest(vfs: VirtualFileSystem, root: VPath = VPath.ROOT, limit: Int = 20): List<VfsStat> =
+        vfs.walk(root).sortedByDescending { it.sizeBytes }.take(limit)
 
     /** Empty files under [root]. */
     public fun emptyFiles(vfs: VirtualFileSystem, root: VPath = VPath.ROOT): List<VPath> =

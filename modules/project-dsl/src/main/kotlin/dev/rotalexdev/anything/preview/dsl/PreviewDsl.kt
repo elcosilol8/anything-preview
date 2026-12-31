@@ -9,8 +9,8 @@ import dev.rotalexdev.anything.preview.analysis.LambdaAnalyzer
 import dev.rotalexdev.anything.preview.analysis.defaultAnalyzers
 import dev.rotalexdev.anything.preview.tasks.TaskGraph
 import dev.rotalexdev.anything.preview.tasks.TaskGraphBuilder
-import dev.rotalexdev.anything.preview.tasks.taskGraph
 import dev.rotalexdev.anything.preview.tasks.TaskInputsBuilder
+import dev.rotalexdev.anything.preview.tasks.taskGraph
 import dev.rotalexdev.anything.preview.vfs.InMemoryVfs
 import dev.rotalexdev.anything.preview.vfs.VPath
 import dev.rotalexdev.anything.preview.vfs.VirtualFileSystem

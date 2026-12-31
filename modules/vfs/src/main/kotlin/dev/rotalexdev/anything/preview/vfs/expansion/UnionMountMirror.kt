@@ -8,7 +8,6 @@ import dev.rotalexdev.anything.preview.vfs.VfsException
 import dev.rotalexdev.anything.preview.vfs.VfsListener
 import dev.rotalexdev.anything.preview.vfs.VfsNodeKind
 import dev.rotalexdev.anything.preview.vfs.VfsSnapshot
-import VfsStat
 import dev.rotalexdev.anything.preview.vfs.VfsStat
 import dev.rotalexdev.anything.preview.vfs.VfsSubscription
 import dev.rotalexdev.anything.preview.vfs.VirtualFileSystem
@@ -126,8 +125,7 @@ public class UnionVfs(lowerLayers: List<VirtualFileSystem>, private val top: Ove
 
     override fun eventsSince(sinceSeq: Long): List<VfsEvent> = top.eventsSince(sinceSeq)
 
-    override fun watch(listener: VfsListener): VfsSubscription =
-        top.watch(listener)
+    override fun watch(listener: VfsListener): VfsSubscription = top.watch(listener)
 
     override fun snapshot(root: VPath): VfsSnapshot {
         val hashes = LinkedHashMap<VPath, String>()
@@ -496,8 +494,7 @@ public class OverlayStackVfs(private val base: VirtualFileSystem) : VirtualFileS
 
     override fun eventsSince(sinceSeq: Long): List<VfsEvent> = top().eventsSince(sinceSeq)
 
-    override fun watch(listener: VfsListener): VfsSubscription =
-        top().watch(listener)
+    override fun watch(listener: VfsListener): VfsSubscription = top().watch(listener)
 
     override fun snapshot(root: VPath): VfsSnapshot = top().snapshot(root)
 }

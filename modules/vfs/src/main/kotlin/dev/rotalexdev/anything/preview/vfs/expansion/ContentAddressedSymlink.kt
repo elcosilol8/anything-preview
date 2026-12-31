@@ -8,7 +8,6 @@ import dev.rotalexdev.anything.preview.vfs.VfsException
 import dev.rotalexdev.anything.preview.vfs.VfsListener
 import dev.rotalexdev.anything.preview.vfs.VfsNodeKind
 import dev.rotalexdev.anything.preview.vfs.VfsSnapshot
-import VfsStat
 import dev.rotalexdev.anything.preview.vfs.VfsStat
 import dev.rotalexdev.anything.preview.vfs.VfsSubscription
 import dev.rotalexdev.anything.preview.vfs.VirtualFileSystem
@@ -192,8 +191,7 @@ public class ContentAddressedVfs : VirtualFileSystem {
 
     override fun eventsSince(sinceSeq: Long): List<VfsEvent> = index.eventsSince(sinceSeq)
 
-    override fun watch(listener: VfsListener): VfsSubscription =
-        index.watch(listener)
+    override fun watch(listener: VfsListener): VfsSubscription = index.watch(listener)
 
     override fun snapshot(root: VPath): VfsSnapshot = synchronized(this) {
         VfsSnapshot(
