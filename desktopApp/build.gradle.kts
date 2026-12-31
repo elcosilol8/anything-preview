@@ -24,11 +24,9 @@ kotlin {
                 srcDir("../androidApp/src/main/kotlin")
                 exclude("**/MainActivity.kt")
             }
-            resources {
-                // Generated aboutlibraries.json (see below) joins the
-                // classpath root, where LibrariesJson loads it.
-                srcDir(layout.buildDirectory.dir("generated/aboutlibraries").get().asFile)
-            }
+            // Generated aboutlibraries.json (see below) joins the
+            // classpath root, where LibrariesJson loads it.
+            resources.srcDir(layout.buildDirectory.dir("generated/aboutlibraries").get().asFile)
         }
     }
 }
