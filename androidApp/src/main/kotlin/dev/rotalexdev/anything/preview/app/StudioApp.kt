@@ -38,6 +38,7 @@ import kotlinx.serialization.modules.SerializersModule
 import kotlinx.serialization.modules.polymorphic
 import kotlinx.serialization.modules.subclass
 import org.koin.compose.KoinApplication
+import org.koin.dsl.koinConfiguration
 import org.koin.compose.koinInject
 
 /**
@@ -58,7 +59,7 @@ import org.koin.compose.koinInject
  */
 @Composable
 public fun PreviewStudioApp(produceSettingsFile: () -> File) {
-    KoinApplication(application = { modules(appModule(produceSettingsFile)) }) {
+    KoinApplication(configuration = koinConfiguration { modules(appModule(produceSettingsFile)) }) {
         val repository = koinInject<SettingsRepository>()
         val controller = koinInject<StudioController>()
         val settings by repository.settings.collectAsState()

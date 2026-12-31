@@ -65,8 +65,8 @@ public object SettingsSerializer : Serializer<SettingsProto> {
         throw CorruptionException("Settings file is not a valid SettingsProto", error)
     }
 
-    override suspend fun writeTo(value: SettingsProto, output: OutputStream) {
-        output.write(SettingsProto.ADAPTER.encode(value))
+    override suspend fun writeTo(t: SettingsProto, output: OutputStream) {
+        output.write(SettingsProto.ADAPTER.encode(t))
     }
 }
 
