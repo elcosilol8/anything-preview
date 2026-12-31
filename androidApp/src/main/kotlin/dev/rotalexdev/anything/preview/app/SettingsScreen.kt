@@ -249,12 +249,7 @@ private fun DataSection(onResetRequest: () -> Unit, onOpenAbout: () -> Unit, onO
 }
 
 @Composable
-private fun SwitchRow(
-    title: String,
-    description: String,
-    checked: Boolean,
-    onCheckedChange: (Boolean) -> Unit,
-) {
+private fun SwitchRow(title: String, description: String, checked: Boolean, onCheckedChange: (Boolean) -> Unit) {
     ListItem(
         headlineContent = { Text(title) },
         supportingContent = { Text(description) },

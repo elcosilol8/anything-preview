@@ -96,11 +96,7 @@ private val StudioNavConfiguration = SavedStateConfiguration {
 }
 
 @Composable
-private fun StudioNavigation(
-    controller: StudioController,
-    repository: SettingsRepository,
-    settings: AppSettings,
-) {
+private fun StudioNavigation(controller: StudioController, repository: SettingsRepository, settings: AppSettings) {
     val backStack = rememberNavBackStack(StudioNavConfiguration, StudioRoute)
     val scope = rememberCoroutineScope()
     ApplyInitialSettings(controller, settings)
