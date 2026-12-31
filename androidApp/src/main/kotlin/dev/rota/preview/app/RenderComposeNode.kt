@@ -339,7 +339,7 @@ private fun RenderTextField(node: UiNode.Generic, modifier: Modifier, onAction: 
 }
 
 private fun UiNode.Generic.propText(name: String): String? = (props[name] as? PropValue.Str)?.value
-        ?: (props[name] as? PropValue.EnumVal)?.path
+    ?: (props[name] as? PropValue.EnumVal)?.path
 
 private fun UiNode.Generic.boolProp(name: String): Boolean? = (props[name] as? PropValue.Bool)?.value
 
