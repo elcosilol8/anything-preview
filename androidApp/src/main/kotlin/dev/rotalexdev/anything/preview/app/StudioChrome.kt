@@ -11,11 +11,14 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.List
 import androidx.compose.material.icons.filled.Edit
+import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Search
+import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material3.Badge
 import androidx.compose.material3.BadgedBox
 import androidx.compose.material3.Button
@@ -23,6 +26,7 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.NavigationBar
 import androidx.compose.material3.NavigationBarItem
@@ -33,6 +37,7 @@ import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 
 /** Studio chrome: header actions, compact bottom navigation, frontend
@@ -46,41 +51,89 @@ public fun StudioTopBar(
     onToggleLogs: () -> Unit,
     onRun: () -> Unit,
     onReset: () -> Unit,
+    onOpenSettings: () -> Unit = {},
+    onOpenAbout: () -> Unit = {},
 ) {
+    val compact = mode == StudioLayoutMode.Compact
     TopAppBar(
         title = {
             Column {
-                Text("anything-preview", fontWeight = FontWeight.SemiBold)
-                if (mode != StudioLayoutMode.Compact) {
+                Text(
+                    "anything-preview",
+                    fontWeight = FontWeight.SemiBold,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                if (!compact) {
                     Text(
                         "Preview de cualquier UI desde su fuente",
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
                     )
                 }
             }
         },
         actions = {
-            if (mode != StudioLayoutMode.Compact) {
+            if (!compact) {
                 FilterChip(
                     selected = logsOpen,
                     onClick = onToggleLogs,
                     label = { Text("Logs") },
                 )
                 Spacer(Modifier.width(8.dp))
+                OutlinedButton(onClick = onReset) {
+                    Icon(Icons.Filled.Refresh, contentDescription = null)
+                    Spacer(Modifier.width(6.dp))
+                    Text("Reiniciar")
+                }
+                Spacer(Modifier.width(8.dp))
+            } else {
+                // Compact keeps every action reachable: reset collapses
+                // to its icon so run, settings and about still fit.
+                IconButton(onClick = onReset) {
+                    Icon(Icons.Filled.Refresh, contentDescription = "Reiniciar")
+                }
             }
-            OutlinedButton(onClick = onReset) {
-                Icon(Icons.Filled.Refresh, contentDescription = null)
-                Spacer(Modifier.width(6.dp))
-                Text("Reiniciar")
-            }
-            Spacer(Modifier.width(8.dp))
             Button(onClick = onRun) {
-                Icon(Icons.Filled.PlayArrow, contentDescription = null)
-                Spacer(Modifier.width(6.dp))
-                Text("Ejecutar")
+                Icon(
+                    Icons.Filled.PlayArrow,
+                    contentDescription = if (compact) "Ejecutar" else null,
+                )
+                if (!compact) {
+                    Spacer(Modifier.width(6.dp))
+                    Text("Ejecutar")
+                }
             }
-            Spacer(Modifier.width(12.dp))
+            IconButton(onClick = onOpenSettings) {
+                Icon(Icons.Filled.Settings, contentDescription = "Configuración")
+            }
+            IconButton(onClick = onOpenAbout) {
+                Icon(Icons.Filled.Info, contentDescription = "Acerca de")
+            }
+            Spacer(Modifier.width(4.dp))
+        },
+    )
+}
+
+/** Top bar for secondary destinations (Settings, About, Licenses). */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+public fun StudioSecondaryTopBar(title: String, onBack: () -> Unit) {
+    TopAppBar(
+        title = {
+            Text(
+                title,
+                fontWeight = FontWeight.SemiBold,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+        },
+        navigationIcon = {
+            IconButton(onClick = onBack) {
+                Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Volver")
+            }
         },
     )
 }

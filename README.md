@@ -63,6 +63,37 @@ probó antes en fast-compose en 360×800, 900×650 y 1280×800. El editor
 resalta sintaxis Kotlin/XML sin tocar el texto y marca «Editado» /
 «Sin ejecutar» hasta correr de nuevo.
 
+## App: DI, navegación, settings y licencias
+
+La app (Android y desktop, mismas fuentes) usa librerías estándar en
+vez de infraestructura propia:
+
+| Pieza | Librería | Para qué |
+|---|---|---|
+| DI | Koin 4.2.2 (`koin-core` + `koin-compose`) | `appModule(produceSettingsFile)` provee `DataStore<SettingsProto>`, `SettingsRepository` y `StudioController` como singles. |
+| Navegación | Navigation3 1.2.0 (UI JetBrains + runtime AndroidX) + kotlinx-serialization 1.13.0 | Back stack tipado con claves `@Serializable`, igual en Android y desktop. |
+| Settings | DataStore core 1.3.0 + Wire 7.2.2 | Documento proto (`androidApp/src/main/proto/settings.proto`, compilado por ambos módulos) con tema, frontend por defecto, logs, auto-run y tamaño de fuente del editor. |
+| Licencias | AboutLibraries 15.3.0 (`compose-m3` + plugin) | `exportLibraryDefinitions` genera `aboutlibraries.json` en el build (nunca se commitea) y queda como recurso de classpath (`/aboutlibraries.json`) que `LibrariesJson.loadLibrariesJson()` lee en runtime. |
+
+Los entry points solo aportan dónde vive el archivo de settings:
+`filesDir/settings.pb` en Android y `~/.anything-preview/settings.pb`
+en desktop (`PreviewStudioApp(produceSettingsFile = …)`). Un archivo
+corrupto se reemplaza por los defaults en vez de crashear
+(`ReplaceFileCorruptionHandler`); el esquema evoluciona agregando
+campos proto sin reusar números.
+
+**Sin Room, a propósito:** lo único que se persiste es un documento de
+settings de cinco campos, sin consultas, sin relaciones y sin
+colecciones que crezcan. Room sumaría KSP, esquema versionado y
+migraciones SQL para guardar una sola fila; DataStore proto da
+escritura atómica, `Flow`/`StateFlow` y evolución de esquema con
+mucho menos maquinaria. Si algún día hay datos consultables
+(historial de proyectos, favoritos), ahí sí Room.
+
+Compose Multiplatform subió a 1.12.1 porque AboutLibraries 15.3.0 lo
+exige (su `compose-m3` depende de Compose 1.12.1 / Material 3 1.9.0,
+verificado en los metadatos de Maven Central).
+
 ## APIs enumeradas
 - `docs/01-xml-layout-interpreter.md` — preview de layout XML Android
 - `docs/02-compose-interpreter.md` — preview de Compose desde fuente y DSL

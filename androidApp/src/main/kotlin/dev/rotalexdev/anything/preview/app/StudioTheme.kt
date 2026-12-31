@@ -93,10 +93,16 @@ private val StudioShapes = Shapes(
     extraLarge = RoundedCornerShape(20.dp),
 )
 
+/** [mode] comes from settings; [ThemeMode.System] follows the platform. */
 @Composable
-public fun StudioTheme(content: @Composable () -> Unit) {
+public fun StudioTheme(mode: ThemeMode = ThemeMode.System, content: @Composable () -> Unit) {
+    val dark = when (mode) {
+        ThemeMode.System -> isSystemInDarkTheme()
+        ThemeMode.Light -> false
+        ThemeMode.Dark -> true
+    }
     MaterialTheme(
-        colorScheme = if (isSystemInDarkTheme()) DarkColors else LightColors,
+        colorScheme = if (dark) DarkColors else LightColors,
         shapes = StudioShapes,
         content = content,
     )
