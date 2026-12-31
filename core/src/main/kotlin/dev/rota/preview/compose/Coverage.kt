@@ -54,76 +54,76 @@ public data class CoverageReport(
 private fun component(name: String, snippet: String): CoverageEntry = CoverageEntry(name, snippet, expectKind = name)
 
 private fun modifier(name: String, chain: String): CoverageEntry =
-    CoverageEntry(name, "Box(Modifier.$chain) { Text(\"x\") }", expectSpec = name)
+    CoverageEntry(name, """Box(Modifier.$chain) { Text("x") }""", expectSpec = name)
 
 /** Curated reference sets and the strict conformance measurement. */
 public object ComposeCoverage {
     /** Material 3 + foundation components of everyday use. */
     public val components: List<CoverageEntry> = listOf(
         // Layout
-        component("Box", "Box { Text(\"x\") }"),
-        component("Column", "Column { Text(\"x\") }"),
-        component("Row", "Row { Text(\"x\") }"),
+        component("Box", """Box { Text("x") }"""),
+        component("Column", """Column { Text("x") }"""),
+        component("Row", """Row { Text("x") }"""),
         component("Spacer", "Spacer(Modifier.size(8.dp))"),
-        component("BoxWithConstraints", "BoxWithConstraints { Text(\"x\") }"),
-        component("FlowRow", "FlowRow { Text(\"a\"); Text(\"b\") }"),
-        component("FlowColumn", "FlowColumn { Text(\"a\"); Text(\"b\") }"),
-        component("LazyColumn", "LazyColumn { items(listOf(\"a\")) { Text(it) } }"),
-        component("LazyRow", "LazyRow { items(listOf(\"a\")) { Text(it) } }"),
+        component("BoxWithConstraints", """BoxWithConstraints { Text("x") }"""),
+        component("FlowRow", """FlowRow { Text("a"); Text("b") }"""),
+        component("FlowColumn", """FlowColumn { Text("a"); Text("b") }"""),
+        component("LazyColumn", """LazyColumn { items(listOf("a")) { Text(it) } }"""),
+        component("LazyRow", """LazyRow { items(listOf("a")) { Text(it) } }"""),
         component(
             "LazyVerticalGrid",
-            "LazyVerticalGrid(columns = GridCells.Fixed(2)) { items(listOf(\"a\")) { Text(it) } }",
+            """LazyVerticalGrid(columns = GridCells.Fixed(2)) { items(listOf("a")) { Text(it) } }""",
         ),
         component(
             "LazyHorizontalGrid",
-            "LazyHorizontalGrid(rows = GridCells.Fixed(2)) { items(listOf(\"a\")) { Text(it) } }",
+            """LazyHorizontalGrid(rows = GridCells.Fixed(2)) { items(listOf("a")) { Text(it) } }""",
         ),
         component(
             "LazyVerticalStaggeredGrid",
             "LazyVerticalStaggeredGrid(columns = StaggeredGridCells.Fixed(2)) " +
-                "{ items(listOf(\"a\")) { Text(it) } }",
+                """{ items(listOf("a")) { Text(it) } }""",
         ),
         component(
             "LazyHorizontalStaggeredGrid",
             "LazyHorizontalStaggeredGrid(rows = StaggeredGridCells.Fixed(2)) " +
-                "{ items(listOf(\"a\")) { Text(it) } }",
+                """{ items(listOf("a")) { Text(it) } }""",
         ),
-        component("HorizontalPager", "HorizontalPager(state = rememberPagerState { 3 }) { Text(\"p\") }"),
-        component("VerticalPager", "VerticalPager(state = rememberPagerState { 3 }) { Text(\"p\") }"),
+        component("HorizontalPager", """HorizontalPager(state = rememberPagerState { 3 }) { Text("p") }"""),
+        component("VerticalPager", """VerticalPager(state = rememberPagerState { 3 }) { Text("p") }"""),
         // Text and media
-        component("Text", "Text(\"x\")"),
-        component("BasicText", "BasicText(\"x\")"),
-        component("Icon", "Icon(Icons.Default.Add, contentDescription = \"add\")"),
-        component("Image", "Image(painterResource(R.drawable.logo), contentDescription = \"logo\")"),
-        component("AsyncImage", "AsyncImage(model = \"https://example.com/a.png\", contentDescription = \"a\")"),
-        component("SelectionContainer", "SelectionContainer { Text(\"x\") }"),
+        component("Text", """Text("x")"""),
+        component("BasicText", """BasicText("x")"""),
+        component("Icon", """Icon(Icons.Default.Add, contentDescription = "add")"""),
+        component("Image", """Image(painterResource(R.drawable.logo), contentDescription = "logo")"""),
+        component("AsyncImage", """AsyncImage(model = "https://example.com/a.png", contentDescription = "a")"""),
+        component("SelectionContainer", """SelectionContainer { Text("x") }"""),
         // Buttons
-        component("Button", "Button(onClick = {}) { Text(\"ok\") }"),
-        component("OutlinedButton", "OutlinedButton(onClick = {}) { Text(\"ok\") }"),
-        component("TextButton", "TextButton(onClick = {}) { Text(\"ok\") }"),
-        component("ElevatedButton", "ElevatedButton(onClick = {}) { Text(\"ok\") }"),
-        component("FilledTonalButton", "FilledTonalButton(onClick = {}) { Text(\"ok\") }"),
-        component("IconButton", "IconButton(onClick = {}) { Icon(Icons.Default.Add, contentDescription = \"add\") }"),
+        component("Button", """Button(onClick = {}) { Text("ok") }"""),
+        component("OutlinedButton", """OutlinedButton(onClick = {}) { Text("ok") }"""),
+        component("TextButton", """TextButton(onClick = {}) { Text("ok") }"""),
+        component("ElevatedButton", """ElevatedButton(onClick = {}) { Text("ok") }"""),
+        component("FilledTonalButton", """FilledTonalButton(onClick = {}) { Text("ok") }"""),
+        component("IconButton", """IconButton(onClick = {}) { Icon(Icons.Default.Add, contentDescription = "add") }"""),
         component(
             "FilledIconButton",
-            "FilledIconButton(onClick = {}) { Icon(Icons.Default.Add, contentDescription = \"add\") }",
+            """FilledIconButton(onClick = {}) { Icon(Icons.Default.Add, contentDescription = "add") }""",
         ),
         component(
             "OutlinedIconButton",
-            "OutlinedIconButton(onClick = {}) { Icon(Icons.Default.Add, contentDescription = \"add\") }",
+            """OutlinedIconButton(onClick = {}) { Icon(Icons.Default.Add, contentDescription = "add") }""",
         ),
         component(
             "FloatingActionButton",
-            "FloatingActionButton(onClick = {}) { Icon(Icons.Default.Add, contentDescription = \"add\") }",
+            """FloatingActionButton(onClick = {}) { Icon(Icons.Default.Add, contentDescription = "add") }""",
         ),
         component(
             "ExtendedFloatingActionButton",
-            "ExtendedFloatingActionButton(onClick = {}, icon = {}, text = { Text(\"New\") })",
+            """ExtendedFloatingActionButton(onClick = {}, icon = {}, text = { Text("New") })""",
         ),
         // Inputs
-        component("TextField", "TextField(value = \"a\", onValueChange = {})"),
-        component("OutlinedTextField", "OutlinedTextField(value = \"a\", onValueChange = {})"),
-        component("BasicTextField", "BasicTextField(value = \"a\", onValueChange = {})"),
+        component("TextField", """TextField(value = "a", onValueChange = {})"""),
+        component("OutlinedTextField", """OutlinedTextField(value = "a", onValueChange = {})"""),
+        component("BasicTextField", """BasicTextField(value = "a", onValueChange = {})"""),
         component("Checkbox", "Checkbox(checked = true, onCheckedChange = {})"),
         component(
             "TriStateCheckbox",
@@ -135,150 +135,150 @@ public object ComposeCoverage {
         component("RangeSlider", "RangeSlider(value = 0.2f..0.8f, onValueChange = {})"),
         component(
             "SearchBar",
-            "SearchBar(query = \"a\", onQueryChange = {}, onSearch = {}, active = false, " +
-                "onActiveChange = {}) { Text(\"r\") }",
+            """SearchBar(query = "a", onQueryChange = {}, onSearch = {}, active = false, """ +
+                """onActiveChange = {}) { Text("r") }""",
         ),
         component(
             "ExposedDropdownMenuBox",
             "ExposedDropdownMenuBox(expanded = false, onExpandedChange = {}) " +
-                "{ TextField(value = \"a\", onValueChange = {}) }",
+                """{ TextField(value = "a", onValueChange = {}) }""",
         ),
         component(
             "DropdownMenu",
             "DropdownMenu(expanded = true, onDismissRequest = {}) { DropdownMenuItem(" +
-                "text = { Text(\"a\") }, onClick = {}) }",
+                """text = { Text("a") }, onClick = {}) }""",
         ),
-        component("DropdownMenuItem", "DropdownMenuItem(text = { Text(\"a\") }, onClick = {})"),
+        component("DropdownMenuItem", """DropdownMenuItem(text = { Text("a") }, onClick = {})"""),
         // Chips and segmented buttons
-        component("AssistChip", "AssistChip(onClick = {}, label = { Text(\"a\") })"),
-        component("FilterChip", "FilterChip(selected = true, onClick = {}, label = { Text(\"a\") })"),
-        component("InputChip", "InputChip(selected = false, onClick = {}, label = { Text(\"a\") })"),
-        component("SuggestionChip", "SuggestionChip(onClick = {}, label = { Text(\"a\") })"),
+        component("AssistChip", """AssistChip(onClick = {}, label = { Text("a") })"""),
+        component("FilterChip", """FilterChip(selected = true, onClick = {}, label = { Text("a") })"""),
+        component("InputChip", """InputChip(selected = false, onClick = {}, label = { Text("a") })"""),
+        component("SuggestionChip", """SuggestionChip(onClick = {}, label = { Text("a") })"""),
         component(
             "SegmentedButton",
             "SegmentedButton(selected = true, onClick = {}, shape = RoundedCornerShape(4.dp)) " +
-                "{ Text(\"a\") }",
+                """{ Text("a") }""",
         ),
         component(
             "SingleChoiceSegmentedButtonRow",
-            "SingleChoiceSegmentedButtonRow { Text(\"a\") }",
+            """SingleChoiceSegmentedButtonRow { Text("a") }""",
         ),
         component(
             "MultiChoiceSegmentedButtonRow",
-            "MultiChoiceSegmentedButtonRow { Text(\"a\") }",
+            """MultiChoiceSegmentedButtonRow { Text("a") }""",
         ),
         // Navigation and scaffolding
         component(
             "Scaffold",
-            "Scaffold(topBar = { TopAppBar(title = { Text(\"t\") }) }) { padding -> Text(\"body\") }",
+            """Scaffold(topBar = { TopAppBar(title = { Text("t") }) }) { padding -> Text("body") }""",
         ),
-        component("TopAppBar", "TopAppBar(title = { Text(\"t\") })"),
-        component("CenterAlignedTopAppBar", "CenterAlignedTopAppBar(title = { Text(\"t\") })"),
-        component("MediumTopAppBar", "MediumTopAppBar(title = { Text(\"t\") })"),
-        component("LargeTopAppBar", "LargeTopAppBar(title = { Text(\"t\") })"),
-        component("BottomAppBar", "BottomAppBar { Text(\"a\") }"),
+        component("TopAppBar", """TopAppBar(title = { Text("t") })"""),
+        component("CenterAlignedTopAppBar", """CenterAlignedTopAppBar(title = { Text("t") })"""),
+        component("MediumTopAppBar", """MediumTopAppBar(title = { Text("t") })"""),
+        component("LargeTopAppBar", """LargeTopAppBar(title = { Text("t") })"""),
+        component("BottomAppBar", """BottomAppBar { Text("a") }"""),
         component(
             "NavigationBar",
             "NavigationBar { NavigationBarItem(selected = true, onClick = {}, " +
-                "icon = { Icon(Icons.Default.Home, contentDescription = \"home\") }) }",
+                """icon = { Icon(Icons.Default.Home, contentDescription = "home") }) }""",
         ),
         component(
             "NavigationBarItem",
             "NavigationBarItem(selected = true, onClick = {}, " +
-                "icon = { Icon(Icons.Default.Home, contentDescription = \"home\") }, " +
-                "label = { Text(\"Home\") })",
+                """icon = { Icon(Icons.Default.Home, contentDescription = "home") }, """ +
+                """label = { Text("Home") })""",
         ),
         component(
             "NavigationRail",
             "NavigationRail { NavigationRailItem(selected = true, onClick = {}, " +
-                "icon = { Icon(Icons.Default.Home, contentDescription = \"home\") }) }",
+                """icon = { Icon(Icons.Default.Home, contentDescription = "home") }) }""",
         ),
         component(
             "NavigationRailItem",
             "NavigationRailItem(selected = true, onClick = {}, " +
-                "icon = { Icon(Icons.Default.Home, contentDescription = \"home\") })",
+                """icon = { Icon(Icons.Default.Home, contentDescription = "home") })""",
         ),
         component(
             "ModalNavigationDrawer",
-            "ModalNavigationDrawer(drawerContent = { Text(\"menu\") }) { Text(\"body\") }",
+            """ModalNavigationDrawer(drawerContent = { Text("menu") }) { Text("body") }""",
         ),
         component(
             "DismissibleNavigationDrawer",
-            "DismissibleNavigationDrawer(drawerContent = { Text(\"menu\") }) { Text(\"body\") }",
+            """DismissibleNavigationDrawer(drawerContent = { Text("menu") }) { Text("body") }""",
         ),
         component(
             "PermanentNavigationDrawer",
-            "PermanentNavigationDrawer(drawerContent = { Text(\"menu\") }) { Text(\"body\") }",
+            """PermanentNavigationDrawer(drawerContent = { Text("menu") }) { Text("body") }""",
         ),
-        component("ModalDrawerSheet", "ModalDrawerSheet { Text(\"menu\") }"),
+        component("ModalDrawerSheet", """ModalDrawerSheet { Text("menu") }"""),
         component(
             "NavigationDrawerItem",
-            "NavigationDrawerItem(label = { Text(\"Home\") }, selected = true, onClick = {})",
+            """NavigationDrawerItem(label = { Text("Home") }, selected = true, onClick = {})""",
         ),
         component(
             "TabRow",
-            "TabRow(selectedTabIndex = 0) { Tab(selected = true, onClick = {}, text = { Text(\"a\") }) }",
+            """TabRow(selectedTabIndex = 0) { Tab(selected = true, onClick = {}, text = { Text("a") }) }""",
         ),
-        component("Tab", "Tab(selected = true, onClick = {}, text = { Text(\"a\") })"),
-        component("PrimaryTabRow", "PrimaryTabRow(selectedTabIndex = 0) { Text(\"a\") }"),
-        component("SecondaryTabRow", "SecondaryTabRow(selectedTabIndex = 0) { Text(\"a\") }"),
-        component("ScrollableTabRow", "ScrollableTabRow(selectedTabIndex = 0) { Text(\"a\") }"),
+        component("Tab", """Tab(selected = true, onClick = {}, text = { Text("a") })"""),
+        component("PrimaryTabRow", """PrimaryTabRow(selectedTabIndex = 0) { Text("a") }"""),
+        component("SecondaryTabRow", """SecondaryTabRow(selectedTabIndex = 0) { Text("a") }"""),
+        component("ScrollableTabRow", """ScrollableTabRow(selectedTabIndex = 0) { Text("a") }"""),
         // Feedback, overlays, pickers
         component(
             "AlertDialog",
-            "AlertDialog(onDismissRequest = {}, title = { Text(\"t\") }, text = { Text(\"body\") }, " +
-                "confirmButton = { TextButton(onClick = {}) { Text(\"OK\") } })",
+            """AlertDialog(onDismissRequest = {}, title = { Text("t") }, text = { Text("body") }, """ +
+                """confirmButton = { TextButton(onClick = {}) { Text("OK") } })""",
         ),
-        component("Dialog", "Dialog(onDismissRequest = {}) { Text(\"x\") }"),
+        component("Dialog", """Dialog(onDismissRequest = {}) { Text("x") }"""),
         component(
             "ModalBottomSheet",
-            "ModalBottomSheet(onDismissRequest = {}) { Text(\"x\") }",
+            """ModalBottomSheet(onDismissRequest = {}) { Text("x") }""",
         ),
-        component("Snackbar", "Snackbar { Text(\"saved\") }"),
+        component("Snackbar", """Snackbar { Text("saved") }"""),
         component("SnackbarHost", "SnackbarHost(hostState = remember { SnackbarHostState() })"),
         component(
             "TooltipBox",
             "TooltipBox(positionProvider = TooltipDefaults.rememberPlainTooltipPositionProvider(), " +
-                "tooltip = { PlainTooltip { Text(\"tip\") } }, state = rememberTooltipState()) " +
-                "{ Icon(Icons.Default.Info, contentDescription = \"info\") }",
+                """tooltip = { PlainTooltip { Text("tip") } }, state = rememberTooltipState()) """ +
+                """{ Icon(Icons.Default.Info, contentDescription = "info") }""",
         ),
-        component("PlainTooltip", "PlainTooltip { Text(\"tip\") }"),
+        component("PlainTooltip", """PlainTooltip { Text("tip") }"""),
         component("DatePicker", "DatePicker(state = rememberDatePickerState())"),
         component(
             "DatePickerDialog",
-            "DatePickerDialog(onDismissRequest = {}, confirmButton = {}) { Text(\"pick\") }",
+            """DatePickerDialog(onDismissRequest = {}, confirmButton = {}) { Text("pick") }""",
         ),
         component("TimePicker", "TimePicker(state = rememberTimePickerState())"),
         component("CircularProgressIndicator", "CircularProgressIndicator()"),
         component("LinearProgressIndicator", "LinearProgressIndicator(progress = { 0.5f })"),
-        component("Badge", "Badge { Text(\"3\") }"),
+        component("Badge", """Badge { Text("3") }"""),
         component(
             "BadgedBox",
-            "BadgedBox(badge = { Badge { Text(\"3\") } }) " +
-                "{ Icon(Icons.Default.Home, contentDescription = \"home\") }",
+            """BadgedBox(badge = { Badge { Text("3") } }) """ +
+                """{ Icon(Icons.Default.Home, contentDescription = "home") }""",
         ),
         component(
             "PullToRefreshBox",
-            "PullToRefreshBox(isRefreshing = false, onRefresh = {}) { Text(\"x\") }",
+            """PullToRefreshBox(isRefreshing = false, onRefresh = {}) { Text("x") }""",
         ),
         // Containers and animation
-        component("Card", "Card { Text(\"x\") }"),
-        component("ElevatedCard", "ElevatedCard { Text(\"x\") }"),
-        component("OutlinedCard", "OutlinedCard { Text(\"x\") }"),
-        component("Surface", "Surface { Text(\"x\") }"),
+        component("Card", """Card { Text("x") }"""),
+        component("ElevatedCard", """ElevatedCard { Text("x") }"""),
+        component("OutlinedCard", """OutlinedCard { Text("x") }"""),
+        component("Surface", """Surface { Text("x") }"""),
         component(
             "ListItem",
-            "ListItem(headlineContent = { Text(\"title\") }, supportingContent = { Text(\"sub\") })",
+            """ListItem(headlineContent = { Text("title") }, supportingContent = { Text("sub") })""",
         ),
         component("HorizontalDivider", "HorizontalDivider()"),
         component("VerticalDivider", "VerticalDivider()"),
-        component("AnimatedVisibility", "AnimatedVisibility(visible = true) { Text(\"x\") }"),
-        component("Crossfade", "Crossfade(targetState = \"a\") { state -> Text(state) }"),
-        component("AnimatedContent", "AnimatedContent(targetState = \"a\") { state -> Text(state) }"),
-        component("MaterialTheme", "MaterialTheme { Text(\"x\") }"),
+        component("AnimatedVisibility", """AnimatedVisibility(visible = true) { Text("x") }"""),
+        component("Crossfade", """Crossfade(targetState = "a") { state -> Text(state) }"""),
+        component("AnimatedContent", """AnimatedContent(targetState = "a") { state -> Text(state) }"""),
+        component("MaterialTheme", """MaterialTheme { Text("x") }"""),
         component("Canvas", "Canvas(Modifier.size(48.dp)) { }"),
-        component("AndroidView", "AndroidView(factory = { Text(\"native\") })"),
-        component("SubcomposeLayout", "SubcomposeLayout { Text(\"x\") }"),
+        component("AndroidView", """AndroidView(factory = { Text("native") })"""),
+        component("SubcomposeLayout", """SubcomposeLayout { Text("x") }"""),
     )
 
     /** Modifier chain entries of everyday use. */
@@ -319,8 +319,8 @@ public object ComposeCoverage {
         modifier("scale", "scale(1.2f)"),
         modifier("graphicsLayer", "graphicsLayer { alpha = 0.5f; rotationZ = 45f }"),
         modifier("zIndex", "zIndex(2f)"),
-        modifier("semantics", "semantics { contentDescription = \"box\" }"),
-        modifier("testTag", "testTag(\"box\")"),
+        modifier("semantics", """semantics { contentDescription = "box" }"""),
+        modifier("testTag", """testTag("box")"""),
         modifier("onSizeChanged", "onSizeChanged { }"),
         modifier("animateContentSize", "animateContentSize()"),
         modifier("draggable", "draggable(state = rememberDraggableState { }, orientation = Orientation.Vertical)"),
@@ -336,139 +336,192 @@ public object ComposeCoverage {
     public val language: List<CoverageEntry> = listOf(
         CoverageEntry(
             "remember",
-            "val n = remember { mutableStateOf(1) }\nText(\"n=\${n.value}\")",
+            """
+            val n = remember { mutableStateOf(1) }
+            Text("n=${'$'}{n.value}")
+            """.trimIndent(),
             expectText = "n=1",
         ),
         CoverageEntry(
             "mutableStateOf",
-            "val n = mutableStateOf(2)\nText(\"n=\${n.value}\")",
+            """
+            val n = mutableStateOf(2)
+            Text("n=${'$'}{n.value}")
+            """.trimIndent(),
             expectText = "n=2",
         ),
         CoverageEntry(
             "mutableIntStateOf",
-            "val n = mutableIntStateOf(3)\nText(\"n=\${n.value}\")",
+            """
+            val n = mutableIntStateOf(3)
+            Text("n=${'$'}{n.value}")
+            """.trimIndent(),
             expectText = "n=3",
         ),
         CoverageEntry(
             "rememberSaveable",
-            "var n by rememberSaveable { mutableStateOf(4) }\nText(\"n=\$n\")",
+            """
+            var n by rememberSaveable { mutableStateOf(4) }
+            Text("n=${'$'}n")
+            """.trimIndent(),
             expectText = "n=4",
         ),
         CoverageEntry(
             "derivedStateOf",
-            "var n by remember { mutableStateOf(2) }\n" +
-                "val doubled by remember { derivedStateOf { n * 2 } }\nText(\"d=\$doubled\")",
+            """
+            var n by remember { mutableStateOf(2) }
+            val doubled by remember { derivedStateOf { n * 2 } }
+            Text("d=${'$'}doubled")
+            """.trimIndent(),
             expectText = "d=4",
         ),
         CoverageEntry(
             "LaunchedEffect",
-            "LaunchedEffect(Unit) { }\nText(\"x\")",
+            """
+            LaunchedEffect(Unit) { }
+            Text("x")
+            """.trimIndent(),
             expectText = "x",
         ),
-        CoverageEntry("SideEffect", "SideEffect { }\nText(\"x\")", expectText = "x"),
+        CoverageEntry(
+            "SideEffect",
+            """
+            SideEffect { }
+            Text("x")
+            """.trimIndent(),
+            expectText = "x",
+        ),
         CoverageEntry(
             "DisposableEffect",
-            "DisposableEffect(Unit) { onDispose { } }\nText(\"x\")",
+            """
+            DisposableEffect(Unit) { onDispose { } }
+            Text("x")
+            """.trimIndent(),
             expectText = "x",
         ),
         CoverageEntry(
             "rememberCoroutineScope",
-            "val scope = rememberCoroutineScope()\nText(\"x\")",
+            """
+            val scope = rememberCoroutineScope()
+            Text("x")
+            """.trimIndent(),
             expectText = "x",
         ),
         CoverageEntry(
             "snapshotFlow",
-            "val flow = snapshotFlow { 7 }\nText(\"x\")",
+            """
+            val flow = snapshotFlow { 7 }
+            Text("x")
+            """.trimIndent(),
             expectText = "x",
         ),
         CoverageEntry(
             "animateFloatAsState",
-            "val a by animateFloatAsState(targetValue = 0.5f)\nText(\"a=\$a\")",
+            """
+            val a by animateFloatAsState(targetValue = 0.5f)
+            Text("a=${'$'}a")
+            """.trimIndent(),
             expectText = "a=0.5",
         ),
         CoverageEntry(
             "collectAsState",
-            "val flow = snapshotFlow { 7 }\nval v by flow.collectAsState()\nText(\"v=\$v\")",
+            """
+            val flow = snapshotFlow { 7 }
+            val v by flow.collectAsState()
+            Text("v=${'$'}v")
+            """.trimIndent(),
             expectText = "v=7",
         ),
         CoverageEntry(
             "if-else",
-            "if (1 > 0) Text(\"yes\") else Text(\"no\")",
+            """if (1 > 0) Text("yes") else Text("no")""",
             expectText = "yes",
         ),
         CoverageEntry(
             "when",
-            "when (2) { 1 -> Text(\"one\"); else -> Text(\"other\") }",
+            """when (2) { 1 -> Text("one"); else -> Text("other") }""",
             expectText = "other",
         ),
         CoverageEntry(
             "for-range",
-            "Column { for (i in 1..3) Text(\"i=\$i\") }",
+            """Column { for (i in 1..3) Text("i=${'$'}i") }""",
             expectText = "i=3",
         ),
         CoverageEntry(
             "for-list",
-            "Column { for (name in listOf(\"Ana\", \"Beto\")) Text(name) }",
+            """Column { for (name in listOf("Ana", "Beto")) Text(name) }""",
             expectText = "Beto",
         ),
         CoverageEntry(
             "while",
-            "var i = 0\nColumn { while (i < 2) { Text(\"w=\$i\"); i++ } }",
+            """
+            var i = 0
+            Column { while (i < 2) { Text("w=${'$'}i"); i++ } }
+            """.trimIndent(),
             expectText = "w=1",
         ),
         CoverageEntry(
             "repeat",
-            "Column { repeat(2) { index -> Text(\"r=\$index\") } }",
+            """Column { repeat(2) { index -> Text("r=${'$'}index") } }""",
             expectText = "r=1",
         ),
         CoverageEntry(
             "items",
-            "LazyColumn { items(listOf(\"a\", \"b\")) { Text(it) } }",
+            """LazyColumn { items(listOf("a", "b")) { Text(it) } }""",
             expectText = "b",
         ),
         CoverageEntry(
             "itemsIndexed",
-            "LazyColumn { itemsIndexed(listOf(\"a\")) { index, item -> Text(\"\$index:\$item\") } }",
+            """LazyColumn { itemsIndexed(listOf("a")) { index, item -> Text("${'$'}index:${'$'}item") } }""",
             expectText = "0:a",
         ),
         CoverageEntry(
             "item",
-            "LazyColumn { item { Text(\"head\") } }",
+            """LazyColumn { item { Text("head") } }""",
             expectText = "head",
         ),
         CoverageEntry(
             "string-template",
-            "val name = \"Ana\"\nText(\"Hola \$name, \${name.length}\")",
+            """
+            val name = "Ana"
+            Text("Hola ${'$'}name, ${'$'}{name.length}")
+            """.trimIndent(),
             expectText = "Hola Ana, 3",
         ),
         CoverageEntry(
             "dp-sp-units",
-            "Text(\"x\", fontSize = 18.sp, modifier = Modifier.padding(16.dp))",
+            """Text("x", fontSize = 18.sp, modifier = Modifier.padding(16.dp))""",
             expectSpec = "padding",
         ),
         CoverageEntry(
             "delegated-by",
-            "var n by remember { mutableStateOf(5) }\nText(\"n=\$n\")",
+            """
+            var n by remember { mutableStateOf(5) }
+            Text("n=${'$'}n")
+            """.trimIndent(),
             expectText = "n=5",
         ),
         CoverageEntry(
             "elvis-safe-call",
-            "val name: String? = null\nText(name ?: \"anon\")",
+            """
+            val name: String? = null
+            Text(name ?: "anon")
+            """.trimIndent(),
             expectText = "anon",
         ),
         CoverageEntry(
             "listOf-forEach",
-            "Column { listOf(\"a\", \"b\").forEach { Text(it) } }",
+            """Column { listOf("a", "b").forEach { Text(it) } }""",
             expectText = "b",
         ),
         CoverageEntry(
             "buildAnnotatedString",
-            "Text(buildAnnotatedString { append(\"Hola \"); append(\"mundo\") })",
+            """Text(buildAnnotatedString { append("Hola "); append("mundo") })""",
             expectText = "Hola mundo",
         ),
         CoverageEntry(
             "AnnotatedString",
-            "Text(AnnotatedString(\"Hola\"))",
+            """Text(AnnotatedString("Hola"))""",
             expectText = "Hola",
         ),
         CoverageEntry(
@@ -478,47 +531,53 @@ public object ComposeCoverage {
         ),
         CoverageEntry(
             "painterResource",
-            "Image(painterResource(R.drawable.logo), contentDescription = \"logo\")",
+            """Image(painterResource(R.drawable.logo), contentDescription = "logo")""",
             expectKind = "Image",
         ),
         CoverageEntry(
             "colorResource",
-            "Box(Modifier.background(colorResource(R.color.brand))) { Text(\"x\") }",
+            """Box(Modifier.background(colorResource(R.color.brand))) { Text("x") }""",
             expectSpec = "background",
         ),
         CoverageEntry(
             "dimensionResource",
-            "Box(Modifier.padding(dimensionResource(R.dimen.margin))) { Text(\"x\") }",
+            """Box(Modifier.padding(dimensionResource(R.dimen.margin))) { Text("x") }""",
             expectSpec = "padding",
         ),
         CoverageEntry(
             "rememberScrollState",
-            "Column(Modifier.verticalScroll(rememberScrollState())) { Text(\"x\") }",
+            """Column(Modifier.verticalScroll(rememberScrollState())) { Text("x") }""",
             expectSpec = "verticalScroll",
         ),
         CoverageEntry(
             "rememberLazyListState",
-            "LazyColumn(state = rememberLazyListState()) { item { Text(\"x\") } }",
+            """LazyColumn(state = rememberLazyListState()) { item { Text("x") } }""",
             expectText = "x",
         ),
         CoverageEntry(
             "rememberPagerState",
-            "HorizontalPager(state = rememberPagerState { 2 }) { Text(\"p\") }",
+            """HorizontalPager(state = rememberPagerState { 2 }) { Text("p") }""",
             expectKind = "HorizontalPager",
         ),
         CoverageEntry(
             "produceState",
-            "val v by produceState(initialValue = 9) { value = 9 }\nText(\"v=\$v\")",
+            """
+            val v by produceState(initialValue = 9) { value = 9 }
+            Text("v=${'$'}v")
+            """.trimIndent(),
             expectText = "v=9",
         ),
         CoverageEntry(
             "rememberUpdatedState",
-            "val v by rememberUpdatedState(11)\nText(\"v=\$v\")",
+            """
+            val v by rememberUpdatedState(11)
+            Text("v=${'$'}v")
+            """.trimIndent(),
             expectText = "v=11",
         ),
         CoverageEntry(
             "named-args-trailing-lambda",
-            "Button(onClick = {}, enabled = true) { Text(\"ok\") }",
+            """Button(onClick = {}, enabled = true) { Text("ok") }""",
             expectText = "ok",
         ),
     )

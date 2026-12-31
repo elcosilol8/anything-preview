@@ -882,6 +882,9 @@ internal class Evaluator(
     // Named calls: user functions, builtins, components
     // ---------------------------------------------------------------
 
+    /** Throws [EvalException]; keeps [evalNamedCall] under the ThrowsCount limit. */
+    private fun fail(message: String, span: SourceSpan): Nothing = throw EvalException(message, span)
+
     private fun evalNamedCall(name: String, expr: CallExpr, env: Env): Value {
         // User declarations shadow builtins/components.
         env.lookup(name)?.let { target ->
@@ -897,7 +900,7 @@ internal class Evaluator(
                 session.rememberSlots[ordinal]?.let { return it }
                 val args = evalArgs(expr, env)
                 val lambda = args.lastLambda()
-                    ?: throw EvalException("$name needs a calculation lambda", expr.span)
+                    ?: fail("$name needs a calculation lambda", expr.span)
                 val value = invokeLambda(lambda, emptyList(), expr.span)
                 session.rememberSlots[ordinal] = value
                 value
@@ -911,7 +914,7 @@ internal class Evaluator(
             "derivedStateOf" -> {
                 val args = evalArgs(expr, env)
                 val lambda = args.lastLambda()
-                    ?: throw EvalException("derivedStateOf needs a lambda", expr.span)
+                    ?: fail("derivedStateOf needs a lambda", expr.span)
                 // Live: reads recompute from whatever state the lambda reads.
                 Value.VState(invokeLambda(lambda, emptyList(), expr.span)) {
                     invokeLambda(lambda, emptyList(), expr.span)
@@ -931,7 +934,7 @@ internal class Evaluator(
             "snapshotFlow" -> {
                 val args = evalArgs(expr, env)
                 val lambda = args.lastLambda()
-                    ?: throw EvalException("snapshotFlow needs a lambda", expr.span)
+                    ?: fail("snapshotFlow needs a lambda", expr.span)
                 // Degraded to a live derived state: collectAsState reads
                 // the current value; there is no async emission in preview.
                 Value.VState(invokeLambda(lambda, emptyList(), expr.span)) {
@@ -945,7 +948,7 @@ internal class Evaluator(
             "key", "CompositionLocalProvider" -> {
                 val args = evalArgs(expr, env)
                 val lambda = args.lastLambda()
-                    ?: throw EvalException("$name needs a content lambda", expr.span)
+                    ?: fail("$name needs a content lambda", expr.span)
                 invokeLambda(lambda, listOf(Value.VEnum("PaddingValues")), expr.span, countsAsCall = false)
             }
             // --- resources: no Android resource table in a preview, so
@@ -984,7 +987,7 @@ internal class Evaluator(
             "buildAnnotatedString" -> {
                 val args = evalArgs(expr, env)
                 val lambda = args.lastLambda()
-                    ?: throw EvalException("buildAnnotatedString needs a lambda", expr.span)
+                    ?: fail("buildAnnotatedString needs a lambda", expr.span)
                 val builder = Value.VAnnotated()
                 annotatedBuilders.addLast(builder)
                 try {
@@ -1000,18 +1003,18 @@ internal class Evaluator(
             }
             "append", "appendInlineContent" -> {
                 val builder = annotatedBuilders.lastOrNull()
-                    ?: throw EvalException("$name is only supported inside buildAnnotatedString", expr.span)
+                    ?: fail("$name is only supported inside buildAnnotatedString", expr.span)
                 val args = evalArgs(expr, env)
                 builder.text.append(args.value(null, 0)?.let { renderValue(it) } ?: "")
                 Value.VUnit
             }
             "withStyle", "withAnnotation" -> {
                 if (annotatedBuilders.isEmpty()) {
-                    throw EvalException("$name is only supported inside buildAnnotatedString", expr.span)
+                    fail("$name is only supported inside buildAnnotatedString", expr.span)
                 }
                 val args = evalArgs(expr, env)
                 val lambda = args.lastLambda()
-                    ?: throw EvalException("$name needs a lambda", expr.span)
+                    ?: fail("$name needs a lambda", expr.span)
                 invokeLambda(lambda, emptyList(), expr.span, countsAsCall = false)
             }
             "pushStyle", "pushStringAnnotation", "pop" -> {
@@ -1043,9 +1046,9 @@ internal class Evaluator(
             "repeat" -> {
                 val args = evalArgs(expr, env)
                 val times = args.value(null, 0)?.let { intOf(it, expr.span) }
-                    ?: throw EvalException("repeat needs a count", expr.span)
-                val lambda = args.lambdaAt(1) ?: throw EvalException("repeat needs a lambda", expr.span)
-                if (times < 0) throw EvalException("repeat count cannot be negative", expr.span)
+                    ?: fail("repeat needs a count", expr.span)
+                val lambda = args.lambdaAt(1) ?: fail("repeat needs a lambda", expr.span)
+                if (times < 0) fail("repeat count cannot be negative", expr.span)
                 for (index in 0 until times) {
                     tick(expr.span)
                     invokeLambda(lambda, listOf(Value.VNum(index.toDouble(), true)), expr.span, countsAsCall = false)
@@ -1056,7 +1059,7 @@ internal class Evaluator(
             "run", "let", "also", "with", "apply" -> {
                 val args = evalArgs(expr, env)
                 val lambda = args.lastLambda()
-                    ?: throw EvalException("$name needs a lambda", expr.span)
+                    ?: fail("$name needs a lambda", expr.span)
                 val receiver = if (name == "with") args.value(null, 0) ?: Value.VUnit else Value.VUnit
                 invokeLambda(lambda, listOf(receiver), expr.span, countsAsCall = false)
             }
@@ -1068,7 +1071,7 @@ internal class Evaluator(
             }
             "error", "TODO" -> {
                 val args = evalArgs(expr, env)
-                throw EvalException(
+                fail(
                     args.value(null, 0)?.let { renderValue(it) } ?: "$name() called",
                     expr.span,
                 )
@@ -1077,7 +1080,7 @@ internal class Evaluator(
                 val args = evalArgs(expr, env)
                 val condition = args.value(null, 0)
                 if (condition == null || !truthy(condition, expr.span)) {
-                    throw EvalException(
+                    fail(
                         args.lambdaAt(1)?.let { renderValue(invokeLambda(it, emptyList(), expr.span)) }
                             ?: "$name failed",
                         expr.span,
@@ -1088,7 +1091,7 @@ internal class Evaluator(
             "abs", "sqrt", "floor", "ceil", "round" -> {
                 val args = evalArgs(expr, env)
                 val x = args.value(null, 0)?.let { doubleOf(it, expr.span) }
-                    ?: throw EvalException("$name needs a number", expr.span)
+                    ?: fail("$name needs a number", expr.span)
                 Value.VNum(
                     when (name) {
                         "abs" -> abs(x)
@@ -1102,7 +1105,7 @@ internal class Evaluator(
             "minOf", "maxOf", "min", "max" -> {
                 val args = evalArgs(expr, env)
                 val values = args.positionalValues().map { doubleOf(it, expr.span) }
-                if (values.isEmpty()) throw EvalException("$name needs at least one number", expr.span)
+                if (values.isEmpty()) fail("$name needs at least one number", expr.span)
                 Value.VNum(if (name.startsWith("min")) values.min() else values.max())
             }
             "Color" -> evalColorCall(expr, env)
@@ -1129,7 +1132,7 @@ internal class Evaluator(
                     Value.VState(args.value("targetValue", 0) ?: Value.VNull)
                 }
                 name.firstOrNull()?.isUpperCase() == true -> evalComponent(name, expr, env)
-                else -> throw EvalException("unknown function '$name'", expr.span)
+                else -> fail("unknown function '$name'", expr.span)
             }
         }
     }
