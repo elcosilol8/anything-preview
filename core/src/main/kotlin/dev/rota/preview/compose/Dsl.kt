@@ -186,6 +186,34 @@ public class ModifierBuilder {
     public fun aspectRatio(ratio: Double): ModifierBuilder = apply { specs += ModifierSpec.AspectRatio(ratio) }
     public fun align(alignment: AlignmentToken): ModifierBuilder = apply { specs += ModifierSpec.Align(alignment) }
     public fun wrapContentSize(): ModifierBuilder = apply { specs += ModifierSpec.WrapContentSize }
+    public fun widthIn(min: Dp? = null, max: Dp? = null): ModifierBuilder =
+        apply { specs += ModifierSpec.WidthIn(min, max) }
+    public fun heightIn(min: Dp? = null, max: Dp? = null): ModifierBuilder =
+        apply { specs += ModifierSpec.HeightIn(min, max) }
+    public fun sizeIn(
+        minWidth: Dp? = null,
+        minHeight: Dp? = null,
+        maxWidth: Dp? = null,
+        maxHeight: Dp? = null,
+    ): ModifierBuilder = apply { specs += ModifierSpec.SizeIn(minWidth, minHeight, maxWidth, maxHeight) }
+    public fun defaultMinSize(minWidth: Dp? = null, minHeight: Dp? = null): ModifierBuilder =
+        apply { specs += ModifierSpec.DefaultMinSize(minWidth, minHeight) }
+    public fun verticalScroll(): ModifierBuilder = apply { specs += ModifierSpec.Scroll(vertical = true) }
+    public fun horizontalScroll(): ModifierBuilder = apply { specs += ModifierSpec.Scroll(vertical = false) }
+    public fun shadow(elevation: Dp, shape: String? = null): ModifierBuilder =
+        apply { specs += ModifierSpec.Shadow(elevation, shape) }
+    public fun rotate(degrees: Double): ModifierBuilder = apply { specs += ModifierSpec.Rotate(degrees) }
+    public fun scale(scaleX: Double, scaleY: Double = scaleX): ModifierBuilder =
+        apply { specs += ModifierSpec.Scale(scaleX, scaleY) }
+    public fun graphicsLayer(properties: Map<String, Double>): ModifierBuilder =
+        apply { specs += ModifierSpec.GraphicsLayer(properties) }
+    public fun zIndex(zIndex: Double): ModifierBuilder = apply { specs += ModifierSpec.ZIndex(zIndex) }
+    public fun semantics(contentDescription: String?): ModifierBuilder =
+        apply { specs += ModifierSpec.Semantics(contentDescription) }
+    public fun testTag(tag: String): ModifierBuilder = apply { specs += ModifierSpec.TestTag(tag) }
+    public fun animateContentSize(): ModifierBuilder = apply { specs += ModifierSpec.AnimateContentSize }
+    public fun blur(radius: Dp): ModifierBuilder = apply { specs += ModifierSpec.Blur(radius) }
+    public fun focusable(): ModifierBuilder = apply { specs += ModifierSpec.Focusable }
     public fun clickable(onClick: () -> Unit): ModifierBuilder = apply {
         // Re-keyed by ComposeScope when the node is emitted.
         specs += ModifierSpec.Clickable(PENDING_CLICK)

@@ -36,7 +36,61 @@ internal class AttributeReader(
 
     fun has(name: String): Boolean = raw(name) != null
 
-    fun string(name: String): String? = raw(name)?.let { (value, span) -> resolver.resolveString(value, span, path) }
+    fun string(name: String): String? = raw(name)?.let { (value, span) ->
+        if (value.trimStart().startsWith("@{") || value.trimStart().startsWith("@={")) {
+            // DataBinding expression: no view-model at preview time. A
+            // tools: override (handled in raw) is the design-time value.
+            bag.info(
+                DiagnosticCode.BINDING_EXPRESSION_IGNORED,
+                "binding expression '$value' is not evaluated in the preview",
+                span,
+                path,
+            )
+            null
+        } else {
+            resolver.resolveString(value, span, path)
+        }
+    }
+
+    /** Resource name of a reference attribute, e.g. `main` for `@menu/main`. */
+    fun resourceName(name: String): String? = raw(name)?.first?.let { ResourceRef.parse(it.trim())?.name }
+
+    /** Id name of an `@id/...` attribute (checkedButton, selectedItemId, …). */
+    fun idReference(name: String): String? = raw(name)?.first?.let { ResourceRef.idName(it.trim()) }
+
+    /** Comma-separated id list, e.g. `app:constraint_referenced_ids="a,b"`. */
+    fun idList(name: String): List<String> = rawString(name)
+        ?.split(',')
+        ?.map { it.trim().removePrefix("@+id/").removePrefix("@id/") }
+        ?.filter { it.isNotEmpty() }
+        ?: emptyList()
+
+    /** Entries of an `@array/...` attribute resolved against the table. */
+    fun stringArray(name: String): List<String> {
+        val refName = resourceName(name) ?: return emptyList()
+        val entries = resolver.table.stringArrays[refName]
+        if (entries == null) {
+            bag.info(
+                DiagnosticCode.UNRESOLVED_RESOURCE,
+                "string array '@array/$refName' is not defined; entries unknown",
+                element.span,
+                path,
+            )
+            return emptyList()
+        }
+        return entries
+    }
+
+    /** Column index list (`stretchColumns="0,2"`); `*` is kept as -1. */
+    fun columnList(name: String): List<Int> = rawString(name)
+        ?.split(',')
+        ?.mapNotNull { token ->
+            when (val trimmed = token.trim()) {
+                "*" -> -1
+                else -> trimmed.toIntOrNull()
+            }
+        }
+        ?: emptyList()
 
     fun rawString(name: String): String? = raw(name)?.first
 
@@ -211,6 +265,12 @@ internal class AttributeReader(
             weight = float("layout_weight"),
             gravity = gravity("layout_gravity"),
             constraint = if (parentIsConstraint) constraintParams(density) else null,
+            layoutColumn = if (has("layout_column")) int("layout_column") else null,
+            layoutRow = if (has("layout_row")) int("layout_row") else null,
+            layoutColumnSpan = int("layout_columnSpan", 1).coerceAtLeast(1),
+            layoutRowSpan = int("layout_rowSpan", 1).coerceAtLeast(1),
+            layoutColumnWeight = float("layout_columnWeight"),
+            layoutRowWeight = float("layout_rowWeight"),
         )
     }
 
@@ -379,6 +439,58 @@ internal class AttributeReader(
             "insetRight", "insetBottom", "onClick", "saveEnabled",
             "duplicateParentState", "fitsSystemWindows", "keepScreenOn",
             "nextFocusDown", "nextFocusUp", "labelFor", "accessibilityHeading",
+            // grid / table
+            "columnCount", "rowCount", "layout_column", "layout_row",
+            "layout_columnSpan", "layout_rowSpan",
+            "layout_columnWeight", "layout_rowWeight",
+            "stretchColumns", "shrinkColumns", "collapseColumns",
+            // card / chip
+            "cardCornerRadius", "cardUseCompatPadding", "contentPadding",
+            "contentPaddingLeft", "contentPaddingRight", "contentPaddingTop",
+            "contentPaddingBottom", "checkable", "checkedIcon", "checkedIconTint",
+            "chipIcon", "chipIconVisible", "chipIconSize", "chipIconTint",
+            "closeIcon", "closeIconVisible", "closeIconSize", "closeIconTint",
+            "chipBackgroundColor", "chipStrokeColor", "chipStrokeWidth",
+            "chipCornerRadius", "chipMinHeight", "chipStartPadding",
+            "chipEndPadding", "textStartPadding", "textEndPadding",
+            "singleSelection", "selectionRequired", "checkedChip",
+            "chipSpacing", "chipSpacingHorizontal", "chipSpacingVertical",
+            // toolbar / app bar / navigation
+            "title", "subtitle", "navigationIcon", "navigationContentDescription",
+            "menu", "logo", "titleTextColor", "subtitleTextColor",
+            "labelVisibilityMode", "selectedItemId", "itemIconTint",
+            "itemTextColor", "itemBackground", "headerLayout",
+            "expanded", "layout_scrollFlags", "layout_collapseMode",
+            "layout_collapseParallaxMultiplier", "scrimAnimationDuration",
+            "contentScrim", "statusBarScrim",
+            // tabs / pager / recycler
+            "tabMode", "tabGravity", "tabIndicatorColor", "tabIndicatorHeight",
+            "tabTextColor", "tabSelectedTextColor", "tabIcon", "tabContentDescription",
+            "offscreenPageLimit", "layoutManager", "spanCount", "reverseLayout",
+            "stackFromEnd", "listitem", "itemCount", "fastScrollEnabled",
+            "dividerHeight", "choiceMode", "transcriptMode",
+            // input / selection widgets
+            "checkedButton", "queryHint", "iconifiedByDefault", "searchHintIcon",
+            "entries", "prompt", "spinnerMode", "dropDownWidth",
+            "rating", "numStars", "stepSize", "isIndicator",
+            "min", "thumb", "thumbTint", "progressBackgroundTint",
+            "helperText", "helperTextEnabled", "error", "errorEnabled",
+            "counterEnabled", "counterMaxLength", "boxBackgroundMode",
+            "boxStrokeColor", "boxStrokeWidth", "boxCornerRadiusTopStart",
+            "boxCornerRadiusTopEnd", "boxCornerRadiusBottomStart",
+            "boxCornerRadiusBottomEnd", "endIconMode", "endIconDrawable",
+            "startIconDrawable", "startIconContentDescription",
+            "hintEnabled", "hintTextColor", "placeholderText",
+            "fabSize", "fabCustomSize", "maxImageSize", "borderWidth",
+            "backgroundTintList", "compatPadding", "showMotionSpec",
+            "hideMotionSpec", "shrinkMotionSpec", "extendMotionSpec",
+            // divider / constraint helpers / stub
+            "dividerColor", "dividerThickness", "dividerInsetStart",
+            "dividerInsetEnd", "dividerVertical", "thickness",
+            "layout_constraintGuide_begin", "layout_constraintGuide_end",
+            "layout_constraintGuide_percent", "barrierDirection",
+            "constraint_referenced_ids", "barrierAllowsGoneWidgets",
+            "inflatedId", "variable", "type", "import", "alias",
         )
     }
 }

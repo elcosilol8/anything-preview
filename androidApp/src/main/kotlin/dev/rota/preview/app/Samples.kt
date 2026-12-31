@@ -36,6 +36,24 @@ public object Samples {
             """.trimIndent(),
         ),
         Sample(
+            "Flow + chips",
+            """
+            Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                var visible by remember { mutableStateOf(true) }
+                Text("Siguiente nivel", fontSize = 20.sp, fontWeight = FontWeight.Bold)
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    AssistChip(onClick = {}, label = { Text("FlowRow") })
+                    FilterChip(selected = true, onClick = {}, label = { Text("Chips") })
+                    SuggestionChip(onClick = {}, label = { Text("M3") })
+                }
+                AnimatedVisibility(visible = visible) {
+                    Text("AnimatedVisibility: tocá para ocultar y mostrar.")
+                }
+                Button(onClick = { visible = !visible }) { Text("Alternar") }
+            }
+            """.trimIndent(),
+        ),
+        Sample(
             "Lista",
             """
             Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -73,6 +91,55 @@ public object Samples {
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
                     android:text="Aceptar" />
+            </LinearLayout>
+            """.trimIndent(),
+        ),
+        Sample(
+            "Material",
+            """
+            <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+                xmlns:app="http://schemas.android.com/apk/res-auto"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:orientation="vertical"
+                android:padding="16dp">
+                <com.google.android.material.card.MaterialCardView
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    app:cardCornerRadius="16dp">
+                    <LinearLayout
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:orientation="vertical"
+                        android:padding="16dp">
+                        <TextView
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:text="MaterialCardView + ChipGroup"
+                            android:textSize="18sp"
+                            android:textStyle="bold" />
+                        <com.google.android.material.chip.ChipGroup
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content">
+                            <com.google.android.material.chip.Chip
+                                android:layout_width="wrap_content"
+                                android:layout_height="wrap_content"
+                                android:text="XML" />
+                            <com.google.android.material.chip.Chip
+                                android:layout_width="wrap_content"
+                                android:layout_height="wrap_content"
+                                android:text="Compose" />
+                            <com.google.android.material.chip.Chip
+                                android:layout_width="wrap_content"
+                                android:layout_height="wrap_content"
+                                android:text="CI verde" />
+                        </com.google.android.material.chip.ChipGroup>
+                    </LinearLayout>
+                </com.google.android.material.card.MaterialCardView>
+                <androidx.recyclerview.widget.RecyclerView
+                    android:layout_width="match_parent"
+                    android:layout_height="160dp"
+                    app:layoutManager="androidx.recyclerview.widget.LinearLayoutManager" />
             </LinearLayout>
             """.trimIndent(),
         ),

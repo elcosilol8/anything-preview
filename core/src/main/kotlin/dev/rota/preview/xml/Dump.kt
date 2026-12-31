@@ -37,6 +37,56 @@ private fun UiNode.dumpInto(out: StringBuilder, depth: Int) {
         is ImageNode -> source?.let { out.append(" src=@drawable/").append(it) }
         is ProgressNode -> out.append(" progress=").append(progress).append('/').append(max)
         is UnknownNode -> out.append(" (unmodeled)")
+        is CardNode -> out.append(" corner=").append(card.cornerRadiusDp.fmt()).append("dp")
+            .append(if (card.checked) " checked=true" else "")
+        is RecyclerNode -> {
+            layoutManager?.let { out.append(" manager=").append(it) }
+            if (spanCount > 1) out.append(" span=").append(spanCount)
+            itemLayout?.let { out.append(" item=@layout/").append(it) }
+            out.append(" (placeholder)")
+        }
+        is ChipNode -> out.append(" text=\"").append(text.escapeForDump())
+            .append("\" checked=").append(checked)
+        is ChipGroupNode -> if (singleSelection) out.append(" singleSelection=true")
+        is ToolbarNode -> title?.let { out.append(" title=\"").append(it.escapeForDump()).append('"') }
+        is BottomNavigationNode -> {
+            menu?.let { out.append(" menu=@menu/").append(it) }
+            out.append(" (placeholder)")
+        }
+        is NavigationViewNode -> {
+            menu?.let { out.append(" menu=@menu/").append(it) }
+            headerLayout?.let { out.append(" header=@layout/").append(it) }
+            out.append(" (placeholder)")
+        }
+        is TabLayoutNode -> out.append(" mode=").append(tabMode)
+        is ViewPagerNode -> out.append(" (placeholder)")
+        is RadioGroupNode -> checkedButtonId?.let { out.append(" checkedButton=").append(it) }
+        is SeekBarNode -> out.append(" progress=").append(progress).append('/').append(max)
+        is RatingBarNode -> out.append(" rating=").append(rating.fmt()).append('/').append(numStars)
+        is SpinnerNode -> selectedEntry?.let {
+            out.append(" selected=\"").append(it.escapeForDump()).append('"')
+        }
+        is TextInputLayoutNode -> hint?.let {
+            out.append(" hint=\"").append(it.escapeForDump()).append('"')
+        }
+        is FabNode -> if (text.isNotEmpty()) {
+            out.append(" text=\"").append(text.escapeForDump()).append('"')
+        } else {
+            icon?.let { out.append(" icon=@drawable/").append(it) }
+        }
+        is GridLayoutNode -> out.append(" columns=").append(columnCount)
+        is TableLayoutNode -> if (stretchColumns.isNotEmpty()) {
+            out.append(" stretch=").append(stretchColumns.joinToString(","))
+        }
+        is DividerNode -> out.append(" thickness=").append(thicknessDp.fmt()).append("dp")
+        is ConstraintHelperNode -> {
+            if (referencedIds.isNotEmpty()) {
+                out.append(" refs=").append(referencedIds.joinToString(","))
+            }
+            guide.percent?.let { out.append(" percent=").append(it.fmt()) }
+            guide.beginDp?.let { out.append(" begin=").append(it.fmt()).append("dp") }
+        }
+        is ViewStubNode -> inflatedLayout?.let { out.append(" layout=@layout/").append(it) }
         else -> Unit
     }
     out.append('\n')
@@ -88,6 +138,18 @@ private fun PlacedNode.writeJson(out: StringBuilder) {
         is CompoundNode -> out.append(",\"text\":").append(jsonString(n.text))
             .append(",\"checked\":").append(n.checked)
         is ImageNode -> n.source?.let { out.append(",\"src\":").append(jsonString(it)) }
+        is ChipNode -> out.append(",\"text\":").append(jsonString(n.text))
+            .append(",\"checked\":").append(n.checked)
+        is ToolbarNode -> n.title?.let { out.append(",\"title\":").append(jsonString(it)) }
+        is RecyclerNode -> n.itemLayout?.let {
+            out.append(",\"itemLayout\":").append(jsonString(it))
+        }
+        is SpinnerNode -> n.selectedEntry?.let {
+            out.append(",\"selected\":").append(jsonString(it))
+        }
+        is SeekBarNode -> out.append(",\"progress\":").append(n.progress)
+            .append(",\"max\":").append(n.max)
+        is RatingBarNode -> out.append(",\"rating\":").append(n.rating.fmt())
         else -> Unit
     }
     if (children.isNotEmpty()) {

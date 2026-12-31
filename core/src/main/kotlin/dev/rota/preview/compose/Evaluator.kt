@@ -48,7 +48,22 @@ internal sealed interface Value {
     /** A not-yet-qualified root: `Color`, `Alignment`, `MaterialTheme`, … */
     data class VRoot(val path: String) : Value
 
-    data class VState(var value: Value) : Value
+    /**
+     * Mutable state. With a [provider] (`derivedStateOf`, `snapshotFlow`)
+     * every read recomputes from current inputs, like real derived state;
+     * writes to a derived state are ignored.
+     */
+    class VState(initial: Value, private val provider: (() -> Value)? = null) : Value {
+        private var backing: Value = initial
+        var value: Value
+            get() = provider?.invoke() ?: backing
+            set(newValue) {
+                if (provider == null) backing = newValue
+            }
+    }
+
+    /** Accumulator behind `buildAnnotatedString { append(…) }`. */
+    class VAnnotated(val text: StringBuilder = StringBuilder()) : Value
     data class VLambda(val params: List<String>, val implicitIt: Boolean, val body: List<Stmt>, val env: Env) : Value
     data class VFunction(val decl: FunDeclStmt, val env: Env) : Value
 }
@@ -114,6 +129,7 @@ internal class Evaluator(
     private var callDepth = 0
     private var rememberOrdinal = 0
     private var clickableOrdinal = 0
+    private val annotatedBuilders = ArrayDeque<Value.VAnnotated>()
 
     // ---------------------------------------------------------------
     // Entry points
@@ -375,12 +391,11 @@ internal class Evaluator(
 
     private fun evalName(expr: NameExpr, env: Env): Value {
         env.lookup(expr.name)?.let { return it }
-        return when (expr.name) {
-            "Modifier", "Color", "Alignment", "Arrangement", "FontWeight", "TextAlign",
-            "MaterialTheme", "Icons", "RoundedCornerShape", "CircleShape",
-            "RectangleShape", "CutCornerShape", "Dp", "Int", "String", "Boolean",
-            "Float", "Double", "Long", "List", "Unit", "Any",
-            -> Value.VRoot(expr.name)
+        return when {
+            expr.name in ROOT_NAMES -> Value.VRoot(expr.name)
+            // Composition locals: `LocalDensity.current`, `LocalContext.current`, …
+            expr.name.startsWith("Local") && expr.name.length > 5 &&
+                expr.name[5].isUpperCase() -> Value.VRoot(expr.name)
             else -> throw EvalException("unknown name '${expr.name}'", expr.span)
         }
     }
@@ -843,7 +858,16 @@ internal class Evaluator(
             }
             is Value.VState -> when (name) {
                 "let", "also", "run" -> invokeLambda(lambdaArg(), listOf(receiver), span)
+                // A snapshotFlow state collected as state is itself.
+                "collectAsState", "collectAsStateWithLifecycle" -> receiver
                 else -> throw EvalException("state has no function '$name'", span)
+            }
+            is Value.VEnum -> when (name) {
+                // Flow placeholder collected as state: initial value if given.
+                "collectAsState", "collectAsStateWithLifecycle" ->
+                    Value.VState(args.value("initial", 0) ?: Value.VNull)
+                "let", "also", "run" -> invokeLambda(lambdaArg(), listOf(receiver), span)
+                else -> throw EvalException("${receiver.path} has no function '$name'", span)
             }
             else -> when (name) {
                 "toString" -> Value.VStr(renderValue(receiver))
@@ -865,12 +889,14 @@ internal class Evaluator(
         }
         return when (name) {
             // --- state / composition helpers ---
-            "remember" -> {
+            // rememberSaveable shares remember slots in a preview: there is
+            // no process death to survive, so persistence is a no-op here.
+            "remember", "rememberSaveable" -> {
                 val ordinal = rememberOrdinal++
                 session.rememberSlots[ordinal]?.let { return it }
                 val args = evalArgs(expr, env)
-                val lambda = args.lambdaAt(0)
-                    ?: throw EvalException("remember needs a calculation lambda", expr.span)
+                val lambda = args.lastLambda()
+                    ?: throw EvalException("$name needs a calculation lambda", expr.span)
                 val value = invokeLambda(lambda, emptyList(), expr.span)
                 session.rememberSlots[ordinal] = value
                 value
@@ -883,19 +909,120 @@ internal class Evaluator(
             }
             "derivedStateOf" -> {
                 val args = evalArgs(expr, env)
-                val lambda = args.lambdaAt(0)
+                val lambda = args.lastLambda()
                     ?: throw EvalException("derivedStateOf needs a lambda", expr.span)
-                Value.VState(invokeLambda(lambda, emptyList(), expr.span))
+                // Live: reads recompute from whatever state the lambda reads.
+                Value.VState(invokeLambda(lambda, emptyList(), expr.span)) {
+                    invokeLambda(lambda, emptyList(), expr.span)
+                }
+            }
+            "produceState" -> {
+                // Degraded: the producer coroutine is not run; the
+                // initial value is what the preview shows.
+                val args = evalArgs(expr, env)
+                diagnose("produceState shows its initial value in previews", expr.span)
+                Value.VState(args.value("initialValue", 0) ?: Value.VNull)
+            }
+            "rememberUpdatedState" -> {
+                val args = evalArgs(expr, env)
+                Value.VState(args.value("newValue", 0) ?: Value.VNull)
+            }
+            "snapshotFlow" -> {
+                val args = evalArgs(expr, env)
+                val lambda = args.lastLambda()
+                    ?: throw EvalException("snapshotFlow needs a lambda", expr.span)
+                // Degraded to a live derived state: collectAsState reads
+                // the current value; there is no async emission in preview.
+                Value.VState(invokeLambda(lambda, emptyList(), expr.span)) {
+                    invokeLambda(lambda, emptyList(), expr.span)
+                }
             }
             "LaunchedEffect", "SideEffect", "DisposableEffect", "rememberCoroutineScope" -> {
                 diagnose("$name is not executed in previews", expr.span)
                 Value.VUnit
             }
-            "key", "CompositionLocalProvider", "BoxWithConstraints" -> {
+            "key", "CompositionLocalProvider" -> {
                 val args = evalArgs(expr, env)
-                val lambda = args.lambdaAt(args.size - 1)
+                val lambda = args.lastLambda()
                     ?: throw EvalException("$name needs a content lambda", expr.span)
                 invokeLambda(lambda, listOf(Value.VEnum("PaddingValues")), expr.span, countsAsCall = false)
+            }
+            // --- resources: no Android resource table in a preview, so
+            // ids resolve to their entry name / a symbolic value, declared.
+            "stringResource" -> {
+                val args = evalArgs(expr, env)
+                val id = args.value("id", 0)?.let { renderValue(it) } ?: ""
+                var text = id.substringAfterLast('.')
+                for (formatArg in args.positionalValues().drop(1)) {
+                    text = text.replaceFirst("%s", renderValue(formatArg))
+                }
+                Value.VStr(text)
+            }
+            "painterResource", "vectorResource" -> {
+                val args = evalArgs(expr, env)
+                val id = args.value("id", 0)?.let { renderValue(it) } ?: ""
+                Value.VEnum("$name($id)")
+            }
+            "colorResource" -> {
+                val args = evalArgs(expr, env)
+                val id = args.value("id", 0)?.let { renderValue(it) } ?: ""
+                Value.VColor(ColorValue(0xFF00_0000L, "colorResource($id)"))
+            }
+            "dimensionResource" -> {
+                evalArgs(expr, env)
+                diagnose("dimensionResource resolves to 0.dp in previews (no resource table)", expr.span)
+                Value.VDp(Dp.Zero)
+            }
+            "booleanResource", "integerResource" -> {
+                evalArgs(expr, env)
+                diagnose("$name resolves to a default in previews (no resource table)", expr.span)
+                if (name == "booleanResource") Value.VBool(false) else Value.VNum(0.0, true)
+            }
+            // --- annotated strings: styles are kept out of the IR, the
+            // plain text is what a preview can honestly show.
+            "buildAnnotatedString" -> {
+                val args = evalArgs(expr, env)
+                val lambda = args.lastLambda()
+                    ?: throw EvalException("buildAnnotatedString needs a lambda", expr.span)
+                val builder = Value.VAnnotated()
+                annotatedBuilders.addLast(builder)
+                try {
+                    invokeLambda(lambda, listOf(builder), expr.span, countsAsCall = false)
+                } finally {
+                    annotatedBuilders.removeLast()
+                }
+                Value.VStr(builder.text.toString())
+            }
+            "AnnotatedString" -> {
+                val args = evalArgs(expr, env)
+                Value.VStr(args.value("text", 0)?.let { renderValue(it) } ?: "")
+            }
+            "append", "appendInlineContent" -> {
+                val builder = annotatedBuilders.lastOrNull()
+                    ?: throw EvalException("$name is only supported inside buildAnnotatedString", expr.span)
+                val args = evalArgs(expr, env)
+                builder.text.append(args.value(null, 0)?.let { renderValue(it) } ?: "")
+                Value.VUnit
+            }
+            "withStyle", "withAnnotation" -> {
+                if (annotatedBuilders.isEmpty()) {
+                    throw EvalException("$name is only supported inside buildAnnotatedString", expr.span)
+                }
+                val args = evalArgs(expr, env)
+                val lambda = args.lastLambda()
+                    ?: throw EvalException("$name needs a lambda", expr.span)
+                invokeLambda(lambda, emptyList(), expr.span, countsAsCall = false)
+            }
+            "pushStyle", "pushStringAnnotation", "pop" -> {
+                evalArgs(expr, env)
+                Value.VUnit
+            }
+            // Style/state-holder constructors are values, not components.
+            "SpanStyle", "ParagraphStyle", "TextStyle", "SnackbarHostState",
+            "DrawerState", "TextFieldState", "ScrollState", "LazyListState",
+            -> {
+                evalArgs(expr, env)
+                Value.VEnum(name)
             }
             // --- collections / control ---
             "listOf", "mutableListOf", "arrayOf", "setOf", "mutableSetOf" -> {
@@ -927,7 +1054,7 @@ internal class Evaluator(
             "items", "itemsIndexed", "item" -> evalLazyItems(name, expr, env)
             "run", "let", "also", "with", "apply" -> {
                 val args = evalArgs(expr, env)
-                val lambda = args.lambdaAt(args.size - 1)
+                val lambda = args.lastLambda()
                     ?: throw EvalException("$name needs a lambda", expr.span)
                 val receiver = if (name == "with") args.value(null, 0) ?: Value.VUnit else Value.VUnit
                 invokeLambda(lambda, listOf(receiver), expr.span, countsAsCall = false)
@@ -988,12 +1115,20 @@ internal class Evaluator(
                 val args = evalArgs(expr, env)
                 Value.VPair(args.value(null, 0) ?: Value.VNull, args.value(null, 1) ?: Value.VNull)
             }
-            else -> {
-                if (name.firstOrNull()?.isUpperCase() == true) {
-                    evalComponent(name, expr, env)
-                } else {
-                    throw EvalException("unknown function '$name'", expr.span)
+            else -> when {
+                // rememberScrollState / rememberPagerState / …: state
+                // holders are opaque placeholders in a static preview.
+                name.startsWith("remember") && name.endsWith("State") -> {
+                    evalArgs(expr, env)
+                    Value.VEnum(name)
                 }
+                // animateFloatAsState(target) settles on the target value.
+                name.startsWith("animate") && name.endsWith("AsState") -> {
+                    val args = evalArgs(expr, env)
+                    Value.VState(args.value("targetValue", 0) ?: Value.VNull)
+                }
+                name.firstOrNull()?.isUpperCase() == true -> evalComponent(name, expr, env)
+                else -> throw EvalException("unknown function '$name'", expr.span)
             }
         }
     }
@@ -1035,13 +1170,13 @@ internal class Evaluator(
     private fun evalLazyItems(name: String, expr: CallExpr, env: Env): Value {
         val args = evalArgs(expr, env)
         if (name == "item") {
-            val lambda = args.lambdaAt(args.size - 1)
+            val lambda = args.lastLambda()
                 ?: throw EvalException("item needs a content lambda", expr.span)
             return invokeLambda(lambda, emptyList(), expr.span, countsAsCall = false)
         }
         val items = args.value("items", 0) ?: args.value("count", 0)
             ?: throw EvalException("$name needs items", expr.span)
-        val lambda = args.lambdaAt(args.size - 1)
+        val lambda = args.lastLambda()
             ?: throw EvalException("$name needs a content lambda", expr.span)
         val values = when (items) {
             is Value.VNum -> (0 until intOf(items, expr.span)).map { Value.VNum(it.toDouble(), true) }
@@ -1075,6 +1210,36 @@ internal class Evaluator(
             val children = if (content == null) emptyList() else collectChildren(ownPath, content, expr.span)
             emit(build(children), expr.span)
             return Value.VUnit
+        }
+
+        /** All slot lambdas (named + trailing) as children, source order. */
+        fun emitWithSlots(specs: List<ModifierSpec> = modifiers): Value {
+            val children = ArrayList<UiNode>()
+            for (slot in args.slotLambdas()) {
+                val offset = children.size
+                collectChildren(ownPath, slot, expr.span).forEachIndexed { index, child ->
+                    children += remapIdPrefix(child, "$ownPath/$index", "$ownPath/${offset + index}")
+                }
+            }
+            emit(
+                UiNode.Generic(
+                    name = name,
+                    id = ownPath,
+                    children = children,
+                    modifiers = specs,
+                    props = args.props(excluding = setOf("modifier", "onClick")),
+                ),
+                expr.span,
+            )
+            return Value.VUnit
+        }
+
+        fun clickSpecs(): List<ModifierSpec> = if (onClick != null) {
+            val actionId = "click@$ownPath"
+            handlers[actionId] = CapturedHandler.Source(onClick)
+            modifiers + ModifierSpec.Clickable(actionId)
+        } else {
+            modifiers
         }
 
         return when (name) {
@@ -1163,7 +1328,7 @@ internal class Evaluator(
                 UiNode.Card(
                     id = ownPath,
                     children = children,
-                    modifiers = modifiers,
+                    modifiers = clickSpecs(),
                     variant = name,
                     props = args.props(excluding = setOf("modifier", "onClick")),
                 )
@@ -1172,7 +1337,7 @@ internal class Evaluator(
                 UiNode.Surface(
                     id = ownPath,
                     children = children,
-                    modifiers = modifiers,
+                    modifiers = clickSpecs(),
                     color = args.color("color", expr.span),
                     props = args.props(excluding = setOf("modifier", "color", "onClick")),
                 )
@@ -1191,26 +1356,35 @@ internal class Evaluator(
                 )
                 Value.VUnit
             }
-            else -> {
-                if (config.unknownComponent == UnknownPolicy.Error && name !in KNOWN_GENERIC) {
-                    throw EvalException("unknown component '$name'", expr.span)
-                }
-                val specs = if (onClick != null) {
-                    val actionId = "click@$ownPath"
-                    handlers[actionId] = CapturedHandler.Source(onClick)
-                    modifiers + ModifierSpec.Clickable(actionId)
+            "AnimatedVisibility" -> {
+                // Invisible content is not composed, like real Compose.
+                val visible = args.value("visible", 0)?.let { truthy(it, expr.span) } ?: true
+                if (visible) emitWithSlots() else Value.VUnit
+            }
+            "Crossfade", "AnimatedContent" -> {
+                val target = args.value("targetState", 0) ?: Value.VNull
+                val children = if (content == null) {
+                    emptyList()
                 } else {
-                    modifiers
+                    collectChildren(ownPath, content, expr.span, contentArg = target)
                 }
-                emitWithContent { children ->
+                emit(
                     UiNode.Generic(
                         name = name,
                         id = ownPath,
                         children = children,
-                        modifiers = specs,
-                        props = args.props(excluding = setOf("modifier", "onClick")),
-                    )
+                        modifiers = modifiers,
+                        props = args.props(excluding = setOf("modifier")),
+                    ),
+                    expr.span,
+                )
+                Value.VUnit
+            }
+            else -> {
+                if (config.unknownComponent == UnknownPolicy.Error && name !in KNOWN_GENERIC) {
+                    throw EvalException("unknown component '$name'", expr.span)
                 }
+                emitWithSlots(clickSpecs())
             }
         }
     }
@@ -1221,7 +1395,24 @@ internal class Evaluator(
         return if (parent == null) index.toString() else "$parent/$index"
     }
 
-    private fun collectChildren(ownPath: String, content: Value.VLambda, span: SourceSpan): List<UiNode> {
+    /** Rewrites [node] ids from [oldPrefix] to [newPrefix], recursively. */
+    private fun remapIdPrefix(node: UiNode, oldPrefix: String, newPrefix: String): UiNode {
+        val newId = if (node.id == oldPrefix || node.id.startsWith("$oldPrefix/")) {
+            newPrefix + node.id.removePrefix(oldPrefix)
+        } else {
+            node.id
+        }
+        return node.withId(newId).withChildren(
+            node.children.map { remapIdPrefix(it, oldPrefix, newPrefix) },
+        )
+    }
+
+    private fun collectChildren(
+        ownPath: String,
+        content: Value.VLambda,
+        span: SourceSpan,
+        contentArg: Value? = null,
+    ): List<UiNode> {
         if (++componentDepth > config.maxComponentDepth) {
             componentDepth--
             throw DepthExceededException("component nesting", config.maxComponentDepth, span)
@@ -1229,11 +1420,12 @@ internal class Evaluator(
         frames.addLast(ArrayList())
         pathStack.addLast(ownPath)
         try {
-            // Scope lambdas (ColumnScope etc.) get a placeholder receiver.
-            val lambdaArgs = if (content.params.isNotEmpty() || content.implicitIt) {
-                listOf(Value.VEnum("Scope"))
-            } else {
-                emptyList()
+            // Scope lambdas (ColumnScope etc.) get a placeholder receiver;
+            // Crossfade/AnimatedContent pass their target state instead.
+            val lambdaArgs = when {
+                contentArg != null -> listOf(contentArg)
+                content.params.isNotEmpty() || content.implicitIt -> listOf(Value.VEnum("Scope"))
+                else -> emptyList()
             }
             invokeLambda(content, lambdaArgs, span, countsAsCall = false)
             return frames.last().toList()
@@ -1320,9 +1512,17 @@ internal class Evaluator(
                 dp("width", 0) ?: Dp.Zero,
                 dp("height", 1) ?: dp("width", 0) ?: Dp.Zero,
             )
-            "widthIn", "heightIn", "sizeIn" -> ModifierSpec.Generic(
-                name,
-                args.positionalValues().map { propOf(it) },
+            "widthIn" -> ModifierSpec.WidthIn(min = dp("min", 0), max = dp("max", 1))
+            "heightIn" -> ModifierSpec.HeightIn(min = dp("min", 0), max = dp("max", 1))
+            "sizeIn" -> ModifierSpec.SizeIn(
+                minWidth = dp("minWidth", 0),
+                minHeight = dp("minHeight", 1),
+                maxWidth = dp("maxWidth", 2),
+                maxHeight = dp("maxHeight", 3),
+            )
+            "defaultMinSize" -> ModifierSpec.DefaultMinSize(
+                minWidth = dp("minWidth", 0),
+                minHeight = dp("minHeight", 1),
             )
             "weight" -> ModifierSpec.Weight(
                 weight = args.value("weight", 0)?.let { doubleOf(it, span) } ?: 1.0,
@@ -1357,6 +1557,68 @@ internal class Evaluator(
                 if (lambda != null) handlers[actionId] = CapturedHandler.Source(lambda)
                 ModifierSpec.Clickable(actionId)
             }
+            "verticalScroll", "horizontalScroll" -> ModifierSpec.Scroll(
+                vertical = name == "verticalScroll",
+                reverseScrolling = args.value("reverseScrolling", null)
+                    ?.let { truthy(it, span) } ?: false,
+            )
+            "shadow" -> ModifierSpec.Shadow(
+                elevation = dp("elevation", 0) ?: Dp.Zero,
+                shape = args.value("shape", 1)?.let { renderValue(it) },
+            )
+            "rotate" -> ModifierSpec.Rotate(
+                args.value("degrees", 0)?.let { doubleOf(it, span) } ?: 0.0,
+            )
+            "scale" -> {
+                val uniform = args.value("scale", 0)?.let { doubleOf(it, span) }
+                ModifierSpec.Scale(
+                    scaleX = args.value("scaleX", null)?.let { doubleOf(it, span) } ?: uniform ?: 1.0,
+                    scaleY = args.value("scaleY", null)?.let { doubleOf(it, span) } ?: uniform ?: 1.0,
+                )
+            }
+            "graphicsLayer" -> ModifierSpec.GraphicsLayer(graphicsLayerProperties(args, span))
+            "zIndex" -> ModifierSpec.ZIndex(
+                args.value("zIndex", 0)?.let { doubleOf(it, span) } ?: 0.0,
+            )
+            "semantics" -> ModifierSpec.Semantics(semanticsContentDescription(args))
+            "testTag" -> ModifierSpec.TestTag(
+                args.value("tag", 0)?.let { renderValue(it) } ?: "",
+            )
+            "onSizeChanged" -> ModifierSpec.OnSizeChanged
+            "animateContentSize" -> ModifierSpec.AnimateContentSize
+            "combinedClickable" -> {
+                val lambda = args.lambdaNamed("onClick") ?: args.lastLambda()
+                val actionId = "click#${clickableOrdinal++}"
+                if (lambda != null) handlers[actionId] = CapturedHandler.Source(lambda)
+                ModifierSpec.CombinedClickable(actionId)
+            }
+            "selectable" -> {
+                val lambda = args.lambdaNamed("onClick") ?: args.lastLambda()
+                val actionId = "click#${clickableOrdinal++}"
+                if (lambda != null) handlers[actionId] = CapturedHandler.Source(lambda)
+                ModifierSpec.Selectable(
+                    actionId,
+                    selected = args.value("selected", 0)?.let { truthy(it, span) } ?: false,
+                )
+            }
+            "toggleable" -> {
+                val lambda = args.lambdaNamed("onValueChange") ?: args.lastLambda()
+                val actionId = "click#${clickableOrdinal++}"
+                if (lambda != null) handlers[actionId] = CapturedHandler.Source(lambda)
+                ModifierSpec.Toggleable(
+                    actionId,
+                    value = args.value("value", 0)?.let { truthy(it, span) } ?: false,
+                )
+            }
+            "draggable" -> ModifierSpec.Draggable(
+                orientation = args.value("orientation", null)?.let { renderValue(it) }
+                    ?: "Orientation.Vertical",
+            )
+            "focusable" -> ModifierSpec.Focusable
+            "blur" -> ModifierSpec.Blur(dp("radius", 0) ?: Dp.Zero)
+            "drawBehind", "drawWithContent", "drawWithCache" -> ModifierSpec.DrawBehind
+            "pointerInput" -> ModifierSpec.PointerInput
+            "layout" -> ModifierSpec.Layout
             "then" -> {
                 val other = args.value(null, 0)
                 return if (other is Value.VModifier) {
@@ -1374,6 +1636,35 @@ internal class Evaluator(
             }
         }
         return Value.VModifier(base.specs + spec)
+    }
+
+    /** Numeric `graphicsLayer { alpha = …; rotationZ = … }` assignments. */
+    private fun graphicsLayerProperties(args: ArgBag, span: SourceSpan): Map<String, Double> {
+        val out = LinkedHashMap<String, Double>()
+        for (key in listOf("alpha", "rotationX", "rotationY", "rotationZ", "scaleX", "scaleY")) {
+            args.value(key, null)?.let { out[key] = doubleOf(it, span) }
+        }
+        val lambda = args.lastLambda() ?: return out
+        for (stmt in lambda.body) {
+            if (stmt is AssignStmt && stmt.target is NameExpr) {
+                val value = eval(stmt.value, lambda.env)
+                if (value is Value.VNum) out[stmt.target.name] = value.value
+            }
+        }
+        return out
+    }
+
+    /** `semantics { contentDescription = "…" }`, the typed part. */
+    private fun semanticsContentDescription(args: ArgBag): String? {
+        val lambda = args.lastLambda() ?: return null
+        for (stmt in lambda.body) {
+            if (stmt is AssignStmt && stmt.target is NameExpr &&
+                stmt.target.name == "contentDescription"
+            ) {
+                return renderValue(eval(stmt.value, lambda.env))
+            }
+        }
+        return null
     }
 
     // ---------------------------------------------------------------
@@ -1666,6 +1957,7 @@ internal class Evaluator(
         is Value.VEnum -> value.path
         is Value.VRoot -> value.path
         is Value.VState -> "State"
+        is Value.VAnnotated -> "AnnotatedString"
         is Value.VLambda -> "lambda"
         is Value.VFunction -> "function"
     }
@@ -1691,6 +1983,7 @@ internal class Evaluator(
         is Value.VEnum -> value.path
         is Value.VRoot -> value.path
         is Value.VState -> renderValue(value.value)
+        is Value.VAnnotated -> value.text.toString()
         is Value.VLambda -> "<lambda>"
         is Value.VFunction -> "<function ${value.decl.name}>"
     }
@@ -1710,6 +2003,7 @@ internal class Evaluator(
         is Value.VList -> PropValue.ListVal(value.items.map { propOf(it) })
         is Value.VPair -> PropValue.ListVal(listOf(propOf(value.first), propOf(value.second)))
         is Value.VState -> propOf(value.value)
+        is Value.VAnnotated -> PropValue.Str(value.text.toString())
         is Value.VModifier -> PropValue.Str(value.specs.joinToString(".") { it.render() })
         is Value.VRange -> PropValue.Str(renderValue(value))
         is Value.VMap -> PropValue.Str(renderValue(value))
@@ -1739,6 +2033,25 @@ internal class Evaluator(
 
         fun lambdaNamed(name: String): Value.VLambda? =
             entries.firstOrNull { it.first == name }?.second as? Value.VLambda
+
+        /** Last lambda argument regardless of named/positional mix. */
+        fun lastLambda(): Value.VLambda? =
+            entries.lastOrNull { it.second is Value.VLambda }?.second as? Value.VLambda
+
+        /**
+         * Slot lambdas of a component in source order: every lambda that
+         * is not a callback (`onClick`, `onValueChange`, …). This is how
+         * `Scaffold(topBar = …, content = …)`, `ListItem(headlineContent
+         * = …)` or `TooltipBox(tooltip = …) { anchor }` keep all their
+         * slots as children instead of only the trailing lambda.
+         */
+        fun slotLambdas(): List<Value.VLambda> = entries
+            .filter { (argName, value) ->
+                value is Value.VLambda &&
+                    !(argName != null && argName.length > 2 &&
+                        argName.startsWith("on") && argName[2].isUpperCase())
+            }
+            .map { it.second as Value.VLambda }
 
         /** The trailing/content lambda: last positional lambda argument. */
         fun contentLambda(): Value.VLambda? =
@@ -1815,6 +2128,18 @@ internal class Evaluator(
     private companion object {
         const val WHEN_SUBJECT: String = "\$whenSubject"
 
+        /** Dotted-constant roots kept verbatim (`Color.Red`, `R.string.x`). */
+        val ROOT_NAMES = setOf(
+            "Modifier", "Color", "Alignment", "Arrangement", "FontWeight",
+            "TextAlign", "MaterialTheme", "Icons", "RoundedCornerShape",
+            "CircleShape", "RectangleShape", "CutCornerShape", "Dp", "Int",
+            "String", "Boolean", "Float", "Double", "Long", "List", "Unit",
+            "Any", "R", "GridCells", "StaggeredGridCells", "Orientation",
+            "ToggleableState", "TooltipDefaults", "FontStyle", "FontFamily",
+            "TextDecoration", "TextOverflow", "KeyboardType", "ImeAction",
+            "ContentScale", "SnackbarDuration", "DrawerValue",
+        )
+
         /** Capitalised names that are generic even under the strict policy. */
         val KNOWN_GENERIC = setOf(
             "Image", "Icon", "AsyncImage", "Checkbox", "Switch", "RadioButton",
@@ -1829,6 +2154,30 @@ internal class Evaluator(
             "PullToRefreshBox", "SearchBar", "SegmentedButton",
             "SingleChoiceSegmentedButtonRow", "MultiChoiceSegmentedButtonRow",
             "MaterialTheme", "CompositionLocalProvider",
+            // Layout / text / media
+            "BoxWithConstraints", "FlowRow", "FlowColumn",
+            "LazyVerticalStaggeredGrid", "LazyHorizontalStaggeredGrid",
+            "BasicText", "SelectionContainer",
+            // Buttons / inputs
+            "FilledIconButton", "OutlinedIconButton", "FilledTonalIconButton",
+            "ExtendedFloatingActionButton", "SmallFloatingActionButton",
+            "LargeFloatingActionButton", "BasicTextField", "TriStateCheckbox",
+            "RangeSlider", "DockedSearchBar", "ExposedDropdownMenuBox",
+            "ExposedDropdownMenu", "ElevatedAssistChip", "ElevatedFilterChip",
+            "ElevatedSuggestionChip",
+            // Navigation
+            "MediumTopAppBar", "LargeTopAppBar", "NavigationRail",
+            "NavigationRailItem", "ModalNavigationDrawer",
+            "DismissibleNavigationDrawer", "PermanentNavigationDrawer",
+            "ModalDrawerSheet", "DismissibleDrawerSheet",
+            "PermanentDrawerSheet", "NavigationDrawerItem",
+            "PrimaryTabRow", "SecondaryTabRow", "ScrollableTabRow",
+            "PrimaryScrollableTabRow", "SecondaryScrollableTabRow",
+            // Feedback / overlays / pickers (stateful ones are placeholders:
+            // the node and its props render, interaction is not simulated)
+            "Snackbar", "SnackbarHost", "TooltipBox", "PlainTooltip",
+            "RichTooltip", "DatePicker", "DatePickerDialog", "TimePicker",
+            "DateRangePicker", "Canvas", "AndroidView", "SubcomposeLayout",
         )
     }
 }

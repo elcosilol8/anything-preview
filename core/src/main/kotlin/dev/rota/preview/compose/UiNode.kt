@@ -260,6 +260,56 @@ public sealed interface ModifierSpec {
     public data object WrapContentSize : ModifierSpec
     public data object WrapContentWidth : ModifierSpec
     public data object WrapContentHeight : ModifierSpec
+    public data class WidthIn(public val min: Dp? = null, public val max: Dp? = null) : ModifierSpec
+    public data class HeightIn(public val min: Dp? = null, public val max: Dp? = null) : ModifierSpec
+    public data class SizeIn(
+        public val minWidth: Dp? = null,
+        public val minHeight: Dp? = null,
+        public val maxWidth: Dp? = null,
+        public val maxHeight: Dp? = null,
+    ) : ModifierSpec
+    public data class DefaultMinSize(
+        public val minWidth: Dp? = null,
+        public val minHeight: Dp? = null,
+    ) : ModifierSpec
+
+    /** `verticalScroll` ([vertical] true) or `horizontalScroll`. */
+    public data class Scroll(
+        public val vertical: Boolean,
+        public val reverseScrolling: Boolean = false,
+    ) : ModifierSpec
+    public data class Shadow(public val elevation: Dp, public val shape: String? = null) : ModifierSpec
+    public data class Rotate(public val degrees: Double) : ModifierSpec
+    public data class Scale(public val scaleX: Double, public val scaleY: Double) : ModifierSpec
+
+    /** Numeric `graphicsLayer` properties (`alpha`, `rotationZ`, `scaleX`, …). */
+    public data class GraphicsLayer(public val properties: Map<String, Double> = emptyMap()) : ModifierSpec
+    public data class ZIndex(public val zIndex: Double) : ModifierSpec
+
+    /** Semantics captured from source; only the content description is typed. */
+    public data class Semantics(public val contentDescription: String? = null) : ModifierSpec
+    public data class TestTag(public val tag: String) : ModifierSpec
+
+    /** Degraded: the callback is not invoked in a static preview. */
+    public data object OnSizeChanged : ModifierSpec
+    public data object AnimateContentSize : ModifierSpec
+    public data class CombinedClickable(public val actionId: String) : ModifierSpec
+    public data class Selectable(public val actionId: String, public val selected: Boolean) : ModifierSpec
+    public data class Toggleable(public val actionId: String, public val value: Boolean) : ModifierSpec
+
+    /** Degraded: drag gestures are not simulated; [orientation] is kept. */
+    public data class Draggable(public val orientation: String) : ModifierSpec
+    public data object Focusable : ModifierSpec
+    public data class Blur(public val radius: Dp) : ModifierSpec
+
+    /** Degraded: custom drawing is not executed in a static preview. */
+    public data object DrawBehind : ModifierSpec
+
+    /** Degraded: pointer gestures are not simulated in a static preview. */
+    public data object PointerInput : ModifierSpec
+
+    /** Degraded: custom measurement is not executed in a static preview. */
+    public data object Layout : ModifierSpec
 
     /**
      * A click handler captured from source. [actionId] is stable for a
@@ -299,6 +349,32 @@ public sealed interface ModifierSpec {
         WrapContentSize -> "wrapContentSize()"
         WrapContentWidth -> "wrapContentWidth()"
         WrapContentHeight -> "wrapContentHeight()"
+        is WidthIn -> "widthIn(min=$min, max=$max)"
+        is HeightIn -> "heightIn(min=$min, max=$max)"
+        is SizeIn -> "sizeIn(minWidth=$minWidth, minHeight=$minHeight, maxWidth=$maxWidth, maxHeight=$maxHeight)"
+        is DefaultMinSize -> "defaultMinSize(minWidth=$minWidth, minHeight=$minHeight)"
+        is Scroll -> (if (vertical) "verticalScroll" else "horizontalScroll") +
+            (if (reverseScrolling) "(reverseScrolling=true)" else "()")
+        is Shadow -> "shadow($elevation" + (shape?.let { ", shape=$it" } ?: "") + ")"
+        is Rotate -> "rotate(${formatNumber(degrees)})"
+        is Scale -> "scale(scaleX=${formatNumber(scaleX)}, scaleY=${formatNumber(scaleY)})"
+        is GraphicsLayer -> "graphicsLayer(" +
+            properties.entries.joinToString(", ") { "${it.key}=${formatNumber(it.value)}" } + ")"
+        is ZIndex -> "zIndex(${formatNumber(zIndex)})"
+        is Semantics -> "semantics(contentDescription=" +
+            (contentDescription?.let { PropValue.Str(it).render() } ?: "null") + ")"
+        is TestTag -> "testTag(${PropValue.Str(tag).render()})"
+        OnSizeChanged -> "onSizeChanged()"
+        AnimateContentSize -> "animateContentSize()"
+        is CombinedClickable -> "combinedClickable($actionId)"
+        is Selectable -> "selectable(selected=$selected, $actionId)"
+        is Toggleable -> "toggleable(value=$value, $actionId)"
+        is Draggable -> "draggable(orientation=$orientation)"
+        Focusable -> "focusable()"
+        is Blur -> "blur($radius)"
+        DrawBehind -> "drawBehind()"
+        PointerInput -> "pointerInput()"
+        Layout -> "layout()"
         is Clickable -> "clickable($actionId)"
         is Generic -> name + args.joinToString(prefix = "(", postfix = ")") { it.render() }
     }

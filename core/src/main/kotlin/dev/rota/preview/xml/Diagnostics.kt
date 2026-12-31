@@ -57,6 +57,9 @@ public enum class DiagnosticCode {
     MERGE_NOT_ROOT,
     LIMIT_EXCEEDED,
     LAYOUT_OVERFLOW,
+
+    /** A `<data>` block or `@{...}` expression was skipped (DataBinding). */
+    BINDING_EXPRESSION_IGNORED,
 }
 
 public data class Diagnostic(

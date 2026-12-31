@@ -50,6 +50,30 @@ Versiones fijadas en `gradle/libs.versions.toml` + wrapper:
 `fun main` (Compose/XML + expansiones, plataforma, lanes B/C/D/E) sin
 renombrarlas, vía las tareas `verify*` de `core/build.gradle.kts`.
 
+## Cobertura medida (siguiente nivel)
+
+Cobertura del **intérprete real**, no de los catálogos `expansion/` (esos
+son nombres para completion y no cuentan). Conjuntos de referencia curados
+y declarados en `xml/Coverage.kt` y `compose/Coverage.kt`; cada entrada
+reclamada se verifica por test de conformidad interpretando/evaluando un
+snippet real. Porcentajes calculados desde las listas, no escritos a mano.
+
+| Superficie | Antes | Ahora |
+|---|---|---|
+| XML: tags de layout comunes (87) | 35 supported (40,2%) | **71 supported (81,6%)**, 10 degraded declarados, 6 unsupported → 93,1% previewable |
+| Compose: componentes M3+foundation (100) | 56/97 (57,7%) | **100/100** del set curado |
+| Compose: modifiers comunes (47) | 26/46 (56,5%) | **47/47** del set curado |
+| Compose: lenguaje/estado/recursos (38) | 23/36 (63,9%) | **38/38** del set curado |
+
+Límites honestos: el set Compose es curado de uso común, no toda la API
+(quedan fuera p. ej. nestedScroll, AnchoredDraggable y experimentales);
+pickers/Canvas/AndroidView/SubcomposeLayout y RecyclerView son placeholders
+tipados sin interacción ni ítems de adapter; XML no soporta WebView,
+VideoView, DatePicker, TimePicker, CalendarView ni NumberPicker, y
+Relative/Coordinator/Drawer/Collapsing degradan a Frame anunciado.
+Detalle completo en `docs/01-xml-layout-interpreter.md` y
+`docs/02-compose-interpreter.md`.
+
 ## Escala
 
 402 archivos Kotlin del paquete de expansión, 250.217 líneas

@@ -186,7 +186,14 @@ public class ComposeParser(private val maxDepth: Int = 200) {
         }
 
         private fun skipModifiers() {
-            while (peek().kind == TokenKind.Ident && peek().text in MODIFIERS) next()
+            // Only when a declaration actually follows: `value = 9`
+            // (produceState) is an assignment, not a `value class`.
+            while (peek().kind == TokenKind.Ident && peek().text in MODIFIERS &&
+                peek(1).kind == TokenKind.Ident &&
+                (peek(1).text in MODIFIERS || peek(1).text in DECLARATIONS)
+            ) {
+                next()
+            }
         }
 
         private fun skipBalanced(open: String, close: String) {
@@ -780,6 +787,10 @@ public class ComposeParser(private val maxDepth: Int = 200) {
                 "final", "abstract", "suspend", "inline", "noinline", "crossinline",
                 "lateinit", "const", "operator", "infix", "tailrec", "external",
                 "data", "sealed", "inner", "value", "reified", "out", "in",
+            )
+            private val DECLARATIONS = setOf(
+                "fun", "val", "var", "class", "object", "interface", "enum",
+                "typealias",
             )
         }
     }

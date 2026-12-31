@@ -3,10 +3,15 @@ package dev.rota.preview.xml
 /**
  * Interprets an Android layout document into the [UiNode] IR.
  *
- * Supported structure: LinearLayout, FrameLayout, ConstraintLayout,
- * ScrollView / HorizontalScrollView, `<include>`, `<merge>`, `<view>` and
- * the common leaf widgets (TextView, Button/MaterialButton, EditText,
- * CheckBox, RadioButton, Switch, ImageView, ProgressBar, View, Space).
+ * Supported structure: LinearLayout, FrameLayout, ConstraintLayout (with
+ * Guideline/Barrier/Group helpers), GridLayout, TableLayout, CardView,
+ * ScrollView / HorizontalScrollView, `<include>`, `<merge>`, DataBinding
+ * `<layout>` roots and the common widgets (TextView, Button/MaterialButton,
+ * EditText/TextInputLayout, Chip/ChipGroup, Toolbar, BottomNavigationView,
+ * TabLayout, RecyclerView/ViewPager2 placeholders, SeekBar, RatingBar,
+ * Spinner, FAB, MaterialDivider, CheckBox, RadioButton, Switch, ImageView,
+ * ProgressBar, View, Space). The exact supported/degraded/unsupported split
+ * over the curated reference set lives in [XmlCoverage].
  * Fully-qualified class names are matched by their simple name, so
  * `androidx.constraintlayout.widget.ConstraintLayout` and
  * `com.google.android.material.button.MaterialButton` work as written.
@@ -164,6 +169,8 @@ public class XmlLayoutInterpreter(
         fun kids(constraint: Boolean = false): List<UiNode> = interpretChildren(element, path, depth, constraint, state)
 
         return when (tag) {
+            "layout" -> interpretDataBindingRoot(element, attrs, path, depth, parentIsConstraint, state)
+
             "merge" -> {
                 if (!isRoot) {
                     state.bag.warning(
@@ -200,11 +207,14 @@ public class XmlLayoutInterpreter(
                 ),
             )
 
-            "FrameLayout", "RelativeLayout", "CoordinatorLayout", "DrawerLayout" -> {
+            "FrameLayout", "RelativeLayout", "CoordinatorLayout", "DrawerLayout",
+            "CollapsingToolbarLayout",
+            -> {
                 if (tag != "FrameLayout") {
                     state.bag.info(
                         DiagnosticCode.UNKNOWN_TAG,
-                        "<$tag> is previewed as a FrameLayout (children stack)",
+                        "<$tag> is previewed as a FrameLayout (children stack); " +
+                            (XmlCoverage.entryOf(tag)?.note ?: "its own semantics are ignored"),
                         element.span,
                         path,
                     )
@@ -222,7 +232,7 @@ public class XmlLayoutInterpreter(
             }
 
             "ConstraintLayout" -> {
-                val children = kids(constraint = true)
+                val children = applyGroupVisibility(kids(constraint = true))
                 validateConstraints(children, state, path)
                 finish(
                     ConstraintNode(
@@ -247,7 +257,7 @@ public class XmlLayoutInterpreter(
                 ),
             )
 
-            "TextView" -> finish(
+            "TextView", "AppCompatTextView", "MaterialTextView" -> finish(
                 TextNode(
                     id = attrs.id(),
                     common = common(),
@@ -285,7 +295,9 @@ public class XmlLayoutInterpreter(
                 )
             }
 
-            "EditText", "TextInputEditText", "AppCompatEditText", "AutoCompleteTextView" -> finish(
+            "EditText", "TextInputEditText", "AppCompatEditText", "AutoCompleteTextView",
+            "MultiAutoCompleteTextView",
+            -> finish(
                 EditTextNode(
                     id = attrs.id(),
                     common = common(),
@@ -314,7 +326,7 @@ public class XmlLayoutInterpreter(
                 ::finish,
             )
 
-            "Switch", "SwitchCompat", "SwitchMaterial" -> compound(
+            "Switch", "SwitchCompat", "SwitchMaterial", "MaterialSwitch" -> compound(
                 CompoundKind.SWITCH,
                 element,
                 attrs,
@@ -367,6 +379,446 @@ public class XmlLayoutInterpreter(
                 ),
             )
 
+            "CheckedTextView" -> compound(
+                CompoundKind.CHECKED_TEXT,
+                element,
+                attrs,
+                parentIsConstraint,
+                ::finish,
+            )
+
+            "CardView", "MaterialCardView" -> {
+                val base = common()
+                finish(
+                    CardNode(
+                        id = attrs.id(),
+                        common = if (attrs.has("cardElevation")) {
+                            base.copy(elevationDp = attrs.dimensionDp("cardElevation", density))
+                        } else {
+                            base
+                        },
+                        layoutParams = params(),
+                        span = element.span,
+                        material = tag == "MaterialCardView",
+                        card = CardProps(
+                            cornerRadiusDp = attrs.dimensionDp(
+                                "cardCornerRadius",
+                                density,
+                                attrs.dimensionDp("cornerRadius", density, 4f),
+                            ),
+                            strokeWidthDp = attrs.dimensionDp("strokeWidth", density),
+                            strokeColor = attrs.color("strokeColor"),
+                            checkable = attrs.bool("checkable"),
+                            checked = attrs.bool("checked"),
+                        ),
+                        children = kids(),
+                    ),
+                )
+            }
+
+            "RecyclerView", "ListView", "GridView" -> {
+                if (tag != "RecyclerView") {
+                    state.bag.info(
+                        DiagnosticCode.UNKNOWN_TAG,
+                        "<$tag> is previewed as a RecyclerView placeholder (items are not inflated)",
+                        element.span,
+                        path,
+                    )
+                }
+                finish(
+                    RecyclerNode(
+                        id = attrs.id(),
+                        common = common(),
+                        layoutParams = params(),
+                        span = element.span,
+                        kind = when (tag) {
+                            "ListView" -> RecyclerKind.LIST
+                            "GridView" -> RecyclerKind.GRID
+                            else -> RecyclerKind.RECYCLER
+                        },
+                        layoutManager = attrs.rawString("layoutManager")
+                            ?.substringAfterLast('.'),
+                        orientation = attrs.orientation().let {
+                            if (attrs.has("orientation")) it else Orientation.VERTICAL
+                        },
+                        spanCount = attrs.int("spanCount", if (tag == "GridView") 2 else 1)
+                            .coerceAtLeast(1),
+                        reverseLayout = attrs.bool("reverseLayout"),
+                        itemLayout = attrs.resourceName("listitem"),
+                    ),
+                )
+            }
+
+            "Chip" -> finish(
+                ChipNode(
+                    id = attrs.id(),
+                    common = common(),
+                    layoutParams = params(),
+                    span = element.span,
+                    text = attrs.string("text") ?: element.text.trim(),
+                    checked = attrs.bool("checked"),
+                    checkable = attrs.bool("checkable"),
+                    icon = attrs.drawable("chipIcon"),
+                    closeIconVisible = attrs.bool("closeIconVisible"),
+                    style = textStyleWithThemeDefaults(attrs),
+                ),
+            )
+
+            "ChipGroup" -> {
+                val checkedChipId = attrs.idReference("checkedChip")
+                finish(
+                    ChipGroupNode(
+                        id = attrs.id(),
+                        common = common(),
+                        layoutParams = params(),
+                        span = element.span,
+                        singleSelection = attrs.bool("singleSelection"),
+                        selectionRequired = attrs.bool("selectionRequired"),
+                        checkedChipId = checkedChipId,
+                        children = kids().map { child ->
+                            if (child is ChipNode && child.id != null && child.id == checkedChipId) {
+                                child.copy(checked = true)
+                            } else {
+                                child
+                            }
+                        },
+                    ),
+                )
+            }
+
+            "Toolbar", "MaterialToolbar" -> finish(
+                ToolbarNode(
+                    id = attrs.id(),
+                    common = common(),
+                    layoutParams = params(),
+                    span = element.span,
+                    material = tag == "MaterialToolbar",
+                    title = attrs.string("title"),
+                    subtitle = attrs.string("subtitle"),
+                    navigationIcon = attrs.drawable("navigationIcon"),
+                    menu = attrs.resourceName("menu"),
+                    children = kids(),
+                ),
+            )
+
+            "BottomNavigationView", "NavigationRailView" -> finish(
+                BottomNavigationNode(
+                    id = attrs.id(),
+                    common = common(),
+                    layoutParams = params(),
+                    span = element.span,
+                    kind = if (tag == "NavigationRailView") {
+                        NavigationKind.RAIL
+                    } else {
+                        NavigationKind.BOTTOM_BAR
+                    },
+                    menu = attrs.resourceName("menu"),
+                    labelVisibilityMode = attrs.rawString("labelVisibilityMode"),
+                    selectedItemId = attrs.idReference("selectedItemId"),
+                ),
+            )
+
+            "NavigationView" -> finish(
+                NavigationViewNode(
+                    id = attrs.id(),
+                    common = common(),
+                    layoutParams = params(),
+                    span = element.span,
+                    menu = attrs.resourceName("menu"),
+                    headerLayout = attrs.resourceName("headerLayout"),
+                ),
+            )
+
+            "TabLayout" -> finish(
+                TabLayoutNode(
+                    id = attrs.id(),
+                    common = common(),
+                    layoutParams = params(),
+                    span = element.span,
+                    tabMode = attrs.rawString("tabMode") ?: "fixed",
+                    tabGravity = attrs.rawString("tabGravity") ?: "fill",
+                    children = kids(),
+                ),
+            )
+
+            "TabItem" -> finish(
+                TextNode(
+                    id = attrs.id(),
+                    common = common(),
+                    layoutParams = params(),
+                    span = element.span,
+                    text = attrs.string("text") ?: element.text.trim(),
+                    hint = attrs.drawable("icon"),
+                    style = textStyleWithThemeDefaults(attrs),
+                ),
+            )
+
+            "ViewPager2" -> finish(
+                ViewPagerNode(
+                    id = attrs.id(),
+                    common = common(),
+                    layoutParams = params(),
+                    span = element.span,
+                    orientation = attrs.orientation(),
+                    offscreenPageLimit = attrs.int("offscreenPageLimit", -1),
+                ),
+            )
+
+            "RadioGroup" -> {
+                val checkedButtonId = attrs.idReference("checkedButton")
+                finish(
+                    RadioGroupNode(
+                        id = attrs.id(),
+                        common = common(),
+                        layoutParams = params(),
+                        span = element.span,
+                        orientation = attrs.orientation().let {
+                            if (attrs.has("orientation")) it else Orientation.VERTICAL
+                        },
+                        checkedButtonId = checkedButtonId,
+                        children = kids().map { child ->
+                            if (child is CompoundNode &&
+                                child.id != null &&
+                                child.id == checkedButtonId
+                            ) {
+                                child.copy(checked = true)
+                            } else {
+                                child
+                            }
+                        },
+                    ),
+                )
+            }
+
+            "SeekBar", "AppCompatSeekBar" -> finish(
+                SeekBarNode(
+                    id = attrs.id(),
+                    common = common(),
+                    layoutParams = params(),
+                    span = element.span,
+                    progress = attrs.int("progress"),
+                    min = attrs.int("min"),
+                    max = attrs.int("max", 100).coerceAtLeast(1),
+                ),
+            )
+
+            "RatingBar" -> finish(
+                RatingBarNode(
+                    id = attrs.id(),
+                    common = common(),
+                    layoutParams = params(),
+                    span = element.span,
+                    rating = attrs.float("rating"),
+                    numStars = attrs.int("numStars", 5).coerceAtLeast(1),
+                    stepSize = attrs.float("stepSize", 0.5f),
+                    isIndicator = attrs.bool("isIndicator"),
+                ),
+            )
+
+            "Spinner" -> finish(
+                SpinnerNode(
+                    id = attrs.id(),
+                    common = common(),
+                    layoutParams = params(),
+                    span = element.span,
+                    entries = attrs.stringArray("entries"),
+                    prompt = attrs.string("prompt"),
+                    mode = attrs.rawString("spinnerMode"),
+                ),
+            )
+
+            "SearchView" -> {
+                state.bag.info(
+                    DiagnosticCode.UNKNOWN_TAG,
+                    "<SearchView> is previewed as an EditText with its query hint",
+                    element.span,
+                    path,
+                )
+                finish(
+                    EditTextNode(
+                        id = attrs.id(),
+                        common = common(),
+                        layoutParams = params(),
+                        span = element.span,
+                        hint = attrs.string("queryHint"),
+                        inputType = "text",
+                        style = textStyleWithThemeDefaults(attrs),
+                    ),
+                )
+            }
+
+            "TextInputLayout" -> finish(
+                TextInputLayoutNode(
+                    id = attrs.id(),
+                    common = common(),
+                    layoutParams = params(),
+                    span = element.span,
+                    hint = attrs.string("hint"),
+                    helperText = if (attrs.bool("helperTextEnabled", default = true)) {
+                        attrs.string("helperText")
+                    } else {
+                        null
+                    },
+                    errorText = if (attrs.bool("errorEnabled", default = true)) {
+                        attrs.string("error")
+                    } else {
+                        null
+                    },
+                    boxBackgroundMode = attrs.rawString("boxBackgroundMode") ?: "filled",
+                    endIconMode = attrs.rawString("endIconMode"),
+                    children = kids(),
+                ),
+            )
+
+            "FloatingActionButton", "ExtendedFloatingActionButton" -> finish(
+                FabNode(
+                    id = attrs.id(),
+                    common = common(),
+                    layoutParams = params(),
+                    span = element.span,
+                    icon = attrs.drawable("srcCompat") ?: attrs.drawable("src")
+                        ?: attrs.drawable("icon"),
+                    text = attrs.string("text") ?: "",
+                    extended = tag == "ExtendedFloatingActionButton",
+                    size = attrs.rawString("fabSize") ?: "auto",
+                ),
+            )
+
+            "AppBarLayout" -> finish(
+                AppBarLayoutNode(
+                    id = attrs.id(),
+                    common = common(),
+                    layoutParams = params(),
+                    span = element.span,
+                    expanded = attrs.bool("expanded", default = true),
+                    children = kids(),
+                ),
+            )
+
+            "SwipeRefreshLayout" -> finish(
+                SwipeRefreshNode(
+                    id = attrs.id(),
+                    common = common(),
+                    layoutParams = params(),
+                    span = element.span,
+                    children = kids(),
+                ),
+            )
+
+            "GridLayout" -> {
+                val children = kids()
+                val declaredColumns = attrs.int("columnCount")
+                val declaredRows = attrs.int("rowCount")
+                finish(
+                    GridLayoutNode(
+                        id = attrs.id(),
+                        common = common(),
+                        layoutParams = params(),
+                        span = element.span,
+                        columnCount = when {
+                            declaredColumns > 0 -> declaredColumns
+                            declaredRows > 0 ->
+                                (children.size + declaredRows - 1) / declaredRows
+                            else -> children.size.coerceAtLeast(1)
+                        }.coerceAtLeast(1),
+                        rowCount = declaredRows,
+                        orientation = attrs.orientation(),
+                        children = children,
+                    ),
+                )
+            }
+
+            "TableLayout" -> finish(
+                TableLayoutNode(
+                    id = attrs.id(),
+                    common = common(),
+                    layoutParams = params(),
+                    span = element.span,
+                    stretchColumns = attrs.columnList("stretchColumns"),
+                    shrinkColumns = attrs.columnList("shrinkColumns"),
+                    children = kids(),
+                ),
+            )
+
+            "TableRow" -> finish(
+                TableRowNode(
+                    id = attrs.id(),
+                    common = common(),
+                    layoutParams = params(),
+                    span = element.span,
+                    children = kids(),
+                ),
+            )
+
+            "MaterialDivider" -> finish(
+                DividerNode(
+                    id = attrs.id(),
+                    common = common(),
+                    layoutParams = params(),
+                    span = element.span,
+                    vertical = attrs.bool("dividerVertical"),
+                    thicknessDp = attrs.dimensionDp(
+                        "dividerThickness",
+                        density,
+                        attrs.dimensionDp("thickness", density, 1f),
+                    ),
+                    insetStartDp = attrs.dimensionDp("dividerInsetStart", density),
+                    insetEndDp = attrs.dimensionDp("dividerInsetEnd", density),
+                    color = attrs.color("dividerColor"),
+                ),
+            )
+
+            "Guideline", "Barrier", "Group" -> finish(
+                ConstraintHelperNode(
+                    id = attrs.id(),
+                    common = common(),
+                    layoutParams = params(),
+                    span = element.span,
+                    kind = when (tag) {
+                        "Guideline" -> ConstraintHelperKind.GUIDELINE
+                        "Barrier" -> ConstraintHelperKind.BARRIER
+                        else -> ConstraintHelperKind.GROUP
+                    },
+                    orientation = attrs.orientation(),
+                    guide = GuideSpec(
+                        beginDp = if (attrs.has("layout_constraintGuide_begin")) {
+                            attrs.dimensionDp("layout_constraintGuide_begin", density)
+                        } else {
+                            null
+                        },
+                        endDp = if (attrs.has("layout_constraintGuide_end")) {
+                            attrs.dimensionDp("layout_constraintGuide_end", density)
+                        } else {
+                            null
+                        },
+                        percent = if (attrs.has("layout_constraintGuide_percent")) {
+                            attrs.float("layout_constraintGuide_percent").coerceIn(0f, 1f)
+                        } else {
+                            null
+                        },
+                    ),
+                    barrierDirection = when (attrs.rawString("barrierDirection")?.trim()) {
+                        "start" -> BarrierDirection.START
+                        "top" -> BarrierDirection.TOP
+                        "bottom" -> BarrierDirection.BOTTOM
+                        "left" -> BarrierDirection.LEFT
+                        "right" -> BarrierDirection.RIGHT
+                        else -> BarrierDirection.END
+                    },
+                    referencedIds = attrs.idList("constraint_referenced_ids"),
+                ),
+            )
+
+            "ViewStub" -> interpretViewStub(
+                element,
+                attrs,
+                path,
+                depth,
+                parentIsConstraint,
+                state,
+                ::finish,
+            )
+
             "view" -> {
                 // <view class="com.example.Widget">: preview as unknown.
                 val className = attrs.rawString("class") ?: "view"
@@ -379,6 +831,141 @@ public class XmlLayoutInterpreter(
             }
 
             else -> unknown(tag, element, attrs, state, path, depth, parentIsConstraint, ::finish)
+        }
+    }
+
+    /**
+     * DataBinding root `<layout>`: the `<data>` block (variables/imports) is
+     * declared-ignored and the single real child becomes the root. Binding
+     * expressions in attributes are dropped by [AttributeReader.string];
+     * `tools:` attributes carry the design-time values, as in Android Studio.
+     */
+    private fun interpretDataBindingRoot(
+        element: XmlElement,
+        attrs: AttributeReader,
+        path: String,
+        depth: Int,
+        parentIsConstraint: Boolean,
+        state: State,
+    ): UiNode? {
+        val content = mutableListOf<UiNode>()
+        for (child in element.children) {
+            if (child.localName == "data") {
+                state.bag.info(
+                    DiagnosticCode.BINDING_EXPRESSION_IGNORED,
+                    "<data> block is ignored; binding variables are not evaluated",
+                    child.span,
+                    "$path/data",
+                )
+                continue
+            }
+            interpretElement(child, "$path/${child.localName}", depth + 1, parentIsConstraint, state, isRoot = true)
+                ?.let { content += it }
+        }
+        if (options.reportUnknownAttributes) attrs.reportUnknown()
+        return when (content.size) {
+            1 -> content.single()
+            0 -> {
+                state.bag.warning(
+                    DiagnosticCode.MISSING_ATTRIBUTE,
+                    "<layout> has no content element besides <data>",
+                    element.span,
+                    path,
+                )
+                FrameNode(span = element.span, layoutParams = LayoutParams.MATCH)
+            }
+            else -> FrameNode(
+                span = element.span,
+                layoutParams = LayoutParams.MATCH,
+                children = content,
+            )
+        }
+    }
+
+    private fun interpretViewStub(
+        element: XmlElement,
+        attrs: AttributeReader,
+        path: String,
+        depth: Int,
+        parentIsConstraint: Boolean,
+        state: State,
+        finish: (UiNode) -> UiNode,
+    ): UiNode {
+        val layoutName = attrs.resourceName("layout")
+        val inflatedId = attrs.idReference("inflatedId")
+        val inflated = layoutName?.let {
+            inflateStubLayout(it, element, path, depth, state)
+        }?.let { node ->
+            if (inflatedId != null) withIdentity(node, inflatedId, node.layoutParams) else node
+        }
+        return finish(
+            ViewStubNode(
+                id = attrs.id(),
+                common = attrs.common(options.density),
+                layoutParams = attrs.layoutParams(options.density, parentIsConstraint),
+                span = element.span,
+                inflatedLayout = layoutName,
+                inflatedId = inflatedId,
+                children = listOfNotNull(inflated),
+            ),
+        )
+    }
+
+    /** Interprets a ViewStub's layout when its source is known; else `null`. */
+    private fun inflateStubLayout(
+        layoutName: String,
+        element: XmlElement,
+        path: String,
+        depth: Int,
+        state: State,
+    ): UiNode? {
+        val source = resources.layouts[layoutName] ?: options.layoutProvider(layoutName)
+            ?: return null
+        if (layoutName in state.includeStack) {
+            state.bag.error(
+                DiagnosticCode.RESOURCE_CYCLE,
+                "ViewStub cycle through '@layout/$layoutName'",
+                element.span,
+                path,
+            )
+            return null
+        }
+        val document = when (val parsed = XmlParser.parse(source)) {
+            is PreviewResult.Success -> parsed.value
+            is PreviewResult.Failure -> {
+                state.bag.absorb(parsed.diagnostics)
+                return null
+            }
+        }
+        state.includeStack += layoutName
+        val node = interpretElement(
+            element = document.root,
+            path = "$path/ViewStub($layoutName)",
+            depth = depth + 1,
+            parentIsConstraint = false,
+            state = state,
+            isRoot = false,
+        )
+        state.includeStack.removeAt(state.includeStack.lastIndex)
+        return node
+    }
+
+    /** A `Group`'s visibility wins over the referenced siblings' own. */
+    private fun applyGroupVisibility(children: List<UiNode>): List<UiNode> {
+        val groups = children.filterIsInstance<ConstraintHelperNode>()
+            .filter { it.kind == ConstraintHelperKind.GROUP }
+        if (groups.isEmpty()) return children
+        val visibilityById = mutableMapOf<String, Visibility>()
+        for (group in groups) {
+            for (id in group.referencedIds) visibilityById[id] = group.common.visibility
+        }
+        return children.map { child ->
+            val visibility = child.id?.let { visibilityById[it] }
+            if (visibility == null || child is ConstraintHelperNode) {
+                child
+            } else {
+                withVisibility(child, visibility)
+            }
         }
     }
 
@@ -414,7 +1001,13 @@ public class XmlLayoutInterpreter(
         parentIsConstraint: Boolean,
         finish: (UiNode) -> UiNode,
     ): UiNode {
-        val message = "<$tagName> is not modeled by the preview; rendered as a container"
+        val declared = XmlCoverage.entryOf(tagName)
+        val message = if (declared != null) {
+            "<$tagName> is ${declared.level.name.lowercase()} in the coverage reference: " +
+                "${declared.note}; rendered as a container"
+        } else {
+            "<$tagName> is not modeled by the preview; rendered as a container"
+        }
         if (options.strictUnknownTags) {
             state.bag.error(DiagnosticCode.UNKNOWN_TAG, message, element.span, path)
         } else {
@@ -525,6 +1118,70 @@ public class XmlLayoutInterpreter(
         is ImageNode -> node.copy(id = id, layoutParams = layoutParams)
         is ProgressNode -> node.copy(id = id, layoutParams = layoutParams)
         is ViewNode -> node.copy(id = id, layoutParams = layoutParams)
+        is CardNode -> node.copy(id = id, layoutParams = layoutParams)
+        is RecyclerNode -> node.copy(id = id, layoutParams = layoutParams)
+        is ChipNode -> node.copy(id = id, layoutParams = layoutParams)
+        is ChipGroupNode -> node.copy(id = id, layoutParams = layoutParams)
+        is ToolbarNode -> node.copy(id = id, layoutParams = layoutParams)
+        is BottomNavigationNode -> node.copy(id = id, layoutParams = layoutParams)
+        is NavigationViewNode -> node.copy(id = id, layoutParams = layoutParams)
+        is TabLayoutNode -> node.copy(id = id, layoutParams = layoutParams)
+        is ViewPagerNode -> node.copy(id = id, layoutParams = layoutParams)
+        is RadioGroupNode -> node.copy(id = id, layoutParams = layoutParams)
+        is SeekBarNode -> node.copy(id = id, layoutParams = layoutParams)
+        is RatingBarNode -> node.copy(id = id, layoutParams = layoutParams)
+        is SpinnerNode -> node.copy(id = id, layoutParams = layoutParams)
+        is TextInputLayoutNode -> node.copy(id = id, layoutParams = layoutParams)
+        is FabNode -> node.copy(id = id, layoutParams = layoutParams)
+        is AppBarLayoutNode -> node.copy(id = id, layoutParams = layoutParams)
+        is SwipeRefreshNode -> node.copy(id = id, layoutParams = layoutParams)
+        is GridLayoutNode -> node.copy(id = id, layoutParams = layoutParams)
+        is TableLayoutNode -> node.copy(id = id, layoutParams = layoutParams)
+        is TableRowNode -> node.copy(id = id, layoutParams = layoutParams)
+        is DividerNode -> node.copy(id = id, layoutParams = layoutParams)
+        is ConstraintHelperNode -> node.copy(id = id, layoutParams = layoutParams)
+        is ViewStubNode -> node.copy(id = id, layoutParams = layoutParams)
+    }
+
+    private fun withVisibility(node: UiNode, visibility: Visibility): UiNode {
+        val common = node.common.copy(visibility = visibility)
+        return when (node) {
+            is LinearNode -> node.copy(common = common)
+            is FrameNode -> node.copy(common = common)
+            is ConstraintNode -> node.copy(common = common)
+            is ScrollNode -> node.copy(common = common)
+            is UnknownNode -> node.copy(common = common)
+            is TextNode -> node.copy(common = common)
+            is ButtonNode -> node.copy(common = common)
+            is EditTextNode -> node.copy(common = common)
+            is CompoundNode -> node.copy(common = common)
+            is ImageNode -> node.copy(common = common)
+            is ProgressNode -> node.copy(common = common)
+            is ViewNode -> node.copy(common = common)
+            is CardNode -> node.copy(common = common)
+            is RecyclerNode -> node.copy(common = common)
+            is ChipNode -> node.copy(common = common)
+            is ChipGroupNode -> node.copy(common = common)
+            is ToolbarNode -> node.copy(common = common)
+            is BottomNavigationNode -> node.copy(common = common)
+            is NavigationViewNode -> node.copy(common = common)
+            is TabLayoutNode -> node.copy(common = common)
+            is ViewPagerNode -> node.copy(common = common)
+            is RadioGroupNode -> node.copy(common = common)
+            is SeekBarNode -> node.copy(common = common)
+            is RatingBarNode -> node.copy(common = common)
+            is SpinnerNode -> node.copy(common = common)
+            is TextInputLayoutNode -> node.copy(common = common)
+            is FabNode -> node.copy(common = common)
+            is AppBarLayoutNode -> node.copy(common = common)
+            is SwipeRefreshNode -> node.copy(common = common)
+            is GridLayoutNode -> node.copy(common = common)
+            is TableLayoutNode -> node.copy(common = common)
+            is TableRowNode -> node.copy(common = common)
+            is DividerNode -> node.copy(common = common)
+            is ConstraintHelperNode -> node.copy(common = common)
+            is ViewStubNode -> node.copy(common = common)
+        }
     }
 
     private fun registerId(node: UiNode, state: State, path: String) {
@@ -543,6 +1200,8 @@ public class XmlLayoutInterpreter(
     private fun validateConstraints(children: List<UiNode>, state: State, path: String) {
         val siblingIds = children.mapNotNull { it.id }.toSet()
         for (child in children) {
+            // Helpers are anchors, not anchored views: no anchor validation.
+            if (child is ConstraintHelperNode) continue
             val constraint = child.layoutParams.constraint ?: continue
             for (target in constraint.targets()) {
                 when {

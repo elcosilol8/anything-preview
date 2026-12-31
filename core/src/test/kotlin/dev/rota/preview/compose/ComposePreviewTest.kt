@@ -218,9 +218,12 @@ private fun modifierTests() {
     checkEq(2, reused.root.modifiers.size, "then() concatenates chains")
 
     // Unknown modifier: lenient by default, kept verbatim + diagnostic.
-    val lenient = success("Text(\"a\", modifier = Modifier.blur(4.dp))")
+    // (blur used to be the example; it is a typed spec now.)
+    val lenient = success("Text(\"a\", modifier = Modifier.frobnicate(4.dp))")
     check(lenient.root.modifiers.single() is ModifierSpec.Generic, "unknown modifier kept generic")
-    check(lenient.diagnostics.any { it.contains("blur") }, "unknown modifier diagnosed")
+    check(lenient.diagnostics.any { it.contains("frobnicate") }, "unknown modifier diagnosed")
+    val blurred = success("Text(\"a\", modifier = Modifier.blur(4.dp))")
+    check(blurred.root.modifiers.single() is ModifierSpec.Blur, "blur is a typed spec")
 }
 
 private fun languageTests() {
@@ -451,7 +454,7 @@ private fun errorTests() {
     checkEq(PropValue.Str("hola"), lenientComponent.root.props["titulo"], "generic props kept")
 
     val strictModifier = failure(
-        "Text(\"a\", modifier = Modifier.blur(4.dp))",
+        "Text(\"a\", modifier = Modifier.frobnicate(4.dp))",
         PreviewConfig(unknownModifier = UnknownPolicy.Error),
     )
     checkEq(PreviewErrorKind.Eval, strictModifier.error.kind, "strict unknown modifier")

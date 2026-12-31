@@ -138,6 +138,39 @@ public class LayoutEngine(public val density: Density = Density.MDPI) {
                 place(child, RectF.ofSize(content.left, content.top, width, height))
             }
             is UnknownNode -> node.children.map { placeInFrame(it, content, Gravity.TOP_START) }
+            is CardNode, is SwipeRefreshNode, is ViewStubNode ->
+                node.children.map { placeInFrame(it, content, Gravity.TOP_START) }
+            is ChipGroupNode -> placeFlow(node.children, content)
+            is ToolbarNode -> placeToolbar(node, content)
+            is TabLayoutNode -> placeTabs(node, content)
+            is RadioGroupNode -> placeLinearChildren(
+                node.children,
+                node.orientation,
+                Gravity.TOP_START,
+                0f,
+                content,
+            )
+            is TextInputLayoutNode -> {
+                val reserve = (if (node.helperText != null) 16f else 0f) +
+                    (if (node.errorText != null) 16f else 0f)
+                placeLinearChildren(
+                    node.children,
+                    Orientation.VERTICAL,
+                    Gravity.TOP_START,
+                    0f,
+                    RectF(content.left, content.top, content.right, content.bottom - reserve),
+                )
+            }
+            is AppBarLayoutNode -> placeLinearChildren(
+                node.children,
+                Orientation.VERTICAL,
+                Gravity.TOP_START,
+                0f,
+                content,
+            )
+            is GridLayoutNode -> placeGrid(node, content)
+            is TableLayoutNode -> placeTable(node, content)
+            is TableRowNode -> placeTableRow(node, content)
             else -> emptyList()
         }
         return PlacedNode(node, rect, children)
@@ -203,10 +236,95 @@ public class LayoutEngine(public val density: Density = Density.MDPI) {
             is ImageNode -> Size(48f, 48f)
             is ProgressNode -> if (node.horizontal) Size(160f, 4f) else Size(48f, 48f)
             is ViewNode -> Size(0f, 0f)
-            is LinearNode -> linearIntrinsic(node, innerWidth, innerHeight)
+            is LinearNode -> linearIntrinsic(node.children, node.orientation, innerWidth, innerHeight)
             is FrameNode, is UnknownNode -> stackIntrinsic(node.children, innerWidth, innerHeight)
             is ConstraintNode -> constraintIntrinsic(node, innerWidth, innerHeight)
             is ScrollNode -> stackIntrinsic(node.children, innerWidth, innerHeight)
+            is CardNode, is SwipeRefreshNode, is ViewStubNode ->
+                stackIntrinsic(node.children, innerWidth, innerHeight)
+            is ChipGroupNode -> flowIntrinsic(node.children, innerWidth, innerHeight)
+            is ToolbarNode -> toolbarIntrinsic(node, innerWidth, innerHeight)
+            is TabLayoutNode -> {
+                val tabs = linearIntrinsic(
+                    node.children,
+                    Orientation.HORIZONTAL,
+                    innerWidth,
+                    innerHeight,
+                )
+                Size(tabs.width, max(tabs.height, 48f))
+            }
+            is RadioGroupNode -> linearIntrinsic(node.children, node.orientation, innerWidth, innerHeight)
+            is TextInputLayoutNode -> {
+                val inner = linearIntrinsic(
+                    node.children,
+                    Orientation.VERTICAL,
+                    innerWidth,
+                    innerHeight,
+                )
+                val chrome = (if (node.helperText != null) 16f else 0f) +
+                    (if (node.errorText != null) 16f else 0f)
+                Size(max(inner.width, 160f), max(inner.height, 56f) + chrome)
+            }
+            is AppBarLayoutNode ->
+                linearIntrinsic(node.children, Orientation.VERTICAL, innerWidth, innerHeight)
+            is GridLayoutNode -> gridIntrinsic(node, innerWidth, innerHeight)
+            is TableLayoutNode -> {
+                var width = 0f
+                var height = 0f
+                for (child in node.children) {
+                    if (child.isGone) continue
+                    val size = measure(child, innerWidth, innerHeight)
+                    width = max(width, size.width + child.layoutParams.margin.horizontal)
+                    height += size.height + child.layoutParams.margin.vertical
+                }
+                Size(width, height)
+            }
+            is TableRowNode -> linearIntrinsic(
+                node.children,
+                Orientation.HORIZONTAL,
+                innerWidth,
+                innerHeight,
+            )
+            is RecyclerNode -> Size(
+                if (innerWidth.isFinite()) min(innerWidth, 320f) else 320f,
+                240f,
+            )
+            is ChipNode -> {
+                val text = textSize(node.text, node.style, innerWidth)
+                val extras = 32f + (if (node.icon != null) 24f else 0f) +
+                    (if (node.closeIconVisible) 24f else 0f)
+                Size(text.width + extras, max(text.height + 8f, 32f))
+            }
+            is BottomNavigationNode -> if (node.kind == NavigationKind.RAIL) {
+                Size(80f, if (innerHeight.isFinite()) min(innerHeight, 320f) else 320f)
+            } else {
+                Size(if (innerWidth.isFinite()) min(innerWidth, 320f) else 320f, 80f)
+            }
+            is NavigationViewNode -> Size(280f, 320f)
+            is ViewPagerNode -> Size(
+                if (innerWidth.isFinite()) min(innerWidth, 320f) else 320f,
+                200f,
+            )
+            is SeekBarNode -> Size(200f, 40f)
+            is RatingBarNode -> Size(node.numStars * 32f, 40f)
+            is SpinnerNode -> {
+                val label = node.selectedEntry ?: node.prompt ?: ""
+                val text = textSize(label, TextStyleProps(), innerWidth)
+                Size(max(text.width + 48f, 120f), 48f)
+            }
+            is FabNode -> if (node.extended) {
+                val text = textSize(node.text, TextStyleProps(), innerWidth)
+                Size(text.width + 72f, 56f)
+            } else {
+                val side = if (node.size == "mini") 40f else 56f
+                Size(side, side)
+            }
+            is DividerNode -> if (node.vertical) {
+                Size(node.thicknessDp, 100f)
+            } else {
+                Size(if (innerWidth.isFinite()) innerWidth else 100f, node.thicknessDp)
+            }
+            is ConstraintHelperNode -> Size(0f, 0f)
         }
         return Size(content.width + padding.horizontal, content.height + padding.vertical)
     }
@@ -221,14 +339,19 @@ public class LayoutEngine(public val density: Density = Density.MDPI) {
         return Size(width, lines * TextMeasurer.lineHeightDp(style, density.fontScale))
     }
 
-    private fun linearIntrinsic(node: LinearNode, availableWidth: Float, availableHeight: Float): Size {
+    private fun linearIntrinsic(
+        children: List<UiNode>,
+        orientation: Orientation,
+        availableWidth: Float,
+        availableHeight: Float,
+    ): Size {
         var main = 0f
         var cross = 0f
-        for (child in node.children) {
+        for (child in children) {
             if (child.isGone) continue
             val size = measure(child, availableWidth, availableHeight)
             val margin = child.layoutParams.margin
-            if (node.orientation == Orientation.VERTICAL) {
+            if (orientation == Orientation.VERTICAL) {
                 main += size.height + margin.vertical
                 cross = max(cross, size.width + margin.horizontal)
             } else {
@@ -236,7 +359,42 @@ public class LayoutEngine(public val density: Density = Density.MDPI) {
                 cross = max(cross, size.height + margin.vertical)
             }
         }
-        return if (node.orientation == Orientation.VERTICAL) Size(cross, main) else Size(main, cross)
+        return if (orientation == Orientation.VERTICAL) Size(cross, main) else Size(main, cross)
+    }
+
+    private fun flowIntrinsic(children: List<UiNode>, availableWidth: Float, availableHeight: Float): Size {
+        var rowWidth = 0f
+        var rowHeight = 0f
+        var width = 0f
+        var height = 0f
+        for (child in children) {
+            if (child.isGone) continue
+            val size = measure(child, availableWidth, availableHeight)
+            val childWidth = size.width + child.layoutParams.margin.horizontal
+            val childHeight = size.height + child.layoutParams.margin.vertical
+            if (rowWidth > 0f && availableWidth.isFinite() && rowWidth + 8f + childWidth > availableWidth) {
+                width = max(width, rowWidth)
+                height += rowHeight + 8f
+                rowWidth = 0f
+                rowHeight = 0f
+            }
+            rowWidth += (if (rowWidth > 0f) 8f else 0f) + childWidth
+            rowHeight = max(rowHeight, childHeight)
+        }
+        return Size(max(width, rowWidth), height + rowHeight)
+    }
+
+    private fun toolbarIntrinsic(node: ToolbarNode, availableWidth: Float, availableHeight: Float): Size {
+        val titleWidth = node.title?.let {
+            TextMeasurer.textWidthDp(it, TextStyleProps(textSizeSp = 20f), density.fontScale) + 16f
+        } ?: 0f
+        val navWidth = if (node.navigationIcon != null) 48f else 0f
+        val children = linearIntrinsic(node.children, Orientation.HORIZONTAL, availableWidth, availableHeight)
+        val menuWidth = if (node.menu != null) 48f else 0f
+        return Size(
+            navWidth + titleWidth + children.width + menuWidth,
+            max(56f, children.height),
+        )
     }
 
     private fun stackIntrinsic(children: List<UiNode>, availableWidth: Float, availableHeight: Float): Size {
@@ -316,19 +474,28 @@ public class LayoutEngine(public val density: Density = Density.MDPI) {
     // Linear
     // ------------------------------------------------------------------
 
-    private fun placeLinear(node: LinearNode, content: RectF): List<PlacedNode> {
-        val vertical = node.orientation == Orientation.VERTICAL
+    private fun placeLinear(node: LinearNode, content: RectF): List<PlacedNode> =
+        placeLinearChildren(node.children, node.orientation, node.gravity, node.weightSum, content)
+
+    private fun placeLinearChildren(
+        children: List<UiNode>,
+        orientation: Orientation,
+        gravity: Gravity,
+        declaredWeightSum: Float,
+        content: RectF,
+    ): List<PlacedNode> {
+        val vertical = orientation == Orientation.VERTICAL
         val mainAvailable = if (vertical) content.height else content.width
         val crossAvailable = if (vertical) content.width else content.height
 
         // First pass: fixed children; weighted children get their base size
         // (0dp basis is the common pattern) plus a share of the remainder.
-        val sizes = node.children.map { child ->
+        val sizes = children.map { child ->
             if (child.isGone) Size(0f, 0f) else measure(child, content.width, content.height)
         }.toMutableList()
         var usedMain = 0f
         var totalWeight = 0f
-        node.children.forEachIndexed { index, child ->
+        children.forEachIndexed { index, child ->
             if (child.isGone) return@forEachIndexed
             val margin = child.layoutParams.margin
             usedMain += (
@@ -340,10 +507,10 @@ public class LayoutEngine(public val density: Density = Density.MDPI) {
                 )
             totalWeight += child.layoutParams.weight
         }
-        val weightSum = if (node.weightSum > 0f) node.weightSum else totalWeight
+        val weightSum = if (declaredWeightSum > 0f) declaredWeightSum else totalWeight
         val remaining = (mainAvailable - usedMain).coerceAtLeast(0f)
         if (weightSum > 0f && remaining > 0f) {
-            node.children.forEachIndexed { index, child ->
+            children.forEachIndexed { index, child ->
                 val weight = child.layoutParams.weight
                 if (weight <= 0f || child.isGone) return@forEachIndexed
                 val extra = remaining * weight / weightSum
@@ -358,18 +525,18 @@ public class LayoutEngine(public val density: Density = Density.MDPI) {
 
         // Group gravity shifts the whole block along the main axis.
         var cursor = if (vertical) {
-            alignVertical(node.gravity.vertical, content.top, mainAvailable, usedMain)
+            alignVertical(gravity.vertical, content.top, mainAvailable, usedMain)
         } else {
-            align(node.gravity.horizontal, content.left, mainAvailable, usedMain)
+            align(gravity.horizontal, content.left, mainAvailable, usedMain)
         }
 
-        return node.children.mapIndexed { index, child ->
+        return children.mapIndexed { index, child ->
             if (child.isGone) {
                 return@mapIndexed PlacedNode(child, RectF.ofSize(content.left, cursor, 0f, 0f))
             }
             val margin = child.layoutParams.margin
             val size = sizes[index]
-            val childGravity = child.layoutParams.gravity ?: node.gravity
+            val childGravity = child.layoutParams.gravity ?: gravity
             val rect = if (vertical) {
                 val y = cursor + margin.top
                 val x = align(
@@ -406,6 +573,271 @@ public class LayoutEngine(public val density: Density = Density.MDPI) {
     }
 
     // ------------------------------------------------------------------
+    // Flow / toolbar / tabs / grid / table
+    // ------------------------------------------------------------------
+
+    /** ChipGroup flow: left-to-right rows with 8dp gaps, wrapping at width. */
+    private fun placeFlow(children: List<UiNode>, content: RectF): List<PlacedNode> {
+        var cursorX = content.left
+        var cursorY = content.top
+        var rowHeight = 0f
+        return children.map { child ->
+            if (child.isGone) {
+                return@map PlacedNode(child, RectF.ofSize(cursorX, cursorY, 0f, 0f))
+            }
+            val margin = child.layoutParams.margin
+            val size = measure(child, content.width, content.height)
+            val needed = size.width + margin.horizontal
+            if (cursorX > content.left && cursorX + needed > content.right) {
+                cursorX = content.left
+                cursorY += rowHeight + 8f
+                rowHeight = 0f
+            }
+            val rect = RectF.ofSize(cursorX + margin.left, cursorY + margin.top, size.width, size.height)
+            cursorX += needed + 8f
+            rowHeight = max(rowHeight, size.height + margin.vertical)
+            place(child, rect)
+        }
+    }
+
+    private fun placeToolbar(node: ToolbarNode, content: RectF): List<PlacedNode> {
+        var cursorX = content.left
+        if (node.navigationIcon != null) cursorX += 48f
+        node.title?.let {
+            cursorX += TextMeasurer.textWidthDp(it, TextStyleProps(textSizeSp = 20f), density.fontScale) + 16f
+        }
+        return node.children.map { child ->
+            if (child.isGone) {
+                return@map PlacedNode(child, RectF.ofSize(cursorX, content.top, 0f, 0f))
+            }
+            val margin = child.layoutParams.margin
+            val size = measure(child, content.width, content.height)
+            val rect = RectF.ofSize(
+                cursorX + margin.left,
+                content.top + margin.top,
+                size.width,
+                min(size.height, content.height - margin.vertical),
+            )
+            cursorX += size.width + margin.horizontal + 8f
+            place(child, rect)
+        }
+    }
+
+    private fun placeTabs(node: TabLayoutNode, content: RectF): List<PlacedNode> {
+        val visible = node.children.filter { !it.isGone }
+        val fixedShare = if (node.tabMode == "fixed" && visible.isNotEmpty()) {
+            content.width / visible.size
+        } else {
+            null
+        }
+        var cursorX = content.left
+        return node.children.map { child ->
+            if (child.isGone) {
+                return@map PlacedNode(child, RectF.ofSize(cursorX, content.top, 0f, 0f))
+            }
+            val margin = child.layoutParams.margin
+            val size = measure(child, content.width, content.height)
+            val width = (fixedShare ?: (size.width + 32f)) - margin.horizontal
+            val rect = RectF.ofSize(cursorX + margin.left, content.top + margin.top, width, content.height)
+            cursorX += width + margin.horizontal
+            place(child, rect)
+        }
+    }
+
+    private data class GridCell(val child: UiNode, val column: Int, val row: Int)
+
+    private fun gridCells(node: GridLayoutNode): List<GridCell> {
+        val occupied = mutableSetOf<Pair<Int, Int>>()
+        val cells = mutableListOf<GridCell>()
+        var autoColumn = 0
+        var autoRow = 0
+        val rowLimit = if (node.rowCount > 0) {
+            node.rowCount
+        } else {
+            (node.children.size + node.columnCount - 1) / node.columnCount
+        }.coerceAtLeast(1)
+        for (child in node.children) {
+            if (child.isGone) {
+                cells += GridCell(child, 0, 0)
+                continue
+            }
+            val params = child.layoutParams
+            var column = params.layoutColumn
+            var row = params.layoutRow
+            if (column == null || row == null) {
+                // Auto-flow in the declared orientation, skipping occupied cells.
+                while ((autoColumn to autoRow) in occupied) {
+                    val next = nextGridPosition(node, autoColumn, autoRow, rowLimit)
+                    autoColumn = next.first
+                    autoRow = next.second
+                }
+                column = column ?: autoColumn
+                row = row ?: autoRow
+            }
+            for (c in column until column + params.layoutColumnSpan) {
+                for (r in row until row + params.layoutRowSpan) occupied += c to r
+            }
+            cells += GridCell(child, column, row)
+        }
+        return cells
+    }
+
+    private fun nextGridPosition(node: GridLayoutNode, column: Int, row: Int, rowLimit: Int): Pair<Int, Int> =
+        if (node.orientation == Orientation.VERTICAL) {
+            if (row + 1 >= rowLimit) (column + 1) to 0 else column to (row + 1)
+        } else {
+            if (column + 1 >= node.columnCount) 0 to (row + 1) else (column + 1) to row
+        }
+
+    private fun gridTrackSizes(
+        cells: List<GridCell>,
+        trackCount: Int,
+        available: Float,
+        horizontal: Boolean,
+    ): List<Float> {
+        val sizes = MutableList(trackCount) { 0f }
+        val weights = MutableList(trackCount) { 0f }
+        for (cell in cells) {
+            if (cell.child.isGone) continue
+            val params = cell.child.layoutParams
+            val measured = measure(cell.child, available, available)
+            val span = if (horizontal) params.layoutColumnSpan else params.layoutRowSpan
+            val start = if (horizontal) cell.column else cell.row
+            val extent = (if (horizontal) measured.width else measured.height) +
+                (if (horizontal) params.margin.horizontal else params.margin.vertical)
+            val perTrack = extent / span
+            for (track in start until min(start + span, trackCount)) {
+                sizes[track] = max(sizes[track], perTrack)
+                val weight = if (horizontal) params.layoutColumnWeight else params.layoutRowWeight
+                weights[track] = max(weights[track], weight)
+            }
+        }
+        val totalWeight = weights.sum()
+        val remaining = (available - sizes.sum()).coerceAtLeast(0f)
+        if (totalWeight > 0f && available.isFinite() && remaining > 0f) {
+            for (track in sizes.indices) {
+                sizes[track] += remaining * weights[track] / totalWeight
+            }
+        }
+        return sizes
+    }
+
+    private fun gridIntrinsic(node: GridLayoutNode, availableWidth: Float, availableHeight: Float): Size {
+        val cells = gridCells(node)
+        val rows = max(node.rowCount, (cells.maxOfOrNull { it.row + it.child.layoutParams.layoutRowSpan } ?: 0))
+        val columns = gridTrackSizes(cells, node.columnCount, availableWidth, horizontal = true)
+        val rowSizes = gridTrackSizes(cells, rows.coerceAtLeast(1), availableHeight, horizontal = false)
+        return Size(columns.sum(), rowSizes.sum())
+    }
+
+    private fun placeGrid(node: GridLayoutNode, content: RectF): List<PlacedNode> {
+        val cells = gridCells(node)
+        val rows = max(node.rowCount, (cells.maxOfOrNull { it.row + it.child.layoutParams.layoutRowSpan } ?: 0))
+            .coerceAtLeast(1)
+        val columns = gridTrackSizes(cells, node.columnCount, content.width, horizontal = true)
+        val rowSizes = gridTrackSizes(cells, rows, content.height, horizontal = false)
+        fun offset(sizes: List<Float>, index: Int): Float = sizes.take(index).sum()
+        fun spanSize(sizes: List<Float>, start: Int, span: Int): Float = sizes.drop(start).take(span).sum()
+        return cells.map { cell ->
+            val child = cell.child
+            if (child.isGone) {
+                return@map PlacedNode(child, RectF.ofSize(content.left, content.top, 0f, 0f))
+            }
+            val params = child.layoutParams
+            val margin = params.margin
+            val cellWidth = spanSize(columns, cell.column, params.layoutColumnSpan)
+            val cellHeight = spanSize(rowSizes, cell.row, params.layoutRowSpan)
+            val measured = measure(child, cellWidth, cellHeight)
+            val width = if (params.width is Dimension.Dp ||
+                params.width is Dimension.Sp ||
+                params.width is Dimension.Px
+            ) {
+                measured.width
+            } else {
+                (cellWidth - margin.horizontal).coerceAtLeast(0f)
+            }
+            val height = if (params.height is Dimension.Dp ||
+                params.height is Dimension.Sp ||
+                params.height is Dimension.Px
+            ) {
+                measured.height
+            } else {
+                (cellHeight - margin.vertical).coerceAtLeast(0f)
+            }
+            place(
+                child,
+                RectF.ofSize(
+                    content.left + offset(columns, cell.column) + margin.left,
+                    content.top + offset(rowSizes, cell.row) + margin.top,
+                    width,
+                    height,
+                ),
+            )
+        }
+    }
+
+    private fun placeTable(node: TableLayoutNode, content: RectF): List<PlacedNode> {
+        var cursorY = content.top
+        return node.children.map { child ->
+            if (child.isGone) {
+                return@map PlacedNode(child, RectF.ofSize(content.left, cursorY, 0f, 0f))
+            }
+            val margin = child.layoutParams.margin
+            val size = measure(child, content.width, content.height)
+            val rect = RectF.ofSize(
+                content.left + margin.left,
+                cursorY + margin.top,
+                content.width - margin.horizontal,
+                size.height,
+            )
+            cursorY += size.height + margin.vertical
+            place(child, rect)
+        }
+    }
+
+    /**
+     * Cells with a fixed-dp width keep it; the rest share the remaining row
+     * width by `layout_weight` (default 1). Cross-row column alignment is
+     * approximated, not solved like the real TableLayout.
+     */
+    private fun placeTableRow(node: TableRowNode, content: RectF): List<PlacedNode> {
+        val visible = node.children.filter { !it.isGone }
+        val measured = visible.associateWith { measure(it, content.width, content.height) }
+        fun isFixed(child: UiNode): Boolean = child.layoutParams.width is Dimension.Dp ||
+            child.layoutParams.width is Dimension.Sp ||
+            child.layoutParams.width is Dimension.Px
+        val fixedWidth = visible.filter(::isFixed).sumOf {
+            (measured.getValue(it).width + it.layoutParams.margin.horizontal).toDouble()
+        }.toFloat()
+        val flexible = visible.filterNot(::isFixed)
+        val totalWeight = flexible.sumOf {
+            (if (it.layoutParams.weight > 0f) it.layoutParams.weight else 1f).toDouble()
+        }.toFloat()
+        val remaining = (content.width - fixedWidth).coerceAtLeast(0f)
+        var cursorX = content.left
+        return node.children.map { child ->
+            if (child.isGone) {
+                return@map PlacedNode(child, RectF.ofSize(cursorX, content.top, 0f, 0f))
+            }
+            val margin = child.layoutParams.margin
+            val weight = if (child.layoutParams.weight > 0f) child.layoutParams.weight else 1f
+            val width = if (isFixed(child)) {
+                measured.getValue(child).width
+            } else {
+                (remaining * weight / totalWeight - margin.horizontal).coerceAtLeast(0f)
+            }
+            val rect = RectF.ofSize(
+                cursorX + margin.left,
+                content.top + margin.top,
+                width,
+                content.height - margin.vertical,
+            )
+            cursorX += width + margin.horizontal
+            place(child, rect)
+        }
+    }
+
+    // ------------------------------------------------------------------
     // Constraint
     // ------------------------------------------------------------------
 
@@ -421,7 +853,11 @@ public class LayoutEngine(public val density: Density = Density.MDPI) {
                 // Anchor cycle: break it at the content origin.
                 return RectF.ofSize(content.left, content.top, 0f, 0f)
             }
-            val rect = resolveConstraintRect(child, content, byId, ::rectOf)
+            val rect = if (child is ConstraintHelperNode) {
+                helperRect(child, content, byId, ::rectOf)
+            } else {
+                resolveConstraintRect(child, content, byId, ::rectOf)
+            }
             resolving -= child
             placed[child] = rect
             return rect
@@ -438,6 +874,78 @@ public class LayoutEngine(public val density: Density = Density.MDPI) {
                 PlacedNode(child, RectF.ofSize(finalRects[index].left, finalRects[index].top, 0f, 0f))
             } else {
                 place(child, finalRects[index])
+            }
+        }
+    }
+
+    /**
+     * Guideline/barrier/group geometry: helpers have no size of their own, so
+     * their rect is the anchor line (or, for a group, the union of the
+     * referenced views) that siblings constrain against.
+     */
+    private fun helperRect(
+        node: ConstraintHelperNode,
+        content: RectF,
+        byId: Map<String, UiNode>,
+        rectOf: (UiNode) -> RectF,
+    ): RectF = when (node.kind) {
+        ConstraintHelperKind.GUIDELINE -> if (node.orientation == Orientation.VERTICAL) {
+            val x = when {
+                node.guide.beginDp != null -> content.left + node.guide.beginDp
+                node.guide.percent != null -> content.left + content.width * node.guide.percent
+                node.guide.endDp != null -> content.right - node.guide.endDp
+                else -> content.left
+            }
+            RectF.ofSize(x, content.top, 0f, content.height)
+        } else {
+            val y = when {
+                node.guide.beginDp != null -> content.top + node.guide.beginDp
+                node.guide.percent != null -> content.top + content.height * node.guide.percent
+                node.guide.endDp != null -> content.bottom - node.guide.endDp
+                else -> content.top
+            }
+            RectF.ofSize(content.left, y, content.width, 0f)
+        }
+        ConstraintHelperKind.BARRIER -> {
+            val referenced = node.referencedIds.mapNotNull { byId[it] }.map(rectOf)
+            when (node.barrierDirection) {
+                BarrierDirection.START, BarrierDirection.LEFT -> RectF.ofSize(
+                    referenced.minOfOrNull { it.left } ?: content.left,
+                    content.top,
+                    0f,
+                    content.height,
+                )
+                BarrierDirection.END, BarrierDirection.RIGHT -> RectF.ofSize(
+                    referenced.maxOfOrNull { it.right } ?: content.left,
+                    content.top,
+                    0f,
+                    content.height,
+                )
+                BarrierDirection.TOP -> RectF.ofSize(
+                    content.left,
+                    referenced.minOfOrNull { it.top } ?: content.top,
+                    content.width,
+                    0f,
+                )
+                BarrierDirection.BOTTOM -> RectF.ofSize(
+                    content.left,
+                    referenced.maxOfOrNull { it.bottom } ?: content.top,
+                    content.width,
+                    0f,
+                )
+            }
+        }
+        ConstraintHelperKind.GROUP -> {
+            val referenced = node.referencedIds.mapNotNull { byId[it] }.map(rectOf)
+            if (referenced.isEmpty()) {
+                RectF.ofSize(content.left, content.top, 0f, 0f)
+            } else {
+                RectF(
+                    referenced.minOf { it.left },
+                    referenced.minOf { it.top },
+                    referenced.maxOf { it.right },
+                    referenced.maxOf { it.bottom },
+                )
             }
         }
     }
