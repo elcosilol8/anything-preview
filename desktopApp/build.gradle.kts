@@ -33,7 +33,7 @@ dependencies {
     implementation(compose.desktop.currentOs)
     implementation(compose.foundation)
     implementation(compose.material3)
-    implementation(compose.materialIconsCore)
+    implementation(libs.compose.desktop.material.icons.core)
 }
 
 compose.desktop {
