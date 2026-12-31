@@ -5,7 +5,7 @@ composeBom = "2026.12.00"
 activityCompose = "1.13.1"
 # Compose Multiplatform for :desktopApp; aligned with the Android
 # Compose 1.13.1 line from the BOM above.
-composeMultiplatform = "1.13.1"
+composeMultiplatform = "1.12.0"
 junit = "6.1.3"
 ktlintGradle = "15.0.1"
 # detekt 2.0 is still pre-release; alpha.8 is the first line built against
