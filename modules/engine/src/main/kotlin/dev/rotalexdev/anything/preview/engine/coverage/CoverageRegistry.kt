@@ -73,14 +73,12 @@ public class CoverageRegistry(public val denominator: SurfaceDenominator) {
      * subsuming, external above L0), or null when nothing is proven.
      * Passing self-reference evidence at L2 therefore proves at most L0.
      */
-    public fun provenLevel(entryId: String): FidelityLevel? =
-        FidelityLevel.provable
-            .filter { level -> evidenceFor(entryId).any { it.proves(level) } }
-            .maxByOrNull { it.rank }
+    public fun provenLevel(entryId: String): FidelityLevel? = FidelityLevel.provable
+        .filter { level -> evidenceFor(entryId).any { it.proves(level) } }
+        .maxByOrNull { it.rank }
 
     /** [provenLevel], or [FidelityLevel.UNPROVEN] when nothing is proven. */
-    public fun levelOrUnproven(entryId: String): FidelityLevel =
-        provenLevel(entryId) ?: FidelityLevel.UNPROVEN
+    public fun levelOrUnproven(entryId: String): FidelityLevel = provenLevel(entryId) ?: FidelityLevel.UNPROVEN
 
     public fun isCovered(entryId: String, level: FidelityLevel): Boolean = evidenceFor(entryId).any { it.proves(level) }
 
