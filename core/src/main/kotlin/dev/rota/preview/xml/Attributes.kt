@@ -1,5 +1,8 @@
 package dev.rota.preview.xml
 
+/** Which container a child is being interpreted for; gates parent-specific params. */
+internal enum class LayoutParent { OTHER, CONSTRAINT, RELATIVE, COORDINATOR, COLLAPSING, APP_BAR }
+
 /**
  * Typed access to one element's attributes.
  *
@@ -8,9 +11,6 @@ package dev.rota.preview.xml
  * caller default. Every accessor records which attributes were consumed so
  * [reportUnknown] can flag typos (`android:layot_width`) as warnings.
  */
-/** Which container a child is being interpreted for; gates parent-specific params. */
-internal enum class LayoutParent { OTHER, CONSTRAINT, RELATIVE, COORDINATOR, COLLAPSING, APP_BAR }
-
 internal class AttributeReader(
     private val element: XmlElement,
     private val resolver: ResourceResolver,
