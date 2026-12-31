@@ -4,6 +4,7 @@ import dev.rota.preview.compose.PreviewResult
 import dev.rota.preview.compose.UiNode
 import dev.rota.preview.compose.composeSource
 import dev.rota.preview.xml.PreviewResult as XmlResult
+import dev.rota.preview.xml.dump
 import dev.rota.preview.xml.preview
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertTrue
@@ -57,6 +58,8 @@ class CoreApiTest {
         }
         assertTrue(result is XmlResult.Success, result.diagnostics.toString())
         val value = (result as XmlResult.Success).value
-        assertTrue(value.dump().contains("Hola"), value.dump())
+        // Preview.dump() is the placed-bounds dump; text lives in the IR dump.
+        assertTrue(value.dump().contains("LinearLayout"), value.dump())
+        assertTrue(value.root.dump().contains("Hola"), value.root.dump())
     }
 }
