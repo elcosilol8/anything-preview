@@ -11,8 +11,8 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.List
 import androidx.compose.material.icons.filled.Edit
-import androidx.compose.material.icons.filled.List
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Search
@@ -113,7 +113,7 @@ private fun SectionIcon(section: StudioSection) {
         imageVector = when (section) {
             StudioSection.Preview -> Icons.Filled.Search
             StudioSection.Code -> Icons.Filled.Edit
-            StudioSection.Logs -> Icons.Filled.List
+            StudioSection.Logs -> Icons.AutoMirrored.Filled.List
         },
         contentDescription = section.title,
     )

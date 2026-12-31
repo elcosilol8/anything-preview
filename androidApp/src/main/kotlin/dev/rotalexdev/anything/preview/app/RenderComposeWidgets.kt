@@ -75,6 +75,9 @@ internal fun RenderGenericWidget(node: UiNode.Generic, modifier: Modifier, onAct
 }
 
 @Composable
+// Shared Android (Compose 1.13) / desktop (CMP 1.12) sources: this API
+// is deprecated on one line only; suppress until both lines agree.
+@Suppress("DEPRECATION")
 private fun RenderGenericControl(node: UiNode.Generic, modifier: Modifier) {
     when (node.name) {
         "Checkbox", "TriStateCheckbox" -> Checkbox(

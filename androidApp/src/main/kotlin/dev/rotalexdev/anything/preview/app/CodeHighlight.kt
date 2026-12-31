@@ -13,6 +13,9 @@ import androidx.compose.ui.text.input.VisualTransformation
  * colours from [StudioTokens], text itself never changes (identity
  * offset mapping), so editing, selection and diagnostics stay exact.
  */
+// Shared Android (Compose 1.13) / desktop (CMP 1.12) sources: this API
+// is deprecated on one line only; suppress until both lines agree.
+@Suppress("DEPRECATION")
 public class CodeHighlightTransformation(private val frontend: StudioFrontend) : VisualTransformation {
     override fun filter(text: AnnotatedString): TransformedText =
         TransformedText(highlightCode(text.text, frontend), OffsetMapping.Identity)

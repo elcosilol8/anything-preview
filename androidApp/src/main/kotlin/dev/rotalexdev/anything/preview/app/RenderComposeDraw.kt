@@ -189,6 +189,9 @@ private fun DrawStyle.toDrawStyle(): androidx.compose.ui.graphics.drawscope.Draw
     is DrawStyle.Stroke -> Stroke(width = width.toFloat(), cap = cap.toStrokeCap())
 }
 
+// Shared Android (Compose 1.13) / desktop (CMP 1.12) sources: this API
+// is deprecated on one line only; suppress until both lines agree.
+@Suppress("DEPRECATION")
 private fun List<PathSegment>.toPath(): Path = Path().apply {
     for (segment in this@toPath) {
         when (segment) {
