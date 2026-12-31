@@ -113,5 +113,10 @@ afterEvaluate {
     }
     tasks.named<Test>("test") {
         dependsOn("verifyMainRunners")
+        // A module whose suites are all main-runners (e.g. :modules:platform)
+        // has test sources but no JUnit tests to discover; Gradle 9 fails
+        // that by default. The runners above are its tests, so discovery
+        // finding none is not a misconfiguration here.
+        failOnNoDiscoveredTests.set(false)
     }
 }
