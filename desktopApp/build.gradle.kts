@@ -5,7 +5,7 @@
 // medium/compact layouts as Android when resized.
 plugins {
     id("anything.kotlin-library")
-    id("org.jetbrains.kotlin.plugin.compose")
+    alias(libs.plugins.kotlin.compose)
     alias(libs.plugins.compose.multiplatform)
 }
 
