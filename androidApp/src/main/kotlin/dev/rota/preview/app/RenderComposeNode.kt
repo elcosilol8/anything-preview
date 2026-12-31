@@ -58,6 +58,17 @@ import dev.rota.preview.compose.UiNode
 public fun RenderComposeNode(node: UiNode, onAction: (String) -> Unit) {
     val modifier = node.modifiers.toModifier(onAction)
     when (node) {
+        is UiNode.Fragment, is UiNode.Column, is UiNode.Row, is UiNode.Box,
+        is UiNode.Card, is UiNode.Surface, is UiNode.Generic,
+        -> RenderContainer(node, modifier, onAction)
+
+        else -> RenderLeaf(node, modifier, onAction)
+    }
+}
+
+@Composable
+private fun RenderContainer(node: UiNode, modifier: Modifier, onAction: (String) -> Unit) {
+    when (node) {
         is UiNode.Fragment -> Column(modifier) {
             node.children.forEach { RenderComposeNode(it, onAction) }
         }
@@ -85,6 +96,33 @@ public fun RenderComposeNode(node: UiNode, onAction: (String) -> Unit) {
             node.children.forEach { RenderComposeNode(it, onAction) }
         }
 
+        is UiNode.Card -> Card(modifier = modifier) {
+            Column { node.children.forEach { RenderComposeNode(it, onAction) } }
+        }
+
+        is UiNode.Surface -> Surface(
+            modifier = modifier,
+            color = node.color?.let { Color(it.argb) } ?: androidx.compose.material3.MaterialTheme.colorScheme.surface,
+        ) {
+            Column { node.children.forEach { RenderComposeNode(it, onAction) } }
+        }
+
+        is UiNode.Generic -> Column(
+            modifier = modifier
+                .border(1.dp, Color.Gray, RoundedCornerShape(4.dp))
+                .padding(8.dp),
+        ) {
+            Text(node.name, fontWeight = FontWeight.Bold)
+            node.children.forEach { RenderComposeNode(it, onAction) }
+        }
+
+        else -> Unit
+    }
+}
+
+@Composable
+private fun RenderLeaf(node: UiNode, modifier: Modifier, onAction: (String) -> Unit) {
+    when (node) {
         is UiNode.Text -> Text(
             text = node.text,
             modifier = modifier,
@@ -99,17 +137,6 @@ public fun RenderComposeNode(node: UiNode, onAction: (String) -> Unit) {
 
         is UiNode.Spacer -> Spacer(modifier)
 
-        is UiNode.Card -> Card(modifier = modifier) {
-            Column { node.children.forEach { RenderComposeNode(it, onAction) } }
-        }
-
-        is UiNode.Surface -> Surface(
-            modifier = modifier,
-            color = node.color?.let { Color(it.argb) } ?: androidx.compose.material3.MaterialTheme.colorScheme.surface,
-        ) {
-            Column { node.children.forEach { RenderComposeNode(it, onAction) } }
-        }
-
         is UiNode.Divider -> HorizontalDivider(
             modifier = modifier,
             thickness = (node.thickness?.value ?: 1.0).dp,
@@ -117,14 +144,7 @@ public fun RenderComposeNode(node: UiNode, onAction: (String) -> Unit) {
                 ?: androidx.compose.material3.MaterialTheme.colorScheme.outlineVariant,
         )
 
-        is UiNode.Generic -> Column(
-            modifier = modifier
-                .border(1.dp, Color.Gray, RoundedCornerShape(4.dp))
-                .padding(8.dp),
-        ) {
-            Text(node.name, fontWeight = FontWeight.Bold)
-            node.children.forEach { RenderComposeNode(it, onAction) }
-        }
+        else -> Unit
     }
 }
 
@@ -153,119 +173,60 @@ private fun RenderButton(node: UiNode.Button, modifier: Modifier, onAction: (Str
 }
 
 private fun List<ModifierSpec>.toModifier(onAction: (String) -> Unit): Modifier =
-    fold(Modifier as Modifier) { acc, spec ->
-        when (spec) {
-            is ModifierSpec.Padding -> acc.padding(
-                start = spec.start.value.dp,
-                top = spec.top.value.dp,
-                end = spec.end.value.dp,
-                bottom = spec.bottom.value.dp,
-            )
+    fold(Modifier as Modifier) { acc, spec -> acc.applySpec(spec, onAction) }
 
-            is ModifierSpec.Background -> acc.background(Color(spec.color.argb))
+private fun Modifier.applySpec(spec: ModifierSpec, onAction: (String) -> Unit): Modifier =
+    applyLayoutSpec(spec) ?: applyVisualSpec(spec, onAction) ?: this
 
-            is ModifierSpec.FillMaxSize -> acc.fillMaxSize(spec.fraction.toFloat())
+private fun Modifier.applyLayoutSpec(spec: ModifierSpec): Modifier? = when (spec) {
+    is ModifierSpec.Padding -> padding(
+        start = spec.start.value.dp,
+        top = spec.top.value.dp,
+        end = spec.end.value.dp,
+        bottom = spec.bottom.value.dp,
+    )
 
-            is ModifierSpec.FillMaxWidth -> acc.fillMaxWidth(spec.fraction.toFloat())
+    is ModifierSpec.FillMaxSize -> fillMaxSize(spec.fraction.toFloat())
 
-            is ModifierSpec.FillMaxHeight -> acc.fillMaxHeight(spec.fraction.toFloat())
+    is ModifierSpec.FillMaxWidth -> fillMaxWidth(spec.fraction.toFloat())
 
-            is ModifierSpec.Width -> acc.width(spec.width.value.dp)
+    is ModifierSpec.FillMaxHeight -> fillMaxHeight(spec.fraction.toFloat())
 
-            is ModifierSpec.Height -> acc.height(spec.height.value.dp)
+    is ModifierSpec.Width -> width(spec.width.value.dp)
 
-            is ModifierSpec.Size -> acc.size(spec.width.value.dp, spec.height.value.dp)
+    is ModifierSpec.Height -> height(spec.height.value.dp)
 
-            is ModifierSpec.RequiredWidth -> acc.requiredWidth(spec.width.value.dp)
+    is ModifierSpec.Size -> size(spec.width.value.dp, spec.height.value.dp)
 
-            is ModifierSpec.RequiredHeight -> acc.requiredHeight(spec.height.value.dp)
+    is ModifierSpec.RequiredWidth -> requiredWidth(spec.width.value.dp)
 
-            is ModifierSpec.RequiredSize -> acc.size(spec.width.value.dp, spec.height.value.dp)
+    is ModifierSpec.RequiredHeight -> requiredHeight(spec.height.value.dp)
 
-            is ModifierSpec.Border -> acc.border(spec.width.value.dp, Color(spec.color.argb))
+    is ModifierSpec.RequiredSize -> size(spec.width.value.dp, spec.height.value.dp)
 
-            is ModifierSpec.Clip -> acc.clip(RoundedCornerShape(8.dp))
+    is ModifierSpec.Offset -> offset(spec.x.value.dp, spec.y.value.dp)
 
-            is ModifierSpec.Alpha -> acc.alpha(spec.alpha.toFloat())
+    ModifierSpec.WrapContentSize -> wrapContentSize()
 
-            is ModifierSpec.Offset -> acc.offset(spec.x.value.dp, spec.y.value.dp)
+    ModifierSpec.WrapContentWidth -> wrapContentWidth()
 
-            is ModifierSpec.Clickable -> acc.clickable { onAction(spec.actionId) }
+    ModifierSpec.WrapContentHeight -> wrapContentHeight()
 
-            ModifierSpec.WrapContentSize -> acc.wrapContentSize()
-
-            ModifierSpec.WrapContentWidth -> acc.wrapContentWidth()
-
-            ModifierSpec.WrapContentHeight -> acc.wrapContentHeight()
-
-            // Scope-bound or unmodelled specs: no-op on this surface.
-            is ModifierSpec.Weight, is ModifierSpec.Align,
-            is ModifierSpec.AspectRatio, is ModifierSpec.Generic,
-            -> acc
-        }
-    }
-
-private fun ArrangementToken?.toVerticalArrangement(): Arrangement.Vertical = when (this) {
-    is ArrangementToken.SpacedBy -> Arrangement.spacedBy(space.value.dp)
-    ArrangementToken.SpaceBetween -> Arrangement.SpaceBetween
-    ArrangementToken.SpaceAround -> Arrangement.SpaceAround
-    ArrangementToken.SpaceEvenly -> Arrangement.SpaceEvenly
-    ArrangementToken.Center -> Arrangement.Center
-    ArrangementToken.Bottom -> Arrangement.Bottom
-    else -> Arrangement.Top
+    else -> null
 }
 
-private fun ArrangementToken?.toHorizontalArrangement(): Arrangement.Horizontal = when (this) {
-    is ArrangementToken.SpacedBy -> Arrangement.spacedBy(space.value.dp)
-    ArrangementToken.SpaceBetween -> Arrangement.SpaceBetween
-    ArrangementToken.SpaceAround -> Arrangement.SpaceAround
-    ArrangementToken.SpaceEvenly -> Arrangement.SpaceEvenly
-    ArrangementToken.Center -> Arrangement.Center
-    ArrangementToken.End -> Arrangement.End
-    else -> Arrangement.Start
-}
+private fun Modifier.applyVisualSpec(spec: ModifierSpec, onAction: (String) -> Unit): Modifier? = when (spec) {
+    is ModifierSpec.Background -> background(Color(spec.color.argb))
 
-private fun AlignmentToken?.toHorizontalAlignment(): Alignment.Horizontal = when (this) {
-    AlignmentToken.CenterHorizontally, AlignmentToken.Center -> Alignment.CenterHorizontally
-    AlignmentToken.End -> Alignment.End
-    else -> Alignment.Start
-}
+    is ModifierSpec.Border -> border(spec.width.value.dp, Color(spec.color.argb))
 
-private fun AlignmentToken?.toVerticalAlignment(): Alignment.Vertical = when (this) {
-    AlignmentToken.CenterVertically, AlignmentToken.Center -> Alignment.CenterVertically
-    AlignmentToken.Bottom -> Alignment.Bottom
-    else -> Alignment.Top
-}
+    is ModifierSpec.Clip -> clip(RoundedCornerShape(8.dp))
 
-private fun AlignmentToken?.toBoxAlignment(): Alignment = when (this) {
-    AlignmentToken.TopCenter -> Alignment.TopCenter
-    AlignmentToken.TopEnd -> Alignment.TopEnd
-    AlignmentToken.CenterStart -> Alignment.CenterStart
-    AlignmentToken.Center -> Alignment.Center
-    AlignmentToken.CenterEnd -> Alignment.CenterEnd
-    AlignmentToken.BottomStart -> Alignment.BottomStart
-    AlignmentToken.BottomCenter -> Alignment.BottomCenter
-    AlignmentToken.BottomEnd -> Alignment.BottomEnd
-    else -> Alignment.TopStart
-}
+    is ModifierSpec.Alpha -> alpha(spec.alpha.toFloat())
 
-private fun FontWeightToken?.toFontWeight(): FontWeight? = when (this) {
-    FontWeightToken.Thin -> FontWeight.Thin
-    FontWeightToken.ExtraLight -> FontWeight.ExtraLight
-    FontWeightToken.Light -> FontWeight.Light
-    FontWeightToken.Normal -> FontWeight.Normal
-    FontWeightToken.Medium -> FontWeight.Medium
-    FontWeightToken.SemiBold -> FontWeight.SemiBold
-    FontWeightToken.Bold -> FontWeight.Bold
-    FontWeightToken.ExtraBold -> FontWeight.ExtraBold
-    FontWeightToken.Black -> FontWeight.Black
-    null -> null
-}
+    is ModifierSpec.Clickable -> clickable { onAction(spec.actionId) }
 
-private fun TextAlignToken?.toTextAlign(): TextAlign? = when (this) {
-    TextAlignToken.Start, TextAlignToken.Left -> TextAlign.Start
-    TextAlignToken.Center -> TextAlign.Center
-    TextAlignToken.End, TextAlignToken.Right -> TextAlign.End
-    TextAlignToken.Justify -> TextAlign.Justify
-    null -> null
+    // Scope-bound (weight/align/aspectRatio) or unmodelled specs are
+    // no-ops on this surface; see RenderComposeNode KDoc.
+    else -> null
 }

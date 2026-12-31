@@ -42,6 +42,9 @@ exceptions:
 naming:
   MatchingDeclarationName:
     active: false
+  FunctionNaming:
+    # Compose convention: @Composable functions are PascalCase.
+    ignoreAnnotated: ['Composable']
 
 performance:
   SpreadOperator:
@@ -66,6 +69,9 @@ style:
     active: false
   LoopWithTooManyJumpStatements:
     maxJumpCount: 3
+  StringShouldBeRawString:
+    # Test fixtures feed escape sequences to the lexer/parser on purpose.
+    excludes: ['**/test/**']
   UnusedPrivateClass:
     active: true
   UnusedPrivateFunction:

@@ -77,6 +77,16 @@ public fun RenderXmlNode(node: UiNode) {
             bottom = node.common.padding.bottom.dp,
         )
     when (node) {
+        is LinearNode, is FrameNode, is ConstraintNode, is ScrollNode, is UnknownNode ->
+            RenderXmlContainer(node, modifier)
+
+        else -> RenderXmlLeaf(node, modifier)
+    }
+}
+
+@Composable
+private fun RenderXmlContainer(node: UiNode, modifier: Modifier) {
+    when (node) {
         is LinearNode -> if (node.orientation == Orientation.VERTICAL) {
             Column(modifier, verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 node.children.forEach { RenderXmlNode(it) }
@@ -104,6 +114,13 @@ public fun RenderXmlNode(node: UiNode) {
             node.children.forEach { RenderXmlNode(it) }
         }
 
+        else -> Unit
+    }
+}
+
+@Composable
+private fun RenderXmlLeaf(node: UiNode, modifier: Modifier) {
+    when (node) {
         is TextNode -> Text(
             text = node.text.ifEmpty { node.hint ?: "" },
             modifier = modifier,
@@ -153,6 +170,8 @@ public fun RenderXmlNode(node: UiNode) {
         } else {
             Box(modifier.size(48.dp).background(Color.LightGray))
         }
+
+        else -> Unit
     }
 }
 
