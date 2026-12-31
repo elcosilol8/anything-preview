@@ -63,15 +63,18 @@ val copyAboutLibrariesJson by tasks.registering(Copy::class) {
 }
 
 // Register the generated JSON as a java-resources source directory of
-// every variant: AGP then depends assembleDebug (and unit tests) on
-// the copy task, which depends on exportLibraryDefinitions, and the
-// file lands at the APK classpath root as /aboutlibraries.json.
+// every variant, and make the resource-packaging tasks depend on the
+// copy task (which depends on exportLibraryDefinitions), so the file
+// lands at the APK classpath root as /aboutlibraries.json.
 androidComponents {
     onVariants { variant ->
-        variant.sources.resources?.addGeneratedSourceDirectory(copyAboutLibrariesJson) {
-            aboutLibrariesResourcesDir
-        }
+        variant.sources.resources?.addStaticSourceDirectory(
+            layout.buildDirectory.dir("generated/aboutlibraries-resources").get().asFile.absolutePath,
+        )
     }
+}
+tasks.matching { it.name.contains("JavaRes") || it.name.startsWith("test") }.configureEach {
+    dependsOn(copyAboutLibrariesJson)
 }
 
 // Wire-generated sources live under build/generated and follow Wire's
