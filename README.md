@@ -38,7 +38,30 @@ para la app; las versiones salen del mismo `gradle/libs.versions.toml`.
 | `:modules:tasks` | Task graph incremental con early cutoff. |
 | `:modules:project-dsl` | DSL de proyecto → `analysis`, `tasks`, `vfs`. |
 | `:core` | Agregador: re-exporta todos los `:modules:*`, aloja los tests de integración que cruzan módulos y su `test` corre también los tests de cada módulo. |
-| `:androidApp` | App Compose (Material 3) que usa `:core` de verdad: editor de fuente Compose/XML, render del árbol interpretado, dispatch de clicks con `remember` preservado, diagnósticos y dump. |
+| `:androidApp` | App Compose (Material 3) que usa `:core` de verdad: studio adaptativo (abajo), editor de fuente Compose/XML con resaltado, render del árbol interpretado, dispatch de clicks con `remember` preservado, logs/diagnósticos/dump. |
+| `:desktopApp` | Shell Compose Desktop sobre las **mismas fuentes UI** que `:androidApp` (solo `MainActivity` es Android): ventana 1280×820 que adapta en vivo al redimensionar. `./gradlew :desktopApp:run`. |
+
+## Studio adaptativo (Android + desktop, una sola UI)
+
+La interfaz es un solo código Compose compartido entre `:androidApp` y
+`:desktopApp`, con tres secciones — **Preview**, **Código** y **Logs**
+(registro de ejecuciones, diagnósticos y dump en sub-tabs) — y chips de
+frontend: Compose y XML activos, SwiftUI/HTML/Flutter declarados como
+próximos en el registro. El estado de cada frontend (código, resultado,
+`remember`) sobrevive al cambiar de tab.
+
+| Ancho | Forma |
+|---|---|
+| Compacto (<600dp, teléfono) | Navegación inferior Preview/Código/Logs, una sección por vez, chips de frontend bajo el header, badge de diagnósticos en Logs. |
+| Medio (600–1024dp, tablet) | Preview y Código lado a lado, Logs como panel inferior colapsable. |
+| Expandido (≥1024dp, desktop) | Rail izquierdo con frontends y ejemplos, Preview y Código lado a lado, Logs abajo. |
+
+Diseño con tokens propios (superficies neutras cálidas, primario
+turquesa oscuro, ámbar solo para estado, superficie de código oscura en
+ambos temas), sin gradientes ni cards dentro de cards; el esquema se
+probó antes en fast-compose en 360×800, 900×650 y 1280×800. El editor
+resalta sintaxis Kotlin/XML sin tocar el texto y marca «Editado» /
+«Sin ejecutar» hasta correr de nuevo.
 
 ## APIs enumeradas
 - `docs/01-xml-layout-interpreter.md` — preview de layout XML Android
@@ -70,6 +93,7 @@ Versiones fijadas en `gradle/libs.versions.toml` + wrapper:
 ```bash
 ./gradlew ktlintCheck detekt   # todos los módulos + :core + :androidApp
 ./gradlew :core:test :androidApp:testDebugUnitTest
+./gradlew :desktopApp:compileKotlin   # misma UI, shell desktop
 ./gradlew :androidApp:assembleDebug
 # APK: androidApp/build/outputs/apk/debug/androidApp-debug.apk
 ```

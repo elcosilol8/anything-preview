@@ -19,6 +19,7 @@ rootProject.name = "anything-preview"
 include(
     ":core",
     ":androidApp",
+    ":desktopApp",
     // Unified preview architecture (dev.rotalexdev.anything.preview.unified.*)
     ":modules:preview-ir",
     ":modules:preview-spi",
