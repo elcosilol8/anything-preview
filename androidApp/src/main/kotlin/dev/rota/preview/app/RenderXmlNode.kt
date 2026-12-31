@@ -5,7 +5,6 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -51,7 +50,6 @@ import dev.rota.preview.xml.ImageNode
 import dev.rota.preview.xml.LinearNode
 import dev.rota.preview.xml.NavigationViewNode
 import dev.rota.preview.xml.NumberPickerNode
-import dev.rota.preview.xml.Orientation
 import dev.rota.preview.xml.ProgressNode
 import dev.rota.preview.xml.RadioGroupNode
 import dev.rota.preview.xml.RatingBarNode
@@ -136,13 +134,7 @@ private fun RenderXmlContainer(node: UiNode, modifier: Modifier) {
 
         is ChipGroupNode -> RenderChipGroup(node, modifier)
 
-        is RadioGroupNode -> if (node.orientation == Orientation.VERTICAL) {
-            Column(modifier) { node.children.forEach { RenderXmlNode(it) } }
-        } else {
-            Row(modifier, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                node.children.forEach { RenderXmlNode(it) }
-            }
-        }
+        is RadioGroupNode -> RenderRadioGroup(node, modifier)
 
         is GridLayoutNode -> RenderGrid(node, modifier)
 
