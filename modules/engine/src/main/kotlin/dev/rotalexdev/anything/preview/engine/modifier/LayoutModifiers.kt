@@ -2,6 +2,7 @@ package dev.rotalexdev.anything.preview.engine.modifier
 
 import dev.rotalexdev.anything.preview.engine.runtime.Dp
 import dev.rotalexdev.anything.preview.engine.runtime.IntOffset
+import dev.rotalexdev.anything.preview.engine.runtime.IntSize
 import dev.rotalexdev.anything.preview.engine.runtime.dp
 
 /**
@@ -329,12 +330,12 @@ internal class OnGloballyPositionedModifier(private val callback: (LayoutCoordin
     }
 }
 
-public fun Modifier.onSizeChanged(onSizeChanged: (dev.rotalexdev.anything.preview.engine.runtime.IntSize) -> Unit): Modifier =
+public fun Modifier.onSizeChanged(onSizeChanged: (IntSize) -> Unit): Modifier =
     this then OnSizeChangedModifier(onSizeChanged)
 
-internal class OnSizeChangedModifier(private val callback: (dev.rotalexdev.anything.preview.engine.runtime.IntSize) -> Unit) :
+internal class OnSizeChangedModifier(private val callback: (IntSize) -> Unit) :
     LayoutAwareModifier {
-    private var lastSize: dev.rotalexdev.anything.preview.engine.runtime.IntSize? = null
+    private var lastSize: IntSize? = null
 
     override fun onPlaced(coordinates: LayoutCoordinates) {
         if (coordinates.size != lastSize) {

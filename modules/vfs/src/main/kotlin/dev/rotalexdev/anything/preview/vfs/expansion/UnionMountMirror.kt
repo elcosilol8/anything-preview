@@ -3,10 +3,14 @@ package dev.rotalexdev.anything.preview.vfs.expansion
 import dev.rotalexdev.anything.preview.vfs.InMemoryVfs
 import dev.rotalexdev.anything.preview.vfs.OverlayVfs
 import dev.rotalexdev.anything.preview.vfs.VPath
+import dev.rotalexdev.anything.preview.vfs.VfsEvent
 import dev.rotalexdev.anything.preview.vfs.VfsException
+import dev.rotalexdev.anything.preview.vfs.VfsListener
 import dev.rotalexdev.anything.preview.vfs.VfsNodeKind
 import dev.rotalexdev.anything.preview.vfs.VfsSnapshot
+import VfsStat
 import dev.rotalexdev.anything.preview.vfs.VfsStat
+import dev.rotalexdev.anything.preview.vfs.VfsSubscription
 import dev.rotalexdev.anything.preview.vfs.VirtualFileSystem
 
 /*
@@ -120,9 +124,9 @@ public class UnionVfs(lowerLayers: List<VirtualFileSystem>, private val top: Ove
 
     override val currentSeq: Long get() = top.currentSeq
 
-    override fun eventsSince(sinceSeq: Long): List<dev.rotalexdev.anything.preview.vfs.VfsEvent> = top.eventsSince(sinceSeq)
+    override fun eventsSince(sinceSeq: Long): List<VfsEvent> = top.eventsSince(sinceSeq)
 
-    override fun watch(listener: dev.rotalexdev.anything.preview.vfs.VfsListener): dev.rotalexdev.anything.preview.vfs.VfsSubscription =
+    override fun watch(listener: VfsListener): VfsSubscription =
         top.watch(listener)
 
     override fun snapshot(root: VPath): VfsSnapshot {
@@ -280,17 +284,17 @@ public class MountTableVfs(rootBackend: VirtualFileSystem) : VirtualFileSystem {
     override val currentSeq: Long
         get() = mounts().maxOf { it.backend.currentSeq }
 
-    override fun eventsSince(sinceSeq: Long): List<dev.rotalexdev.anything.preview.vfs.VfsEvent> =
+    override fun eventsSince(sinceSeq: Long): List<VfsEvent> =
         mounts().flatMap { it.backend.eventsSince(sinceSeq) }.sortedBy { it.seq }
 
-    private val extraSubscriptions = ArrayList<dev.rotalexdev.anything.preview.vfs.VfsSubscription>()
+    private val extraSubscriptions = ArrayList<VfsSubscription>()
 
     /**
      * Forwards events from every mount. The returned subscription controls
      * the root mount; call [closeExtraWatchers] to also detach the others
      * (VfsSubscription cannot be composed from outside its module).
      */
-    override fun watch(listener: dev.rotalexdev.anything.preview.vfs.VfsListener): dev.rotalexdev.anything.preview.vfs.VfsSubscription {
+    override fun watch(listener: VfsListener): VfsSubscription {
         val all = mounts()
         val rootSubscription = all.first().backend.watch(listener)
         synchronized(this) {
@@ -490,9 +494,9 @@ public class OverlayStackVfs(private val base: VirtualFileSystem) : VirtualFileS
 
     override val currentSeq: Long get() = top().currentSeq
 
-    override fun eventsSince(sinceSeq: Long): List<dev.rotalexdev.anything.preview.vfs.VfsEvent> = top().eventsSince(sinceSeq)
+    override fun eventsSince(sinceSeq: Long): List<VfsEvent> = top().eventsSince(sinceSeq)
 
-    override fun watch(listener: dev.rotalexdev.anything.preview.vfs.VfsListener): dev.rotalexdev.anything.preview.vfs.VfsSubscription =
+    override fun watch(listener: VfsListener): VfsSubscription =
         top().watch(listener)
 
     override fun snapshot(root: VPath): VfsSnapshot = top().snapshot(root)

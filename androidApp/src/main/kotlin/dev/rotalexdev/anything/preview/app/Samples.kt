@@ -61,7 +61,12 @@ public object Samples {
                 Canvas(Modifier.size(240.dp, 120.dp)) {
                     drawRect(Color(0xFFE8EEF7), size = size)
                     drawCircle(Color(0xFFFFC300), radius = 36f, center = center)
-                    drawLine(Color(0xFF0A1128), start = Offset(0f, size.height), end = Offset(size.width, 0f), strokeWidth = 4f)
+                    drawLine(
+                        Color(0xFF0A1128),
+                        start = Offset(0f, size.height),
+                        end = Offset(size.width, 0f),
+                        strokeWidth = 4f,
+                    )
                 }
                 TimePicker(state = rememberTimePickerState(initialHour = 9, initialMinute = 30))
             }

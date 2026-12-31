@@ -1,5 +1,7 @@
 package dev.rotalexdev.anything.preview.compose.expansion
 
+import dev.rotalexdev.anything.preview.compose.composeSource
+
 public object ComposeCatalog {
     public fun component(name: String): ComposeComponentSpec? =
         ComposeComponents.all.firstOrNull { it.name == name || it.fqcn == name }
@@ -356,5 +358,6 @@ public object ComposePreviewBridge {
         return result.rootOrNull?.count() ?: -1
     }
 
-    public fun isSuccess(source: String): Boolean = dev.rotalexdev.anything.preview.compose.composeSource(source).isSuccess
+    public fun isSuccess(source: String): Boolean =
+        composeSource(source).isSuccess
 }

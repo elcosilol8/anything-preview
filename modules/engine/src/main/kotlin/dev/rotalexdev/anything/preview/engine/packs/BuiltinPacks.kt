@@ -9,6 +9,7 @@ import dev.rotalexdev.anything.preview.engine.paint.Paint
 import dev.rotalexdev.anything.preview.engine.paint.PaintStyle
 import dev.rotalexdev.anything.preview.engine.paint.Point
 import dev.rotalexdev.anything.preview.engine.paint.Rect
+import dev.rotalexdev.anything.preview.engine.paint.Shadow
 import dev.rotalexdev.anything.preview.engine.paint.Size
 import dev.rotalexdev.anything.preview.engine.paint.TextStyle
 
@@ -249,7 +250,7 @@ public object BuiltinPacks {
                 DrawOp.RoundRect(
                     bounds,
                     CornerRadii.all(28f),
-                    Paint(Brush.Solid(surface), shadow = dev.rotalexdev.anything.preview.engine.paint.Shadow.elevation(6f)),
+                    Paint(Brush.Solid(surface), shadow = Shadow.elevation(6f)),
                 ),
                 DrawOp.Text(
                     props.text("title"),

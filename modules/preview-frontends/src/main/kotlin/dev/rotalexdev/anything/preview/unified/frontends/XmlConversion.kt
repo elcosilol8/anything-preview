@@ -9,6 +9,7 @@ import dev.rotalexdev.anything.preview.unified.ir.Role
 import dev.rotalexdev.anything.preview.unified.ir.Severity
 import dev.rotalexdev.anything.preview.unified.ir.SizeSpec
 import dev.rotalexdev.anything.preview.unified.ir.UiNode as UnifiedNode
+import dev.rotalexdev.anything.preview.unified.spi.FrontendId
 import dev.rotalexdev.anything.preview.xml.Background
 import dev.rotalexdev.anything.preview.xml.BottomNavigationNode
 import dev.rotalexdev.anything.preview.xml.ButtonNode
@@ -206,7 +207,7 @@ private fun XmlNode.role(): Role? = when (this) {
 }
 
 /** Converts an XML diagnostic; the element path is kept inside the message. */
-internal fun XmlDiagnostic.toUnified(frontendId: dev.rotalexdev.anything.preview.unified.spi.FrontendId) = unifiedDiagnostic(
+internal fun XmlDiagnostic.toUnified(frontendId: FrontendId) = unifiedDiagnostic(
     severity = when (severity) {
         XmlSeverity.INFO -> Severity.INFO
         XmlSeverity.WARNING -> Severity.WARNING

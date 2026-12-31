@@ -2,10 +2,15 @@ package dev.rotalexdev.anything.preview.vfs.expansion
 
 import dev.rotalexdev.anything.preview.vfs.InMemoryVfs
 import dev.rotalexdev.anything.preview.vfs.VPath
+import dev.rotalexdev.anything.preview.vfs.VfsDiff
+import dev.rotalexdev.anything.preview.vfs.VfsEvent
 import dev.rotalexdev.anything.preview.vfs.VfsException
+import dev.rotalexdev.anything.preview.vfs.VfsListener
 import dev.rotalexdev.anything.preview.vfs.VfsNodeKind
 import dev.rotalexdev.anything.preview.vfs.VfsSnapshot
+import VfsStat
 import dev.rotalexdev.anything.preview.vfs.VfsStat
+import dev.rotalexdev.anything.preview.vfs.VfsSubscription
 import dev.rotalexdev.anything.preview.vfs.VirtualFileSystem
 
 /*
@@ -185,9 +190,9 @@ public class ContentAddressedVfs : VirtualFileSystem {
 
     override val currentSeq: Long get() = index.currentSeq
 
-    override fun eventsSince(sinceSeq: Long): List<dev.rotalexdev.anything.preview.vfs.VfsEvent> = index.eventsSince(sinceSeq)
+    override fun eventsSince(sinceSeq: Long): List<VfsEvent> = index.eventsSince(sinceSeq)
 
-    override fun watch(listener: dev.rotalexdev.anything.preview.vfs.VfsListener): dev.rotalexdev.anything.preview.vfs.VfsSubscription =
+    override fun watch(listener: VfsListener): VfsSubscription =
         index.watch(listener)
 
     override fun snapshot(root: VPath): VfsSnapshot = synchronized(this) {
@@ -342,7 +347,7 @@ public class SnapshotVfs private constructor(
     ).rootHex
 
     /** Diff of this snapshot against [other] (added = present in other). */
-    public fun diffAgainst(other: VirtualFileSystem, root: VPath = VPath.ROOT): dev.rotalexdev.anything.preview.vfs.VfsDiff =
+    public fun diffAgainst(other: VirtualFileSystem, root: VPath = VPath.ROOT): VfsDiff =
         snapshot(root).diff(other.snapshot(root))
 
     /** Writes every snapshot file into [target]; optionally deletes extras. */

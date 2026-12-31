@@ -1,6 +1,7 @@
 package dev.rotalexdev.anything.preview.vfs.expansion
 
 import dev.rotalexdev.anything.preview.vfs.VPath
+import dev.rotalexdev.anything.preview.vfs.VfsStat
 import dev.rotalexdev.anything.preview.vfs.VirtualFileSystem
 
 /**
@@ -738,7 +739,7 @@ public object VfsQueries {
     public fun aggregate(
         vfs: VirtualFileSystem,
         root: VPath = VPath.ROOT,
-        keyOf: (dev.rotalexdev.anything.preview.vfs.VfsStat) -> String,
+        keyOf: (VfsStat) -> String,
     ): List<GroupStats> = vfs.walk(root)
         .groupBy(keyOf)
         .map { (key, files) ->
@@ -815,7 +816,7 @@ public object VfsQueries {
         vfs: VirtualFileSystem,
         root: VPath = VPath.ROOT,
         limit: Int = 20,
-    ): List<dev.rotalexdev.anything.preview.vfs.VfsStat> = vfs.walk(root).sortedByDescending { it.sizeBytes }.take(limit)
+    ): List<VfsStat> = vfs.walk(root).sortedByDescending { it.sizeBytes }.take(limit)
 
     /** Empty files under [root]. */
     public fun emptyFiles(vfs: VirtualFileSystem, root: VPath = VPath.ROOT): List<VPath> =

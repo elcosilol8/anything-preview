@@ -2,6 +2,7 @@ package dev.rotalexdev.anything.preview.vfs.expansion
 
 import dev.rotalexdev.anything.preview.vfs.VPath
 import dev.rotalexdev.anything.preview.vfs.VfsException
+import dev.rotalexdev.anything.preview.vfs.VfsStat
 import dev.rotalexdev.anything.preview.vfs.VirtualFileSystem
 
 /**
@@ -273,7 +274,7 @@ public class AclVfs(
         }
     }
 
-    override fun list(path: VPath): List<dev.rotalexdev.anything.preview.vfs.VfsStat> = super.list(path).filter { canRead(it.path) }
+    override fun list(path: VPath): List<VfsStat> = super.list(path).filter { canRead(it.path) }
 
-    override fun walk(root: VPath): List<dev.rotalexdev.anything.preview.vfs.VfsStat> = delegate.walk(root).filter { canRead(it.path) }
+    override fun walk(root: VPath): List<VfsStat> = delegate.walk(root).filter { canRead(it.path) }
 }
