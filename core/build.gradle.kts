@@ -32,19 +32,20 @@ tasks.test {
 // The twelve historical suites are `fun main` runners with their own check
 // counters. They are not renamed or rewritten; Gradle runs each one in its
 // own JVM and a non-zero exit fails `test`.
+val pkg = "dev.rotalexdev.anything.preview"
 val mainRunners = mapOf(
-    "verifyComposePreview" to "dev.rotalexdev.anything.preview.compose.ComposePreviewTestKt",
-    "verifyComposeExpansion" to "dev.rotalexdev.anything.preview.compose.expansion.ComposeExpansionTestKt",
-    "verifyXmlPreview" to "dev.rotalexdev.anything.preview.xml.PreviewXmlTestKt",
-    "verifyXmlExpansion" to "dev.rotalexdev.anything.preview.xml.expansion.XmlExpansionTestKt",
-    "verifyPlatform" to "dev.rotalexdev.anything.preview.platform.PlatformTestMainKt",
-    "verifyLaneBParser" to "dev.rotalexdev.anything.preview.platform.expansion.laneb.parser.ParserExpansionTestKt",
-    "verifyLaneBQuickFix" to "dev.rotalexdev.anything.preview.platform.expansion.laneb.quickfix.QuickFixExpansionTestKt",
-    "verifyLaneC" to "dev.rotalexdev.anything.preview.platform.expansion.LaneCTestMainKt",
-    "verifyLaneD" to "dev.rotalexdev.anything.preview.laned.LaneDTestsKt",
-    "verifyLaneDExpansion" to "dev.rotalexdev.anything.preview.tasks.expansion.ExpansionLaneDTestKt",
-    "verifyLaneEVfs" to "dev.rotalexdev.anything.preview.lanee.LaneEVfsTestsKt",
-    "verifyLaneEAnalysis" to "dev.rotalexdev.anything.preview.lanee.LaneEAnalysisTestsKt",
+    "verifyComposePreview" to "$pkg.compose.ComposePreviewTestKt",
+    "verifyComposeExpansion" to "$pkg.compose.expansion.ComposeExpansionTestKt",
+    "verifyXmlPreview" to "$pkg.xml.PreviewXmlTestKt",
+    "verifyXmlExpansion" to "$pkg.xml.expansion.XmlExpansionTestKt",
+    "verifyPlatform" to "$pkg.platform.PlatformTestMainKt",
+    "verifyLaneBParser" to "$pkg.platform.expansion.laneb.parser.ParserExpansionTestKt",
+    "verifyLaneBQuickFix" to "$pkg.platform.expansion.laneb.quickfix.QuickFixExpansionTestKt",
+    "verifyLaneC" to "$pkg.platform.expansion.LaneCTestMainKt",
+    "verifyLaneD" to "$pkg.laned.LaneDTestsKt",
+    "verifyLaneDExpansion" to "$pkg.tasks.expansion.ExpansionLaneDTestKt",
+    "verifyLaneEVfs" to "$pkg.lanee.LaneEVfsTestsKt",
+    "verifyLaneEAnalysis" to "$pkg.lanee.LaneEAnalysisTestsKt",
 )
 mainRunners.forEach { (name, mainClass) ->
     tasks.register<JavaExec>(name) {
