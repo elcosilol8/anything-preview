@@ -212,7 +212,8 @@ public class CachingMetrics(private val delegate: FontMetrics, private val maxEn
         if (cache.size >= maxEntries) {
             val iterator = cache.entries.iterator()
             if (iterator.hasNext()) {
-                iterator.next()
+                val eldest = iterator.next()
+                check(eldest.key != key) { "cache eviction removed the pending entry" }
                 iterator.remove()
             }
         }

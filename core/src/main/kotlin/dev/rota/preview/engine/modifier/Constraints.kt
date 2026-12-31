@@ -209,8 +209,8 @@ public class LayoutNode(
         val inner = object : Measurable {
             override val parentData: Any? get() = this@LayoutNode.parentData
 
-            override fun measure(innerConstraints: Constraints): Placeable =
-                measureThrough(modifiers, index + 1, innerConstraints)
+            override fun measure(constraints: Constraints): Placeable =
+                measureThrough(modifiers, index + 1, constraints)
 
             override fun minIntrinsicWidth(height: Int): Int =
                 intrinsicThrough(modifiers, index + 1, IntrinsicKind.MIN_WIDTH, height)

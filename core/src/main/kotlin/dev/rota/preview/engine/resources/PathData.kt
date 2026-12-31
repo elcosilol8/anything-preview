@@ -457,8 +457,8 @@ public object PathGeometry {
                 (p0.y + kappa * d0.y).toFloat(),
                 (p3.x - kappa * d3.x).toFloat(),
                 (p3.y - kappa * d3.y).toFloat(),
-                p3.x.toFloat(),
-                p3.y.toFloat(),
+                p3.x,
+                p3.y,
             )
             angle = next
         }
@@ -503,7 +503,7 @@ public object PathGeometry {
                     current = PathPoint(command.x, command.y)
                     start = current
                     line = mutableListOf(current)
-                    subpaths += line!!
+                    subpaths += line
                 }
                 is PathCommand.LineTo -> {
                     current = PathPoint(command.x, command.y)
