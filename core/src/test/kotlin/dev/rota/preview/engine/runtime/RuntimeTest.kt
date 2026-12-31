@@ -251,14 +251,14 @@ class RuntimeTest {
             }
         }
         composition.compose()
-        assertEquals(0f, animated!!.value)
+        assertEquals(0f, animated.value)
         target.value = 100f
         composition.recompose()
         composition.seekBy(80)
-        val mid = animated!!.value
+        val mid = animated.value
         assertTrue(mid in 40f..60f, "mid=$mid")
         composition.seekBy(160)
-        assertEquals(100f, animated!!.value)
+        assertEquals(100f, animated.value)
         composition.dispose()
     }
 

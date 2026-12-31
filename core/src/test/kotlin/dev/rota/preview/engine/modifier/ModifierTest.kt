@@ -168,7 +168,7 @@ class ModifierTest {
         child.lastPlacement = IntOffset(30, 40)
         parent.placeAt(IntOffset(10, 10))
         assertEquals(Offset(40f, 50f), captured!!.positionInRoot)
-        assertEquals(Offset(30f, 40f), captured!!.positionInParent)
+        assertEquals(Offset(30f, 40f), captured.positionInParent)
     }
 
     @Test

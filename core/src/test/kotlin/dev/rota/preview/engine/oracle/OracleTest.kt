@@ -128,7 +128,7 @@ class OracleTest {
         )
         assertFalse(result.passed(FidelityLevel.L1_LAYOUT))
         assertEquals(10, result.boundsDiff!!.maxEdgeDelta)
-        assertTrue(result.boundsDiff!!.mismatches.isNotEmpty())
+        assertTrue(result.boundsDiff.mismatches.isNotEmpty())
     }
 
     @Test
