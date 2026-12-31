@@ -225,7 +225,7 @@ class CoverageBoundaryRulesTest {
 
         val partial = CoverageReport.build(xml, emptyList()).toSpiDescriptor()
         assertEquals(dev.rota.preview.unified.spi.CoverageLevel.L0, partial.level)
-        assertTrue("L0 0/4" in partial.notes, partial.notes)
+        assertTrue("L0 0/4" in partial.notes!!, partial.notes)
 
         val full = CoverageReport.build(
             xml,
@@ -236,7 +236,7 @@ class CoverageBoundaryRulesTest {
             },
         ).toSpiDescriptor()
         assertEquals(dev.rota.preview.unified.spi.CoverageLevel.L1, full.level)
-        assertTrue("L1 4/4" in full.notes, full.notes)
+        assertTrue("L1 4/4" in full.notes!!, full.notes)
     }
 
     @Test
