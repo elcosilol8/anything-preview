@@ -116,18 +116,11 @@ public fun RenderXmlNode(node: UiNode) {
 
 @Composable
 private fun RenderXmlContainer(node: UiNode, modifier: Modifier) {
+    if (RenderAbsoluteContainer(node, modifier)) return
     when (node) {
         is LinearNode -> RenderLinear(node, modifier)
 
         is FrameNode -> Box(modifier) { node.children.forEach { RenderXmlNode(it) } }
-
-        is RelativeNode -> RenderRelative(node, modifier)
-
-        is DrawerNode -> RenderDrawer(node, modifier)
-
-        is CoordinatorNode -> RenderCoordinator(node, modifier)
-
-        is CollapsingToolbarNode -> RenderCollapsingToolbar(node, modifier)
 
         is ConstraintNode -> Column(modifier, verticalArrangement = Arrangement.spacedBy(8.dp)) {
             node.children.forEach { RenderXmlNode(it) }
