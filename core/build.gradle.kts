@@ -1,8 +1,10 @@
-// :core — aggregator and centralized test suite. The production code
+// :core — aggregator and integration test suite. The production code
 // lives in :modules:* (one module per package group, wired with api()
-// so public types do not leak); :core re-exports all of them and hosts
-// the tests, including the twelve historical main-runner suites, so the
-// whole surface is exercised from one classpath.
+// so public types do not leak); :core re-exports all of them. Tests live
+// with the module that owns the code under test (internal access is
+// module-scoped); :core keeps only the suites that span modules
+// (laned, lanee, tasks/expansion, junit) and aggregates every module's
+// test task below, so `:core:test` still runs everything.
 plugins {
     id("anything.kotlin-library")
 }
@@ -25,39 +27,27 @@ dependencies {
     api(project(":modules:project-dsl"))
 }
 
-tasks.test {
-    dependsOn("verifyMainRunners")
-}
-
-// The twelve historical suites are `fun main` runners with their own check
-// counters. They are not renamed or rewritten; Gradle runs each one in its
-// own JVM and a non-zero exit fails `test`.
-val pkg = "dev.rotalexdev.anything.preview"
-val mainRunners = mapOf(
-    "verifyComposePreview" to "$pkg.compose.ComposePreviewTestKt",
-    "verifyComposeExpansion" to "$pkg.compose.expansion.ComposeExpansionTestKt",
-    "verifyXmlPreview" to "$pkg.xml.PreviewXmlTestKt",
-    "verifyXmlExpansion" to "$pkg.xml.expansion.XmlExpansionTestKt",
-    "verifyPlatform" to "$pkg.platform.PlatformTestMainKt",
-    "verifyLaneBParser" to "$pkg.platform.expansion.laneb.parser.ParserExpansionTestKt",
-    "verifyLaneBQuickFix" to "$pkg.platform.expansion.laneb.quickfix.QuickFixExpansionTestKt",
-    "verifyLaneC" to "$pkg.platform.expansion.LaneCTestMainKt",
-    "verifyLaneD" to "$pkg.laned.LaneDTestsKt",
-    "verifyLaneDExpansion" to "$pkg.tasks.expansion.ExpansionLaneDTestKt",
-    "verifyLaneEVfs" to "$pkg.lanee.LaneEVfsTestsKt",
-    "verifyLaneEAnalysis" to "$pkg.lanee.LaneEAnalysisTestsKt",
+// Historical main-runner suites owned by :core (see
+// anything.kotlin-library): task name -> main class. `test` runs them
+// via verifyMainRunners, alongside the JUnit tests in src/test.
+extra["mainRunners"] = mapOf(
+    "verifyLaneD" to "dev.rotalexdev.anything.preview.laned.LaneDTestsKt",
+    "verifyLaneDExpansion" to "dev.rotalexdev.anything.preview.tasks.expansion.ExpansionLaneDTestKt",
+    "verifyLaneEVfs" to "dev.rotalexdev.anything.preview.lanee.LaneEVfsTestsKt",
+    "verifyLaneEAnalysis" to "dev.rotalexdev.anything.preview.lanee.LaneEAnalysisTestsKt",
 )
-mainRunners.forEach { (name, mainClass) ->
-    tasks.register<JavaExec>(name) {
-        group = "verification"
-        description = "Runs the $mainClass main-runner suite."
-        classpath = sourceSets.test.get().runtimeClasspath
-        this.mainClass.set(mainClass)
-        dependsOn(tasks.named("testClasses"))
-    }
-}
-tasks.register("verifyMainRunners") {
-    group = "verification"
-    description = "Runs every main-runner suite."
-    dependsOn(mainRunners.keys)
+
+tasks.test {
+    // Module-owned suites: each module's `test` runs its JUnit tests and,
+    // through verifyMainRunners, its historical main-runner suites.
+    // Depending on them here keeps `:core:test` the single entry point
+    // that runs all twelve runners plus every JUnit test, so CI keeps
+    // running `:core:test :androidApp:testDebugUnitTest` unchanged.
+    dependsOn(
+        ":modules:frontend-xml:test",
+        ":modules:frontend-compose:test",
+        ":modules:platform:test",
+        ":modules:engine:test",
+        ":modules:preview-frontends:test",
+    )
 }

@@ -37,7 +37,7 @@ para la app; las versiones salen del mismo `gradle/libs.versions.toml`.
 | `:modules:vfs` | Filesystem virtual con eventos. |
 | `:modules:tasks` | Task graph incremental con early cutoff. |
 | `:modules:project-dsl` | DSL de proyecto → `analysis`, `tasks`, `vfs`. |
-| `:core` | Agregador: re-exporta todos los `:modules:*` y aloja la suite de tests centralizada (JUnit + las doce suites `fun main`). |
+| `:core` | Agregador: re-exporta todos los `:modules:*`, aloja los tests de integración que cruzan módulos y su `test` corre también los tests de cada módulo. |
 | `:androidApp` | App Compose (Material 3) que usa `:core` de verdad: editor de fuente Compose/XML, render del árbol interpretado, dispatch de clicks con `remember` preservado, diagnósticos y dump. |
 
 ## APIs enumeradas
@@ -74,9 +74,13 @@ Versiones fijadas en `gradle/libs.versions.toml` + wrapper:
 # APK: androidApp/build/outputs/apk/debug/androidApp-debug.apk
 ```
 
-`:core:test` corre los tests JUnit nuevos **y** las doce suites históricas
+`:core:test` corre los tests JUnit **y** las doce suites históricas
 `fun main` (Compose/XML + expansiones, plataforma, lanes B/C/D/E) sin
-renombrarlas, vía las tareas `verify*` de `core/build.gradle.kts`.
+renombrarlas: cada suite vive en el módulo dueño del código bajo test
+(el acceso `internal` es por módulo), declara sus tareas `verify*` con
+`extra["mainRunners"]` (ver el convention plugin
+`anything.kotlin-library`) y `:core:test` depende del `test` de cada
+módulo con tests.
 
 ## Cobertura medida (siguiente nivel)
 
@@ -116,7 +120,7 @@ Detalle completo en `docs/01-xml-layout-interpreter.md` y
 ## Escala
 
 402 archivos Kotlin del paquete de expansión, 250.217 líneas
-producción en `:modules:*` + tests en `:core` (más la app y tests JUnit). Expansión por
+producción en `:modules:*` + tests en su módulo dueño y en `:core` (más la app y tests JUnit). Expansión por
 lanes: 01+02: 47.006 · 03+04: 46.973 · 05+06: 47.430 · 07+08: 47.236 ·
 09+10: 46.827, sobre la base original de 14.745. DSL Kotlin en todas las
 APIs.
@@ -134,7 +138,7 @@ es anterior a Kotlin 2.5 y al Kotlin built-in de AGP 9).
 ## CI
 
 GitHub Actions (`.github/workflows/ci.yml`) en cada push a `main` y PR:
-ktlint y detekt en todos los módulos, tests de `:core` (suite completa) y
+ktlint y detekt en todos los módulos, tests vía `:core:test` (suite completa) y
 `:androidApp`, `assembleDebug` y el APK debug como
 artifact (`anything-preview-debug-apk-<sha>`).
 

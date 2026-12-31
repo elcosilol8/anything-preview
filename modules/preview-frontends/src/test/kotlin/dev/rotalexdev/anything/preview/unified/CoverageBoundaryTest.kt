@@ -249,8 +249,10 @@ class CoverageBoundaryTest {
     /**
      * Find the `modules/` directory holding the `:modules:preview-*`
      * sources, starting from the working directory and walking up
-     * (Gradle runs `:core:test` from the `core/` project dir; a manual
-     * kotlinc run may start at the repo root). The marker is the
+     * (Gradle runs this module's `test` from the
+     * `modules/preview-frontends/` project dir, so the walk reaches the
+     * repo root's `modules/`; a manual kotlinc run may start at the repo
+     * root). The marker is the
      * coverage module, which must exist for the scan to mean anything.
      * `preview.sources.root` system property overrides the search and
      * must point at that same `modules/` directory.
