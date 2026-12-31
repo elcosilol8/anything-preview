@@ -1,30 +1,33 @@
-# detekt config for preview-apis, used with --build-upon-default-config.
+# detekt 2.0 config for preview-apis, used with buildUponDefaultConfig.
 # Only deviations from the defaults live here; everything else stays strict.
-build:
-  maxIssues: 0
-
+# Migrated from the 1.23 schema: threshold* -> allowed*, build.maxIssues
+# dropped (the Gradle task fails on any issue), UseCheckOrError removed
+# upstream, UnusedPrivateMember split into class/function/property rules.
 complexity:
   CyclomaticComplexMethod:
-    threshold: 20
+    allowedComplexity: 20
     excludes: ['**/compose/**', '**/xml/**']
   ComplexCondition:
     excludes: ['**/compose/**', '**/xml/**']
   LargeClass:
     excludes: ['**/compose/**', '**/xml/**']
   LongMethod:
-    threshold: 80
+    allowedLines: 80
     excludes: ['**/test/**', '**/*Test*.kt', '**/compose/**', '**/xml/**']
   LongParameterList:
-    functionThreshold: 9
-    constructorThreshold: 10
+    allowedFunctionParameters: 9
+    allowedConstructorParameters: 10
   NestedBlockDepth:
-    threshold: 5
+    allowedDepth: 5
   TooManyFunctions:
-    thresholdInClasses: 25
+    allowedFunctionsPerClass: 25
     excludes: ['**/compose/**', '**/xml/**', '**/*Test*.kt']
-    thresholdInInterfaces: 20
-    thresholdInObjects: 25
-    thresholdInEnums: 15
+    allowedFunctionsPerInterface: 20
+    allowedFunctionsPerObject: 25
+    allowedFunctionsPerEnum: 15
+# Interpreter dispatch (lexer/parser/evaluator/layout) is table-like by
+# nature: complexity there is data, not tangled control flow. Other rules
+# still apply to those packages.
 
 exceptions:
   TooGenericExceptionCaught:
@@ -63,10 +66,9 @@ style:
     active: false
   LoopWithTooManyJumpStatements:
     maxJumpCount: 3
-  UnusedPrivateMember:
+  UnusedPrivateClass:
     active: true
-# Interpreter dispatch (lexer/parser/evaluator/layout) is table-like by nature:
-# complexity there is data, not tangled control flow. Other rules still apply.
-
-  UseCheckOrError:
-    excludes: ['**/*Test*.kt']
+  UnusedPrivateFunction:
+    active: true
+  UnusedPrivateProperty:
+    active: true
