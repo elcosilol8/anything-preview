@@ -153,7 +153,11 @@ internal fun ModifierSpec.toPropMapValue(): PropValue {
             bag.num("weight", weight)
             bag.bool("fill", fill)
         }
-        else -> paintEntriesInto(bag) || sizeEntriesInto(bag) || semanticsEntriesInto(bag)
+        else -> {
+            if (!paintEntriesInto(bag) && !sizeEntriesInto(bag)) {
+                semanticsEntriesInto(bag)
+            }
+        }
     }
     return PropValue.MapVal(bag.entries())
 }
