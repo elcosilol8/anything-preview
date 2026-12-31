@@ -1,0 +1,117 @@
+package dev.rota.preview.xml
+
+/**
+ * Text and JSON dumps of the IR and of placed trees.
+ *
+ * These exist for snapshot tests and debugging: the output is stable
+ * (sorted attributes, fixed number formatting) so a diff means the layout
+ * actually changed.
+ */
+
+public fun UiNode.dump(): String {
+    val out = StringBuilder()
+    dumpInto(out, depth = 0)
+    return out.toString().trimEnd()
+}
+
+private fun UiNode.dumpInto(out: StringBuilder, depth: Int) {
+    out.append("  ".repeat(depth)).append(debugName)
+    id?.let { out.append(" id=").append(it) }
+    out.append(" w=").append(dimensionLabel(layoutParams.width))
+    out.append(" h=").append(dimensionLabel(layoutParams.height))
+    if (layoutParams.weight != 0f) out.append(" weight=").append(layoutParams.weight.fmt())
+    if (common.visibility != Visibility.VISIBLE) {
+        out.append(" visibility=").append(common.visibility.name.lowercase())
+    }
+    (common.background as? Background.Color)?.let {
+        out.append(" bg=").append(it.color.toHexString())
+    }
+    (common.background as? Background.Drawable)?.let { out.append(" bg=@drawable/").append(it.name) }
+    when (this) {
+        is LinearNode -> out.append(" orientation=").append(orientation.name.lowercase())
+        is TextNode -> out.append(" text=\"").append(text.escapeForDump()).append('"')
+        is ButtonNode -> out.append(" text=\"").append(text.escapeForDump()).append('"')
+        is EditTextNode -> hint?.let { out.append(" hint=\"").append(it.escapeForDump()).append('"') }
+        is CompoundNode -> out.append(" text=\"").append(text.escapeForDump())
+            .append("\" checked=").append(checked)
+        is ImageNode -> source?.let { out.append(" src=@drawable/").append(it) }
+        is ProgressNode -> out.append(" progress=").append(progress).append('/').append(max)
+        is UnknownNode -> out.append(" (unmodeled)")
+        else -> Unit
+    }
+    out.append('\n')
+    for (child in children) child.dumpInto(out, depth + 1)
+}
+
+private fun dimensionLabel(dimension: Dimension): String = when (dimension) {
+    is Dimension.Dp -> "${dimension.value.fmt()}dp"
+    is Dimension.Sp -> "${dimension.value.fmt()}sp"
+    is Dimension.Px -> "${dimension.value.fmt()}px"
+    is Dimension.Percent -> "${(dimension.fraction * 100).fmt()}%"
+    Dimension.MatchParent -> "match_parent"
+    Dimension.WrapContent -> "wrap_content"
+}
+
+private fun String.escapeForDump(): String = replace("\\", "\\\\").replace("\"", "\\\"").replace("\n", "\\n")
+
+public fun PlacedNode.dump(): String {
+    val out = StringBuilder()
+    dumpInto(out, depth = 0)
+    return out.toString().trimEnd()
+}
+
+private fun PlacedNode.dumpInto(out: StringBuilder, depth: Int) {
+    out.append("  ".repeat(depth)).append(node.debugName)
+    node.id?.let { out.append(" id=").append(it) }
+    out.append(' ').append(rect.toString()).append('\n')
+    for (child in children) child.dumpInto(out, depth + 1)
+}
+
+/** Minimal JSON serialization of a placed tree (no external dependencies). */
+public fun PlacedNode.toJson(): String {
+    val out = StringBuilder()
+    writeJson(out)
+    return out.toString()
+}
+
+private fun PlacedNode.writeJson(out: StringBuilder) {
+    out.append('{')
+    out.append("\"tag\":").append(jsonString(node.debugName))
+    node.id?.let { out.append(",\"id\":").append(jsonString(it)) }
+    out.append(",\"x\":").append(rect.left.fmt())
+    out.append(",\"y\":").append(rect.top.fmt())
+    out.append(",\"width\":").append(rect.width.fmt())
+    out.append(",\"height\":").append(rect.height.fmt())
+    when (val n = node) {
+        is TextNode -> out.append(",\"text\":").append(jsonString(n.text))
+        is ButtonNode -> out.append(",\"text\":").append(jsonString(n.text))
+        is CompoundNode -> out.append(",\"text\":").append(jsonString(n.text))
+            .append(",\"checked\":").append(n.checked)
+        is ImageNode -> n.source?.let { out.append(",\"src\":").append(jsonString(it)) }
+        else -> Unit
+    }
+    if (children.isNotEmpty()) {
+        out.append(",\"children\":[")
+        children.forEachIndexed { index, child ->
+            if (index > 0) out.append(',')
+            child.writeJson(out)
+        }
+        out.append(']')
+    }
+    out.append('}')
+}
+
+private fun jsonString(value: String): String = buildString {
+    append('"')
+    for (c in value) {
+        when (c) {
+            '"' -> append("\\\"")
+            '\\' -> append("\\\\")
+            '\n' -> append("\\n")
+            '\r' -> append("\\r")
+            '\t' -> append("\\t")
+            else -> if (c.code < 0x20) append("\\u%04x".format(c.code)) else append(c)
+        }
+    }
+    append('"')
+}
