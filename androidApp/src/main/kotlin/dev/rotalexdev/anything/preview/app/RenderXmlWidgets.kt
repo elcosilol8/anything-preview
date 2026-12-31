@@ -50,9 +50,9 @@ internal fun RenderToolbar(node: ToolbarNode, modifier: Modifier) {
     }
 }
 
-@Composable
 // Shared Android (Compose 1.13) / desktop (CMP 1.12) sources: this API
 // is deprecated on one line only; suppress until both lines agree.
+@Composable
 @Suppress("DEPRECATION")
 internal fun RenderTabs(node: TabLayoutNode, modifier: Modifier) {
     var selected by remember(node.id, node.selectedTabIndex) {
