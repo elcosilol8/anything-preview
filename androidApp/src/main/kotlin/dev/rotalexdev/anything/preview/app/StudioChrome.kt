@@ -11,11 +11,11 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Code
+import androidx.compose.material.icons.filled.Edit
+import androidx.compose.material.icons.filled.List
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Refresh
-import androidx.compose.material.icons.filled.Terminal
-import androidx.compose.material.icons.filled.Visibility
+import androidx.compose.material.icons.filled.Search
 import androidx.compose.material3.Badge
 import androidx.compose.material3.BadgedBox
 import androidx.compose.material3.Button
@@ -110,9 +110,9 @@ public fun StudioBottomBar(section: StudioSection, diagnosticsCount: Int, onSect
 private fun SectionIcon(section: StudioSection) {
     Icon(
         imageVector = when (section) {
-            StudioSection.Preview -> Icons.Filled.Visibility
-            StudioSection.Code -> Icons.Filled.Code
-            StudioSection.Logs -> Icons.Filled.Terminal
+            StudioSection.Preview -> Icons.Filled.Search
+            StudioSection.Code -> Icons.Filled.Edit
+            StudioSection.Logs -> Icons.Filled.List
         },
         contentDescription = section.title,
     )
