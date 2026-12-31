@@ -36,11 +36,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.VerticalDivider
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateListOf
-import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -56,173 +52,31 @@ import androidx.compose.ui.unit.dp
  * - Expanded (desktop window): left rail with frontends and samples,
  *   Preview and Código side by side, Logs panel below.
  *
- * State for both frontends stays alive when switching, so code and
- * `remember` survive a trip to the other tab.
+ * State lives in [StudioController]; both frontends stay alive when
+ * switching, so code and `remember` survive a trip to the other tab.
  */
 @Composable
 public fun PreviewStudioApp() {
     StudioTheme {
-        val studio = remember { PreviewStudio() }
-        var frontend by remember { mutableStateOf(StudioFrontend.Compose) }
-        var section by remember { mutableStateOf(StudioSection.Preview) }
-        var logView by remember { mutableStateOf(LogView.Entries) }
-        var levelFilter by remember { mutableStateOf<LogLevel?>(null) }
-        var logsOpen by remember { mutableStateOf(true) }
-        val logs = remember { mutableStateListOf<LogEntry>() }
-
-        var composeSource by remember { mutableStateOf(Samples.compose.first().source) }
-        var composeRunSource by remember { mutableStateOf(composeSource) }
-        var composeOutcome by remember { mutableStateOf(studio.evaluateCompose(composeSource)) }
-        var xmlSource by remember { mutableStateOf(Samples.xml.first().source) }
-        var xmlRunSource by remember { mutableStateOf(xmlSource) }
-        var xmlOutcome by remember { mutableStateOf(studio.evaluateXml(xmlSource)) }
-
-        fun log(level: LogLevel, target: StudioFrontend, message: String) {
-            logs.add(LogEntry(sequence = logs.size + 1, level = level, frontend = target, message = message))
-        }
-
-        fun runCompose(reset: Boolean) {
-            composeOutcome = if (reset) {
-                studio.resetCompose(composeSource)
-            } else {
-                studio.evaluateCompose(composeSource)
-            }
-            composeRunSource = composeSource
-            when (val outcome = composeOutcome) {
-                is ComposeOutcome.Success ->
-                    log(
-                        LogLevel.Success,
-                        StudioFrontend.Compose,
-                        "${outcome.nodeCount} nodos, ${outcome.stepsUsed} pasos",
-                    )
-
-                is ComposeOutcome.Failure ->
-                    log(LogLevel.Error, StudioFrontend.Compose, outcome.message)
-            }
-            outcomeDiagnostics(composeOutcome.diagnostics).forEach {
-                log(LogLevel.Warning, StudioFrontend.Compose, it)
-            }
-        }
-
-        fun runXml() {
-            xmlOutcome = studio.evaluateXml(xmlSource)
-            xmlRunSource = xmlSource
-            when (val outcome = xmlOutcome) {
-                is XmlOutcome.Success ->
-                    log(LogLevel.Success, StudioFrontend.Xml, "${outcome.nodeCount} nodos, viewport 360x640")
-
-                is XmlOutcome.Failure ->
-                    log(LogLevel.Error, StudioFrontend.Xml, "El layout no se pudo interpretar")
-            }
-            outcomeDiagnostics(xmlOutcome.diagnostics).forEach {
-                log(LogLevel.Warning, StudioFrontend.Xml, it)
-            }
-        }
-
-        fun runCurrent(reset: Boolean) {
-            when (frontend) {
-                StudioFrontend.Compose -> runCompose(reset)
-                StudioFrontend.Xml -> runXml()
-                else -> Unit
-            }
-        }
-
-        val dirty = when (frontend) {
-            StudioFrontend.Compose -> composeSource != composeRunSource
-            StudioFrontend.Xml -> xmlSource != xmlRunSource
-            else -> false
-        }
-        val ok = when (frontend) {
-            StudioFrontend.Compose -> composeOutcome is ComposeOutcome.Success
-            StudioFrontend.Xml -> xmlOutcome is XmlOutcome.Success
-            else -> false
-        }
-        val diagnostics = when (frontend) {
-            StudioFrontend.Compose -> composeOutcome.diagnostics
-            StudioFrontend.Xml -> xmlOutcome.diagnostics
-            else -> emptyList()
-        }
-        val dump = when (frontend) {
-            StudioFrontend.Compose -> composeOutcome.dump
-            StudioFrontend.Xml -> xmlOutcome.dump
-            else -> ""
-        }
-        val stats = when (frontend) {
-            StudioFrontend.Compose -> when (val outcome = composeOutcome) {
-                is ComposeOutcome.Success ->
-                    "${outcome.nodeCount} nodos · ${outcome.stepsUsed} pasos · acciones ${outcome.actionIds}"
-
-                is ComposeOutcome.Failure -> "Error: ${outcome.message}"
-            }
-
-            StudioFrontend.Xml -> when (val outcome = xmlOutcome) {
-                is XmlOutcome.Success -> "${outcome.nodeCount} nodos · viewport 360x640"
-                is XmlOutcome.Failure -> "Sin árbol: revisá los diagnósticos"
-            }
-
-            else -> ""
-        }
-        val samples = if (frontend == StudioFrontend.Xml) Samples.xml else Samples.compose
-        val source = if (frontend == StudioFrontend.Xml) xmlSource else composeSource
-
-        fun onSourceChange(value: String) {
-            if (frontend == StudioFrontend.Xml) xmlSource = value else composeSource = value
-        }
-
-        fun onSample(sample: Sample) {
-            log(LogLevel.Info, frontend, "Ejemplo «${sample.title}» cargado")
-            if (frontend == StudioFrontend.Xml) {
-                xmlSource = sample.source
-                runXml()
-            } else {
-                composeSource = sample.source
-                runCompose(reset = true)
-            }
-        }
-
-        val previewContent: @Composable () -> Unit = {
-            when (frontend) {
-                StudioFrontend.Compose -> when (val outcome = composeOutcome) {
-                    is ComposeOutcome.Success -> RenderComposeNode(outcome.root) { actionId ->
-                        composeOutcome = studio.dispatchClick(actionId)
-                        composeRunSource = composeSource
-                        log(LogLevel.Info, StudioFrontend.Compose, "Click despachado: $actionId")
-                    }
-
-                    is ComposeOutcome.Failure ->
-                        Text(outcome.message, color = MaterialTheme.colorScheme.error)
-                }
-
-                StudioFrontend.Xml -> when (val outcome = xmlOutcome) {
-                    is XmlOutcome.Success -> RenderXmlNode(outcome.root)
-                    is XmlOutcome.Failure -> Text(
-                        "El layout no se pudo interpretar.",
-                        color = MaterialTheme.colorScheme.error,
-                    )
-                }
-
-                else -> Text("Frontend en camino.", color = MaterialTheme.colorScheme.onSurfaceVariant)
-            }
-        }
-
+        val controller = remember { StudioController() }
         BoxWithConstraints(Modifier.fillMaxSize()) {
             val mode = StudioLayoutMode.forWidthDp(maxWidth.value.toInt())
             Scaffold(
                 topBar = {
                     StudioTopBar(
                         mode = mode,
-                        logsOpen = logsOpen,
-                        onToggleLogs = { logsOpen = !logsOpen },
-                        onRun = { runCurrent(reset = false) },
-                        onReset = { runCurrent(reset = true) },
+                        logsOpen = controller.logsOpen,
+                        onToggleLogs = { controller.logsOpen = !controller.logsOpen },
+                        onRun = { controller.runCurrent(reset = false) },
+                        onReset = { controller.runCurrent(reset = true) },
                     )
                 },
                 bottomBar = {
                     if (mode == StudioLayoutMode.Compact) {
                         StudioBottomBar(
-                            section = section,
-                            diagnosticsCount = diagnostics.size,
-                            onSection = { section = it },
+                            section = controller.section,
+                            diagnosticsCount = controller.diagnostics.size,
+                            onSection = { controller.section = it },
                         )
                     }
                 },
@@ -232,68 +86,9 @@ public fun PreviewStudioApp() {
                     color = MaterialTheme.colorScheme.background,
                 ) {
                     when (mode) {
-                        StudioLayoutMode.Compact -> CompactStudio(
-                            frontend = frontend,
-                            onFrontend = { frontend = it },
-                            section = section,
-                            samples = samples,
-                            source = source,
-                            dirty = dirty,
-                            ok = ok,
-                            stats = stats,
-                            diagnostics = diagnostics,
-                            dump = dump,
-                            logs = logs,
-                            logView = logView,
-                            onLogView = { logView = it },
-                            levelFilter = levelFilter,
-                            onLevelFilter = { levelFilter = it },
-                            onSourceChange = ::onSourceChange,
-                            onSample = ::onSample,
-                            previewContent = previewContent,
-                        )
-
-                        StudioLayoutMode.Medium -> MediumStudio(
-                            frontend = frontend,
-                            onFrontend = { frontend = it },
-                            samples = samples,
-                            source = source,
-                            dirty = dirty,
-                            ok = ok,
-                            stats = stats,
-                            diagnostics = diagnostics,
-                            dump = dump,
-                            logs = logs,
-                            logsOpen = logsOpen,
-                            logView = logView,
-                            onLogView = { logView = it },
-                            levelFilter = levelFilter,
-                            onLevelFilter = { levelFilter = it },
-                            onSourceChange = ::onSourceChange,
-                            onSample = ::onSample,
-                            previewContent = previewContent,
-                        )
-
-                        StudioLayoutMode.Expanded -> ExpandedStudio(
-                            frontend = frontend,
-                            onFrontend = { frontend = it },
-                            samples = samples,
-                            source = source,
-                            dirty = dirty,
-                            ok = ok,
-                            stats = stats,
-                            diagnostics = diagnostics,
-                            dump = dump,
-                            logs = logs,
-                            logsOpen = logsOpen,
-                            logView = logView,
-                            onLogView = { logView = it },
-                            levelFilter = levelFilter,
-                            onLevelFilter = { levelFilter = it },
-                            onSourceChange = ::onSourceChange,
-                            onSample = ::onSample,
-                            previewContent = previewContent,
-                        )
+                        StudioLayoutMode.Compact -> CompactStudio(controller)
+                        StudioLayoutMode.Medium -> MediumStudio(controller)
+                        StudioLayoutMode.Expanded -> ExpandedStudio(controller)
                     }
                 }
             }
@@ -301,7 +96,73 @@ public fun PreviewStudioApp() {
     }
 }
 
-private fun outcomeDiagnostics(diagnostics: List<String>): List<String> = diagnostics.take(5)
+@Composable
+private fun PreviewContent(controller: StudioController) {
+    when (controller.frontend) {
+        StudioFrontend.Compose -> when (val outcome = controller.composeOutcome) {
+            is ComposeOutcome.Success -> RenderComposeNode(outcome.root) { actionId ->
+                controller.dispatchClick(actionId)
+            }
+
+            is ComposeOutcome.Failure ->
+                Text(outcome.message, color = MaterialTheme.colorScheme.error)
+        }
+
+        StudioFrontend.Xml -> when (val outcome = controller.xmlOutcome) {
+            is XmlOutcome.Success -> RenderXmlNode(outcome.root)
+            is XmlOutcome.Failure -> Text(
+                "El layout no se pudo interpretar.",
+                color = MaterialTheme.colorScheme.error,
+            )
+        }
+
+        else -> Text("Frontend en camino.", color = MaterialTheme.colorScheme.onSurfaceVariant)
+    }
+}
+
+@Composable
+private fun ControllerPreviewPane(controller: StudioController, modifier: Modifier = Modifier) {
+    PreviewPane(
+        stats = controller.stats,
+        ok = controller.ok,
+        dirty = controller.dirty,
+        modifier = modifier,
+    ) {
+        PreviewContent(controller)
+    }
+}
+
+@Composable
+private fun ControllerCodePane(
+    controller: StudioController,
+    modifier: Modifier = Modifier,
+    showSamples: Boolean = true,
+) {
+    CodePane(
+        frontend = controller.frontend,
+        samples = controller.samples,
+        source = controller.source,
+        dirty = controller.dirty,
+        onSourceChange = controller::onSourceChange,
+        onSample = controller::onSample,
+        modifier = modifier,
+        showSamples = showSamples,
+    )
+}
+
+@Composable
+private fun ControllerLogsPane(controller: StudioController, modifier: Modifier = Modifier) {
+    LogsPane(
+        entries = controller.logs,
+        diagnostics = controller.diagnostics,
+        dump = controller.dump,
+        view = controller.logView,
+        onViewChange = { controller.logView = it },
+        levelFilter = controller.levelFilter,
+        onLevelFilterChange = { controller.levelFilter = it },
+        modifier = modifier,
+    )
+}
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -403,154 +264,49 @@ private fun FrontendChips(frontend: StudioFrontend, onFrontend: (StudioFrontend)
 }
 
 @Composable
-private fun CompactStudio(
-    frontend: StudioFrontend,
-    onFrontend: (StudioFrontend) -> Unit,
-    section: StudioSection,
-    samples: List<Sample>,
-    source: String,
-    dirty: Boolean,
-    ok: Boolean,
-    stats: String,
-    diagnostics: List<String>,
-    dump: String,
-    logs: List<LogEntry>,
-    logView: LogView,
-    onLogView: (LogView) -> Unit,
-    levelFilter: LogLevel?,
-    onLevelFilter: (LogLevel?) -> Unit,
-    onSourceChange: (String) -> Unit,
-    onSample: (Sample) -> Unit,
-    previewContent: @Composable () -> Unit,
-) {
+private fun CompactStudio(controller: StudioController) {
     Column(
         Modifier.fillMaxSize().padding(12.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-        FrontendChips(frontend, onFrontend)
-        when (section) {
-            StudioSection.Preview -> PreviewPane(
-                stats = stats,
-                ok = ok,
-                dirty = dirty,
-                modifier = Modifier.fillMaxSize(),
-                content = previewContent,
-            )
-
-            StudioSection.Code -> CodePane(
-                frontend = frontend,
-                samples = samples,
-                source = source,
-                dirty = dirty,
-                onSourceChange = onSourceChange,
-                onSample = onSample,
-                modifier = Modifier.fillMaxSize(),
-            )
-
-            StudioSection.Logs -> LogsPane(
-                entries = logs,
-                diagnostics = diagnostics,
-                dump = dump,
-                view = logView,
-                onViewChange = onLogView,
-                levelFilter = levelFilter,
-                onLevelFilterChange = onLevelFilter,
-                modifier = Modifier.fillMaxSize(),
-            )
+        FrontendChips(controller.frontend) { controller.frontend = it }
+        when (controller.section) {
+            StudioSection.Preview -> ControllerPreviewPane(controller, Modifier.fillMaxSize())
+            StudioSection.Code -> ControllerCodePane(controller, Modifier.fillMaxSize())
+            StudioSection.Logs -> ControllerLogsPane(controller, Modifier.fillMaxSize())
         }
     }
 }
 
 @Composable
-private fun MediumStudio(
-    frontend: StudioFrontend,
-    onFrontend: (StudioFrontend) -> Unit,
-    samples: List<Sample>,
-    source: String,
-    dirty: Boolean,
-    ok: Boolean,
-    stats: String,
-    diagnostics: List<String>,
-    dump: String,
-    logs: List<LogEntry>,
-    logsOpen: Boolean,
-    logView: LogView,
-    onLogView: (LogView) -> Unit,
-    levelFilter: LogLevel?,
-    onLevelFilter: (LogLevel?) -> Unit,
-    onSourceChange: (String) -> Unit,
-    onSample: (Sample) -> Unit,
-    previewContent: @Composable () -> Unit,
-) {
+private fun MediumStudio(controller: StudioController) {
     Column(
         Modifier.fillMaxSize().padding(16.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-        FrontendChips(frontend, onFrontend)
+        FrontendChips(controller.frontend) { controller.frontend = it }
         Row(
             Modifier.fillMaxWidth().weight(1f),
             horizontalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            PreviewPane(
-                stats = stats,
-                ok = ok,
-                dirty = dirty,
-                modifier = Modifier.weight(1f).fillMaxHeight(),
-                content = previewContent,
-            )
-            CodePane(
-                frontend = frontend,
-                samples = samples,
-                source = source,
-                dirty = dirty,
-                onSourceChange = onSourceChange,
-                onSample = onSample,
-                modifier = Modifier.weight(1f).fillMaxHeight(),
-            )
+            ControllerPreviewPane(controller, Modifier.weight(1f).fillMaxHeight())
+            ControllerCodePane(controller, Modifier.weight(1f).fillMaxHeight())
         }
-        if (logsOpen) {
-            LogsPane(
-                entries = logs,
-                diagnostics = diagnostics,
-                dump = dump,
-                view = logView,
-                onViewChange = onLogView,
-                levelFilter = levelFilter,
-                onLevelFilterChange = onLevelFilter,
-                modifier = Modifier.fillMaxWidth().height(220.dp),
-            )
+        if (controller.logsOpen) {
+            ControllerLogsPane(controller, Modifier.fillMaxWidth().height(220.dp))
         }
     }
 }
 
 @Composable
-private fun ExpandedStudio(
-    frontend: StudioFrontend,
-    onFrontend: (StudioFrontend) -> Unit,
-    samples: List<Sample>,
-    source: String,
-    dirty: Boolean,
-    ok: Boolean,
-    stats: String,
-    diagnostics: List<String>,
-    dump: String,
-    logs: List<LogEntry>,
-    logsOpen: Boolean,
-    logView: LogView,
-    onLogView: (LogView) -> Unit,
-    levelFilter: LogLevel?,
-    onLevelFilter: (LogLevel?) -> Unit,
-    onSourceChange: (String) -> Unit,
-    onSample: (Sample) -> Unit,
-    previewContent: @Composable () -> Unit,
-) {
+private fun ExpandedStudio(controller: StudioController) {
     Row(Modifier.fillMaxSize()) {
         FrontendRail(
-            frontend = frontend,
-            onFrontend = onFrontend,
-            samples = samples,
-            source = source,
-            onSample = onSample,
+            frontend = controller.frontend,
+            onFrontend = { controller.frontend = it },
+            samples = controller.samples,
+            source = controller.source,
+            onSample = controller::onSample,
             modifier = Modifier.width(232.dp).fillMaxHeight(),
         )
         VerticalDivider(color = MaterialTheme.colorScheme.outlineVariant)
@@ -562,35 +318,15 @@ private fun ExpandedStudio(
                 Modifier.fillMaxWidth().weight(1f),
                 horizontalArrangement = Arrangement.spacedBy(12.dp),
             ) {
-                PreviewPane(
-                    stats = stats,
-                    ok = ok,
-                    dirty = dirty,
-                    modifier = Modifier.weight(1.05f).fillMaxHeight(),
-                    content = previewContent,
-                )
-                CodePane(
-                    frontend = frontend,
-                    samples = samples,
-                    source = source,
-                    dirty = dirty,
-                    onSourceChange = onSourceChange,
-                    onSample = onSample,
-                    modifier = Modifier.weight(1f).fillMaxHeight(),
+                ControllerPreviewPane(controller, Modifier.weight(1.05f).fillMaxHeight())
+                ControllerCodePane(
+                    controller,
+                    Modifier.weight(1f).fillMaxHeight(),
                     showSamples = false,
                 )
             }
-            if (logsOpen) {
-                LogsPane(
-                    entries = logs,
-                    diagnostics = diagnostics,
-                    dump = dump,
-                    view = logView,
-                    onViewChange = onLogView,
-                    levelFilter = levelFilter,
-                    onLevelFilterChange = onLevelFilter,
-                    modifier = Modifier.fillMaxWidth().height(208.dp),
-                )
+            if (controller.logsOpen) {
+                ControllerLogsPane(controller, Modifier.fillMaxWidth().height(208.dp))
             }
         }
     }
