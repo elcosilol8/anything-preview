@@ -1,5 +1,3 @@
-package dev.rota.preview.compose
-
 /**
  * Honest coverage measurement for the Compose interpreter.
  *
@@ -21,6 +19,7 @@ package dev.rota.preview.compose
  * hand; the conformance test re-runs [measure] and fails if any claimed
  * entry regresses.
  */
+package dev.rota.preview.compose
 
 /** One reference entry: a realistic snippet plus what it must produce. */
 public data class CoverageEntry(
@@ -35,10 +34,7 @@ public data class CoverageEntry(
 )
 
 /** Measured result for one reference set. */
-public data class CoverageSetResult(
-    public val supported: List<String>,
-    public val unsupported: List<String>,
-) {
+public data class CoverageSetResult(public val supported: List<String>, public val unsupported: List<String>) {
     public val total: Int get() = supported.size + unsupported.size
     public val percent: Double get() = if (total == 0) 100.0 else supported.size * 100.0 / total
 }
@@ -55,8 +51,7 @@ public data class CoverageReport(
     public val percent: Double get() = if (total == 0) 100.0 else supported * 100.0 / total
 }
 
-private fun component(name: String, snippet: String): CoverageEntry =
-    CoverageEntry(name, snippet, expectKind = name)
+private fun component(name: String, snippet: String): CoverageEntry = CoverageEntry(name, snippet, expectKind = name)
 
 private fun modifier(name: String, chain: String): CoverageEntry =
     CoverageEntry(name, "Box(Modifier.$chain) { Text(\"x\") }", expectSpec = name)

@@ -268,16 +268,10 @@ public sealed interface ModifierSpec {
         public val maxWidth: Dp? = null,
         public val maxHeight: Dp? = null,
     ) : ModifierSpec
-    public data class DefaultMinSize(
-        public val minWidth: Dp? = null,
-        public val minHeight: Dp? = null,
-    ) : ModifierSpec
+    public data class DefaultMinSize(public val minWidth: Dp? = null, public val minHeight: Dp? = null) : ModifierSpec
 
     /** `verticalScroll` ([vertical] true) or `horizontalScroll`. */
-    public data class Scroll(
-        public val vertical: Boolean,
-        public val reverseScrolling: Boolean = false,
-    ) : ModifierSpec
+    public data class Scroll(public val vertical: Boolean, public val reverseScrolling: Boolean = false) : ModifierSpec
     public data class Shadow(public val elevation: Dp, public val shape: String? = null) : ModifierSpec
     public data class Rotate(public val degrees: Double) : ModifierSpec
     public data class Scale(public val scaleX: Double, public val scaleY: Double) : ModifierSpec
@@ -358,11 +352,13 @@ public sealed interface ModifierSpec {
         is Shadow -> "shadow($elevation" + (shape?.let { ", shape=$it" } ?: "") + ")"
         is Rotate -> "rotate(${formatNumber(degrees)})"
         is Scale -> "scale(scaleX=${formatNumber(scaleX)}, scaleY=${formatNumber(scaleY)})"
-        is GraphicsLayer -> "graphicsLayer(" +
-            properties.entries.joinToString(", ") { "${it.key}=${formatNumber(it.value)}" } + ")"
+        is GraphicsLayer ->
+            "graphicsLayer(" +
+                properties.entries.joinToString(", ") { "${it.key}=${formatNumber(it.value)}" } + ")"
         is ZIndex -> "zIndex(${formatNumber(zIndex)})"
-        is Semantics -> "semantics(contentDescription=" +
-            (contentDescription?.let { PropValue.Str(it).render() } ?: "null") + ")"
+        is Semantics ->
+            "semantics(contentDescription=" +
+                (contentDescription?.let { PropValue.Str(it).render() } ?: "null") + ")"
         is TestTag -> "testTag(${PropValue.Str(tag).render()})"
         OnSizeChanged -> "onSizeChanged()"
         AnimateContentSize -> "animateContentSize()"

@@ -394,7 +394,8 @@ internal class Evaluator(
         return when {
             expr.name in ROOT_NAMES -> Value.VRoot(expr.name)
             // Composition locals: `LocalDensity.current`, `LocalContext.current`, …
-            expr.name.startsWith("Local") && expr.name.length > 5 &&
+            expr.name.startsWith("Local") &&
+                expr.name.length > 5 &&
                 expr.name[5].isUpperCase() -> Value.VRoot(expr.name)
             else -> throw EvalException("unknown name '${expr.name}'", expr.span)
         }
@@ -1658,7 +1659,8 @@ internal class Evaluator(
     private fun semanticsContentDescription(args: ArgBag): String? {
         val lambda = args.lastLambda() ?: return null
         for (stmt in lambda.body) {
-            if (stmt is AssignStmt && stmt.target is NameExpr &&
+            if (stmt is AssignStmt &&
+                stmt.target is NameExpr &&
                 stmt.target.name == "contentDescription"
             ) {
                 return renderValue(eval(stmt.value, lambda.env))
@@ -2035,8 +2037,7 @@ internal class Evaluator(
             entries.firstOrNull { it.first == name }?.second as? Value.VLambda
 
         /** Last lambda argument regardless of named/positional mix. */
-        fun lastLambda(): Value.VLambda? =
-            entries.lastOrNull { it.second is Value.VLambda }?.second as? Value.VLambda
+        fun lastLambda(): Value.VLambda? = entries.lastOrNull { it.second is Value.VLambda }?.second as? Value.VLambda
 
         /**
          * Slot lambdas of a component in source order: every lambda that
@@ -2048,8 +2049,12 @@ internal class Evaluator(
         fun slotLambdas(): List<Value.VLambda> = entries
             .filter { (argName, value) ->
                 value is Value.VLambda &&
-                    !(argName != null && argName.length > 2 &&
-                        argName.startsWith("on") && argName[2].isUpperCase())
+                    !(
+                        argName != null &&
+                            argName.length > 2 &&
+                            argName.startsWith("on") &&
+                            argName[2].isUpperCase()
+                        )
             }
             .map { it.second as Value.VLambda }
 
