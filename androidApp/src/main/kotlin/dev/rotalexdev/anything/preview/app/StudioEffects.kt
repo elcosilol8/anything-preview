@@ -48,4 +48,3 @@ internal fun AutoRunEffect(controller: StudioController, autoRun: Boolean) {
         }
     }
 }
-
