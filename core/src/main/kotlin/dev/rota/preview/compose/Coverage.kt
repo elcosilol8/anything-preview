@@ -1,4 +1,4 @@
-/**
+/*
  * Honest coverage measurement for the Compose interpreter.
  *
  * Scope, declared: the reference sets below are a curated list of the
