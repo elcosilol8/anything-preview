@@ -261,10 +261,10 @@ public class ChrootVfs(delegate: VirtualFileSystem, public val root: VPath) : De
 
     override fun list(path: VPath): List<VfsStat> = delegate.list(map(path)).map { remapStat(it) }
 
-    override fun walk(rootPath: VPath): List<VfsStat> = delegate.walk(map(rootPath)).map { remapStat(it) }
+    override fun walk(root: VPath): List<VfsStat> = delegate.walk(map(root)).map { remapStat(it) }
 
-    override fun snapshot(rootPath: VPath): VfsSnapshot {
-        val inner = delegate.snapshot(map(rootPath))
+    override fun snapshot(root: VPath): VfsSnapshot {
+        val inner = delegate.snapshot(map(root))
         return VfsSnapshot(inner.hashes.mapKeys { (path, _) -> unmap(path) })
     }
 

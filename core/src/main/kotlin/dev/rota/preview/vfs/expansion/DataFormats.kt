@@ -538,8 +538,9 @@ public object JsonFormat {
                 throw JsonParseException("unexpected character at $position")
             }
             val raw = text.substring(start, position)
-            raw.toDoubleOrNull()
-                ?: throw JsonParseException("bad number '$raw' at $start")
+            if (raw.toDoubleOrNull() == null) {
+                throw JsonParseException("bad number '$raw' at $start")
+            }
             return JsonValue.Num(raw)
         }
 

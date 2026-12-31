@@ -332,8 +332,8 @@ public class SyncEngine(
                     TextEncoding.looksLikeText(rightBytes)
                 if (bothText) {
                     val merged = ThreeWayMerge.mergeUnion(
-                        leftBytes!!.decodeToString(),
-                        rightBytes!!.decodeToString(),
+                        leftBytes.decodeToString(),
+                        rightBytes.decodeToString(),
                     )
                     if (!dryRun) {
                         left.writeText(action.path, merged)

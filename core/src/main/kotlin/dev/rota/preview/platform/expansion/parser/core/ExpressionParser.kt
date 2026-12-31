@@ -291,6 +291,7 @@ public object ExpressionEvaluator {
         numeric(left) + numeric(right)
     }
 
+    @Suppress("UNCHECKED_CAST") // host-supplied function values are untyped by design
     private fun evaluateCall(expr: Expr.Call, variables: Map<String, Any?>): Any? {
         val name = (expr.callee as? Expr.Name)?.name ?: return null
         val args = expr.arguments.map { evaluate(it, variables) }

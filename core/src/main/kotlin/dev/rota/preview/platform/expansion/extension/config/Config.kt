@@ -149,7 +149,7 @@ public class ConfigSchema(public val ownerId: String, public val fields: List<Co
     }
 
     private fun checkRegex(value: String): String? = try {
-        Regex(value)
+        Regex(value).matches("")
         null
     } catch (t: Throwable) {
         if (t is VirtualMachineError) throw t

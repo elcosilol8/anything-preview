@@ -20,8 +20,8 @@ public class ReferenceGraph {
     public fun addNode(id: String, label: String = id) {
         require(id.isNotBlank()) { "node id must not be blank" }
         labels[id] = label
-        outgoing.getOrPut(id) { mutableSetOf() }
-        incoming.getOrPut(id) { mutableSetOf() }
+        if (id !in outgoing) outgoing[id] = mutableSetOf()
+        if (id !in incoming) incoming[id] = mutableSetOf()
     }
 
     /** Add edge [from] -> [to], creating nodes as needed. */
