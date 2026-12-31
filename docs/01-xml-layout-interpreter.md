@@ -28,13 +28,17 @@ anunciada por diagnóstico. **unsupported** = `UnknownNode` con warning.
 
 | Nivel | Tags | % del conjunto |
 |---|---|---|
-| supported | 71/87 | 81.6% |
-| degraded | 10/87 | 11.5% |
-| unsupported | 6/87 | 6.9% |
-| supported + degraded (previewable) | 81/87 | 93.1% |
+| supported | 84/87 | 96.6% |
+| degraded | 3/87 | 3.4% |
+| unsupported | 0/87 | 0.0% |
+| supported + degraded (previewable) | 87/87 | 100.0% |
 
-Antes de esta expansión, contra el mismo denominador: 35/87 supported
-(40.2%), 6 degraded, 46 unsupported.
+Antes de esta expansión, contra el mismo denominador: 71/87 supported
+(81.6%), 10 degraded, 6 unsupported. Los 13 tags promovidos tienen nodo
+tipado + layout + renderer + test de conformidad
+(`XmlNextLevelTest`); los únicos degradados que quedan son
+`<view>`/`<fragment>`/`FragmentContainerView`, donde la clase custom o el
+fragmento no se pueden conocer desde el layout.
 
 La fuente de verdad es `XmlCoverage` en
 `core/src/main/kotlin/dev/rota/preview/xml/Coverage.kt`: los porcentajes se
@@ -54,10 +58,10 @@ comportamiento observado coincide con el nivel declarado.
 | `FragmentContainerView` | Structure | degraded | Fragment host previewed as an unknown container |
 | `LinearLayout` | Layouts | supported | Orientation, weights, gravity |
 | `FrameLayout` | Layouts | supported | Gravity stacking |
-| `RelativeLayout` | Layouts | degraded | Previewed as a FrameLayout; relative rules ignored |
+| `RelativeLayout` | Layouts | supported | Sibling/parent rules resolved by dependency; cycles diagnosed |
 | `ConstraintLayout` | Layouts | supported | Anchors, bias, ratio, chains, helpers |
-| `CoordinatorLayout` | Layouts | degraded | Previewed as a FrameLayout; behaviors ignored |
-| `DrawerLayout` | Layouts | degraded | Previewed as a FrameLayout; drawer gravity ignored |
+| `CoordinatorLayout` | Layouts | supported | Typed node, anchor positioning; behavior names recorded, scroll not simulated |
+| `DrawerLayout` | Layouts | supported | Main content plus drawer overlay at declared width (tools:openDrawer) |
 | `ScrollView` | Layouts | supported | Vertical scroll host, fillViewport |
 | `NestedScrollView` | Layouts | supported | Vertical scroll host, fillViewport |
 | `HorizontalScrollView` | Layouts | supported | Horizontal scroll host, fillViewport |
@@ -67,7 +71,7 @@ comportamiento observado coincide con el nivel declarado.
 | `RadioGroup` | Layouts | supported | Orientation and checkedButton recorded |
 | `ChipGroup` | Layouts | supported | Chips flow and wrap; selection props recorded |
 | `AppBarLayout` | Layouts | supported | Vertical stack of app-bar children |
-| `CollapsingToolbarLayout` | Layouts | degraded | Previewed as a FrameLayout; collapse ignored |
+| `CollapsingToolbarLayout` | Layouts | supported | Typed node in expanded state; title/scrims/collapseMode recorded, collapse not simulated |
 | `SwipeRefreshLayout` | Layouts | supported | Frame-like host for the scrollable child |
 | `CardView` | Layouts | supported | Rounded elevated surface with children |
 | `MaterialCardView` | Layouts | supported | Corner radius, stroke, checkable state |
@@ -86,7 +90,7 @@ comportamiento observado coincide con el nivel declarado.
 | `ImageButton` | Text & input | supported | As Button (icon-only in practice) |
 | `Chip` | Text & input | supported | Text, checked/checkable, icon, close icon |
 | `Spinner` | Text & input | supported | Entries from @array when known, prompt, mode |
-| `SearchView` | Text & input | degraded | Previewed as an EditText with the query hint |
+| `SearchView` | Text & input | supported | Query hint/query, iconified state, submit button |
 | `CheckedTextView` | Text & input | supported | Checkable text row |
 | `CheckBox` | Selection | supported | Checked state and label |
 | `AppCompatCheckBox` | Selection | supported | As CheckBox |
@@ -107,8 +111,8 @@ comportamiento observado coincide con el nivel declarado.
 | `TabItem` | Navigation & paging | supported | Tab label (and icon name) inside TabLayout |
 | `ViewPager2` | Navigation & paging | supported | Placeholder: orientation and offscreen limit, pages not inflated |
 | `RecyclerView` | Navigation & paging | supported | Placeholder: layout manager/span/item layout, items not inflated |
-| `ListView` | Navigation & paging | degraded | Previewed as a RecyclerView placeholder |
-| `GridView` | Navigation & paging | degraded | Previewed as a grid RecyclerView placeholder |
+| `ListView` | Navigation & paging | supported | Placeholder: divider height/choice mode/item layout, items not inflated |
+| `GridView` | Navigation & paging | supported | Placeholder: numColumns/spacing/choice mode, items not inflated |
 | `ViewStub` | Navigation & paging | supported | Placeholder; stubbed layout inlined when its source is known |
 | `ImageView` | Media & misc | supported | Source name, scaleType, tint |
 | `AppCompatImageView` | Media & misc | supported | As ImageView |
@@ -127,26 +131,52 @@ comportamiento observado coincide con el nivel declarado.
 | `Guideline` | Media & misc | supported | Anchor line at begin/end/percent |
 | `Barrier` | Media & misc | supported | Anchor at the extreme edge of referenced views |
 | `Group` | Media & misc | supported | Visibility propagated to referenced views |
-| `WebView` | Not modeled | unsupported | Web content is not modeled |
-| `VideoView` | Not modeled | unsupported | Video playback is not modeled |
-| `DatePicker` | Not modeled | unsupported | Picker wheels/calendar are not modeled |
-| `TimePicker` | Not modeled | unsupported | Picker wheels/clock are not modeled |
-| `CalendarView` | Not modeled | unsupported | Calendar grid is not modeled |
-| `NumberPicker` | Not modeled | unsupported | Picker wheel is not modeled |
+| `WebView` | Media & misc | supported | Placeholder: declared URL in browser chrome, page not loaded |
+| `VideoView` | Media & misc | supported | Placeholder: declared source on a video surface, not played |
+| `DatePicker` | Media & misc | supported | Declared date/mode/min/max; calendar grid or spinner wheels |
+| `TimePicker` | Media & misc | supported | Declared time/mode/24h; clock face or spinner wheels |
+| `CalendarView` | Media & misc | supported | Month grid for the declared date and firstDayOfWeek |
+| `NumberPicker` | Media & misc | supported | Wheel over declared min/max/value with wrap |
 
 ## Límites honestos
 
-- **Placeholders tipados**: `RecyclerView`, `ViewPager2`,
-  `BottomNavigationView`, `NavigationRailView` y `NavigationView` no inflan
-  ítems/páginas (viven en adapters y `@menu`); el nodo guarda las props
-  declaradas (`layoutManager`, `spanCount`, `tools:listitem`, `menu`,
-  selección) y el renderer dibuja un placeholder rotulado.
-- **Degradados**: `RelativeLayout`, `CoordinatorLayout`, `DrawerLayout` y
-  `CollapsingToolbarLayout` se apilan como `FrameLayout` (reglas/behaviors
-  ignorados); `SearchView` se previewa como `EditText` con su query hint;
-  `ListView`/`GridView` como placeholder de `RecyclerView`;
-  `<view>`/`<fragment>`/`FragmentContainerView` como contenedor desconocido
-  con sus hijos interpretados. Cada degradación emite diagnóstico.
+- **Placeholders tipados**: `RecyclerView`, `ListView`, `GridView`,
+  `ViewPager2`, `BottomNavigationView`, `NavigationRailView` y
+  `NavigationView` no inflan ítems/páginas (viven en adapters y `@menu`);
+  el nodo guarda las props declaradas (`layoutManager`, `spanCount`,
+  `numColumns`, `dividerHeight`, `choiceMode`, `tools:listitem`, `menu`,
+  selección) y el renderer dibuja un placeholder rotulado. `WebView` y
+  `VideoView` tampoco cargan/reproducen: muestran el chrome del navegador
+  con la URL declarada (`tools:url`) y la superficie de video con la
+  fuente declarada (`tools:src`), rotulados como placeholder.
+- **RelativeLayout**: las reglas entre hermanos/padre se resuelven por
+  dependencia (orden de declaración indistinto), con stretch cuando ambos
+  bordes de un eje están constreñidos y el tamaño no es fijo. Ciclos:
+  diagnóstico `RELATIVE_LAYOUT_CYCLE` y corte en el origen, sin colgar.
+  Targets inexistentes: `UNRESOLVED_RELATIVE_TARGET`
+  (`layout_alignWithParentIfMissing` cae al borde del padre). La baseline
+  se aproxima al 80% de la altura (sin motor de fuentes).
+- **Drawer/Coordinator/Collapsing**: `DrawerLayout` ubica el contenido
+  principal y el drawer como overlay con su ancho declarado (tope: ancho
+  del contenedor − 64dp, como el real); `tools:openDrawer` decide qué lado
+  se muestra y el otro queda fuera de pantalla. `CoordinatorLayout` apila
+  como frame y posiciona hijos con `layout_anchor`/`layout_anchorGravity`
+  contra el hermano ancla; los nombres de `layout_behavior` se guardan
+  pero la semántica de scroll **no** se simula.
+  `CollapsingToolbarLayout` se muestra expandido (toolbar `pin` y fondo
+  `parallax` coinciden), con título/scrims/`layout_collapseMode`
+  declarados; la animación de colapso no se simula.
+- **Pickers**: `DatePicker`/`CalendarView` dibujan la grilla del mes de la
+  fecha declarada (`tools:date`/`android:date`, `minDate`/`maxDate`,
+  `firstDayOfWeek`) o las ruedas en modo spinner; `TimePicker` el reloj
+  con agujas o ruedas según `timePickerMode` y `is24HourView`;
+  `NumberPicker` la rueda sobre `minValue`/`maxValue`/`value` con wrap.
+  Sin fecha/hora declarada el nodo queda sin valor y el renderer lo dice:
+  la preview no inventa "hoy" ni la hora actual.
+- **Degradados**: solo `<view>`/`<fragment>`/`FragmentContainerView` como
+  contenedor desconocido con sus hijos interpretados (clase custom o
+  fragmento desconocido desde el layout). Cada degradación emite
+  diagnóstico.
 - **DataBinding**: la raíz `<layout>` se acepta y el bloque `<data>` se
   ignora con diagnóstico `BINDING_EXPRESSION_IGNORED`; las expresiones
   `android:text="@{user.name}"` no se evalúan (sin view-model): ganan los
@@ -162,8 +192,7 @@ comportamiento observado coincide con el nivel declarado.
   `ImageFilterView` ni motion.
 - **Texto**: medición con estimador fijo (`TextMeasurer`), no un motor de
   fuentes; los drawables se representan por nombre, sin rasterizar.
-- **No modelados**: `WebView`, `VideoView`, `DatePicker`, `TimePicker`,
-  `CalendarView`, `NumberPicker` y cualquier vista custom: `UnknownNode`
-  con warning, hijos interpretados igual.
+- **No modelados**: cualquier vista custom fuera del conjunto de
+  referencia: `UnknownNode` con warning, hijos interpretados igual.
 
 Expansión 250k: ver README.md (escala verificada) y paquetes `expansion` de esta API.

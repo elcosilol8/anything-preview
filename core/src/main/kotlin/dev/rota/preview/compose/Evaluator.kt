@@ -19,8 +19,13 @@ import kotlin.math.sqrt
  *    keeps state (miniature recomposition);
  *  - `Button(onClick = …)` and `Modifier.clickable { … }` capture their
  *    handlers under stable action ids for [ComposePreviewSession.dispatchClick];
- *  - effects (`LaunchedEffect`, …) are not run — a preview is a pure
- *    function of source + inputs + remembered state;
+ *  - effects (`LaunchedEffect`, …) run once in a sandbox: componible
+ *    content inside them is kept (wrapped in a node named after the
+ *    effect), writes to remembered state are suppressed, so a preview
+ *    stays a pure function of source + inputs + remembered state;
+ *  - `Canvas` / draw-modifier lambdas run against a declared size and
+ *    record typed [DrawCommand]s; picker initial state is extracted
+ *    from `remember*PickerState(...)` without inventing values;
  *  - every statement/expression/call ticks the step budget; exceeding it
  *    is a [BudgetExceededException], never a hang.
  */
@@ -66,11 +71,54 @@ internal sealed interface Value {
     class VAnnotated(val text: StringBuilder = StringBuilder()) : Value
     data class VLambda(val params: List<String>, val implicitIt: Boolean, val body: List<Stmt>, val env: Env) : Value
     data class VFunction(val decl: FunDeclStmt, val env: Env) : Value
+
+    /** Geometry values inside a draw lambda (`Offset`, `Size`, …). */
+    data class VOffset(val value: DrawOffset) : Value
+    data class VSize(val value: DrawSize) : Value
+    data class VCornerRadius(val value: DrawCornerRadius) : Value
+    data class VDrawStyle(val value: DrawStyle) : Value
+
+    /** A `Path()` being built; segments accumulate in call order. */
+    class VPath(val segments: MutableList<PathSegment> = ArrayList()) : Value
+
+    /**
+     * Initial picker state extracted from `rememberDatePickerState(...)`
+     * / `rememberTimePickerState(...)` / `rememberDateRangePickerState(...)`.
+     * Fields the source did not set stay null — never invented.
+     */
+    data class VPickerState(
+        val kind: String,
+        val selectedDateMillis: Long? = null,
+        val displayedMonthMillis: Long? = null,
+        val selectedStartDateMillis: Long? = null,
+        val selectedEndDateMillis: Long? = null,
+        val hour: Int? = null,
+        val minute: Int? = null,
+        val is24Hour: Boolean = true,
+    ) : Value
+
+    /** A local `data class` declaration; calling it builds a [VInstance]. */
+    data class VClass(val decl: ClassDeclStmt, val env: Env) : Value
+
+    /** An instance of a local data class: ordered constructor fields. */
+    data class VInstance(val className: String, val fields: LinkedHashMap<String, Value>) : Value
+
+    /** `rememberCoroutineScope()` placeholder: `launch`/`async` register, never run. */
+    data object VScope : Value
 }
 
 internal sealed interface CapturedHandler {
     data class Source(val lambda: Value.VLambda) : CapturedHandler
     data class Kotlin(val block: () -> Unit) : CapturedHandler
+}
+
+/**
+ * Collects [DrawCommand]s while a draw lambda runs against a declared
+ * [size]. Transform blocks push a child recorder whose commands become
+ * one [DrawCommand.Transform] in the parent.
+ */
+internal class DrawRecorder(val size: DrawSize) {
+    val commands: MutableList<DrawCommand> = ArrayList()
 }
 
 internal class Env(private val parent: Env? = null) {
@@ -94,6 +142,12 @@ internal class Env(private val parent: Env? = null) {
     }
 
     fun contains(name: String): Boolean = lookupEntry(name) != null
+
+    /** The `by`-delegated state behind [name], if any (effect sandbox guard). */
+    fun delegatedState(name: String): Value.VState? {
+        val entry = lookupEntry(name) ?: return null
+        return if (entry.delegated) entry.value as? Value.VState else null
+    }
 
     /** Assigns through delegation/state; false when the name is unknown. */
     fun assign(name: String, value: Value): Boolean {
@@ -130,6 +184,28 @@ internal class Evaluator(
     private var rememberOrdinal = 0
     private var clickableOrdinal = 0
     private val annotatedBuilders = ArrayDeque<Value.VAnnotated>()
+
+    /** Active draw recorders (`Canvas` / `drawBehind` / …), innermost last. */
+    private val drawRecorders = ArrayDeque<DrawRecorder>()
+
+    /** `Path` builders whose `moveTo`/`lineTo`/… resolve as free names. */
+    private val pathBuilders = ArrayDeque<Value.VPath>()
+
+    /**
+     * >0 while running an effect/`launch` body in the sandbox: the body
+     * executes so componible content inside it is not lost, but writes
+     * to remembered state are suppressed (declared effect semantics).
+     */
+    private var effectSandboxDepth = 0
+
+    /** >0 while executing a `SubcomposeLayout`/`Layout` measure policy. */
+    private var measurePolicyDepth = 0
+
+    /**
+     * `produceState` receiver states whose `value = …` writes DO apply
+     * inside the sandbox (that assignment is the producer's whole job).
+     */
+    private val produceStateTargets: MutableList<Value.VState> = ArrayList()
 
     // ---------------------------------------------------------------
     // Entry points
@@ -241,6 +317,7 @@ internal class Evaluator(
         val scope = if (newScope) env.child() else env
         for (stmt in statements) {
             if (stmt is FunDeclStmt) scope.define(stmt.name, Value.VFunction(stmt, scope))
+            if (stmt is ClassDeclStmt) scope.define(stmt.name, Value.VClass(stmt, scope))
         }
         var last: Value = Value.VUnit
         for (stmt in statements) {
@@ -258,11 +335,27 @@ internal class Evaluator(
             }
             is ValDeclStmt -> {
                 when {
+                    stmt.destructured.isNotEmpty() -> {
+                        val value = stmt.initializer?.let { eval(it, env) } ?: Value.VNull
+                        val parts = destructure(value, stmt.destructured.size, stmt.span)
+                        stmt.destructured.forEachIndexed { index, name -> env.define(name, parts[index]) }
+                    }
                     stmt.delegate != null ->
                         env.define(stmt.name, eval(stmt.delegate, env), delegated = true)
                     stmt.initializer != null ->
                         env.define(stmt.name, eval(stmt.initializer, env))
                     else -> env.define(stmt.name, Value.VNull)
+                }
+                Value.VUnit
+            }
+            is ClassDeclStmt -> {
+                env.define(stmt.name, Value.VClass(stmt, env))
+                if (stmt.hasBody) {
+                    diagnose(
+                        "class body of '${stmt.name}' is not modelled in previews " +
+                            "(constructor properties only)",
+                        stmt.span,
+                    )
                 }
                 Value.VUnit
             }
@@ -279,7 +372,13 @@ internal class Evaluator(
                 for (item in iterate(iterable, stmt.span)) {
                     tick(stmt.span)
                     val scope = env.child()
-                    scope.define(stmt.variable, item)
+                    if (stmt.secondVariable != null) {
+                        val parts = destructure(item, 2, stmt.span)
+                        scope.define(stmt.variable, parts[0])
+                        scope.define(stmt.secondVariable, parts[1])
+                    } else {
+                        scope.define(stmt.variable, item)
+                    }
                     try {
                         executeBlock(stmt.body, scope, newScope = false)
                     } catch (_: ContinueSignal) {
@@ -321,13 +420,30 @@ internal class Evaluator(
             arithmetic(stmt.op.dropLast(1), current, operand, stmt.span)
         }
         when (val target = stmt.target) {
-            is NameExpr -> if (!env.assign(target.name, value)) {
-                throw EvalException("cannot assign to unknown variable '${target.name}'", target.span)
+            is NameExpr -> {
+                val delegated = env.delegatedState(target.name)
+                if (effectSandboxDepth > 0 &&
+                    delegated != null &&
+                    produceStateTargets.none { it === delegated }
+                ) {
+                    diagnose(
+                        "effect body writes to state '${target.name}' are not applied in previews",
+                        target.span,
+                    )
+                } else if (!env.assign(target.name, value)) {
+                    throw EvalException("cannot assign to unknown variable '${target.name}'", target.span)
+                }
             }
             is MemberExpr -> {
                 val receiver = eval(target.receiver, env)
                 if (receiver is Value.VState && target.name == "value") {
-                    receiver.value = value
+                    if (effectSandboxDepth > 0 && produceStateTargets.none { it === receiver }) {
+                        diagnose("effect body writes to state are not applied in previews", target.span)
+                    } else {
+                        receiver.value = value
+                    }
+                } else if (receiver is Value.VInstance && target.name in receiver.fields) {
+                    receiver.fields[target.name] = value
                 } else {
                     throw EvalException("cannot assign to member '${target.name}'", target.span)
                 }
@@ -385,6 +501,7 @@ internal class Evaluator(
                 if (branch == null) Value.VUnit else executeBlock(branch, env)
             }
             is WhenExpr -> evalWhen(expr, env)
+            is TryExpr -> evalTry(expr, env)
             is ListExpr -> Value.VList(expr.elements.mapTo(ArrayList()) { eval(it, env) })
         }
     }
@@ -425,6 +542,44 @@ internal class Evaluator(
             }
         }
         return Value.VUnit
+    }
+
+    /**
+     * `try/catch/finally`: only [EvalException]s (unknown names, failed
+     * `error(...)`, division by zero, …) are catchable. Budget, depth
+     * and node-limit failures are the preview's safety rails and always
+     * propagate, as do return/break/continue signals. The caught value
+     * is the error message string (`e.message` reads it back).
+     */
+    private fun evalTry(expr: TryExpr, env: Env): Value {
+        try {
+            return executeBlock(expr.body, env)
+        } catch (error: EvalException) {
+            val clause = expr.catches.firstOrNull() ?: throw error
+            val scope = env.child()
+            clause.name?.let { scope.define(it, Value.VStr(error.message ?: "error")) }
+            return executeBlock(clause.body, scope, newScope = false)
+        } finally {
+            expr.finallyBody?.let { executeBlock(it, env) }
+        }
+    }
+
+    /** Splits [value] into [count] parts for destructuring declarations. */
+    private fun destructure(value: Value, count: Int, span: SourceSpan): List<Value> {
+        val parts = when (value) {
+            is Value.VPair -> listOf(value.first, value.second)
+            is Value.VList -> value.items.toList()
+            is Value.VInstance -> value.fields.values.toList()
+            is Value.VState -> return destructure(value.value, count, span)
+            else -> throw EvalException(
+                "cannot destructure ${typeName(value)} (needs a pair, list or data class instance)",
+                span,
+            )
+        }
+        if (parts.size < count) {
+            throw EvalException("destructuring needs $count values, got ${parts.size}", span)
+        }
+        return parts.take(count)
     }
 
     private fun evalIndex(expr: IndexExpr, env: Env): Value {
@@ -585,6 +740,8 @@ internal class Evaluator(
             throw EvalException("Sp has no member '$name'", span)
         }
         is Value.VStr -> when (name) {
+            // Caught preview errors are message strings; `e.message` reads back.
+            "message" -> receiver
             "length" -> Value.VNum(receiver.value.length.toDouble(), true)
             "isEmpty" -> Value.VBool(receiver.value.isEmpty())
             "isNotEmpty" -> Value.VBool(receiver.value.isNotEmpty())
@@ -621,6 +778,40 @@ internal class Evaluator(
             "alpha" -> Value.VNum(receiver.value.alpha / 255.0)
             else -> throw EvalException("Color has no member '$name'", span)
         }
+        is Value.VOffset -> when (name) {
+            "x" -> Value.VNum(receiver.value.x)
+            "y" -> Value.VNum(receiver.value.y)
+            else -> throw EvalException("Offset has no member '$name'", span)
+        }
+        is Value.VSize -> when (name) {
+            "width" -> Value.VNum(receiver.value.width)
+            "height" -> Value.VNum(receiver.value.height)
+            "minDimension" -> Value.VNum(receiver.value.minDimension)
+            "maxDimension" -> Value.VNum(receiver.value.maxDimension)
+            "center" -> Value.VOffset(receiver.value.center)
+            else -> throw EvalException("Size has no member '$name'", span)
+        }
+        is Value.VCornerRadius -> when (name) {
+            "x" -> Value.VNum(receiver.value.x)
+            "y" -> Value.VNum(receiver.value.y)
+            else -> throw EvalException("CornerRadius has no member '$name'", span)
+        }
+        is Value.VPickerState -> when (name) {
+            "selectedDateMillis" -> receiver.selectedDateMillis?.let { Value.VNum(it.toDouble(), true) }
+                ?: Value.VNull
+            "displayedMonthMillis" -> receiver.displayedMonthMillis?.let { Value.VNum(it.toDouble(), true) }
+                ?: Value.VNull
+            "selectedStartDateMillis" -> receiver.selectedStartDateMillis?.let { Value.VNum(it.toDouble(), true) }
+                ?: Value.VNull
+            "selectedEndDateMillis" -> receiver.selectedEndDateMillis?.let { Value.VNum(it.toDouble(), true) }
+                ?: Value.VNull
+            "hour" -> receiver.hour?.let { Value.VNum(it.toDouble(), true) } ?: Value.VNull
+            "minute" -> receiver.minute?.let { Value.VNum(it.toDouble(), true) } ?: Value.VNull
+            "is24Hour" -> Value.VBool(receiver.is24Hour)
+            else -> throw EvalException("${receiver.kind} state has no member '$name'", span)
+        }
+        is Value.VInstance -> receiver.fields[name]
+            ?: throw EvalException("${receiver.className} has no property '$name'", span)
         else -> throw EvalException("${typeName(receiver)} has no member '$name'", span)
     }
 
@@ -631,6 +822,16 @@ internal class Evaluator(
             ?: Value.VEnum("Alignment.$name")
         "Arrangement" -> Value.VArrangement(ArrangementToken.fromName(name))
         "Modifier" -> applyModifier(Value.VModifier(emptyList()), name, ArgBag(emptyList()), span)
+        "Offset" -> if (name == "Zero") {
+            Value.VOffset(DrawOffset.Zero)
+        } else {
+            throw EvalException("Offset has no member '$name' (use Offset(x, y))", span)
+        }
+        "Size" -> if (name == "Zero") {
+            Value.VSize(DrawSize.Zero)
+        } else {
+            throw EvalException("Size has no member '$name' (use Size(width, height))", span)
+        }
         // FontWeight.Bold, TextAlign.Center, MaterialTheme.colorScheme,
         // Icons.Default, RoundedCornerShape…: keep the dotted path.
         else -> Value.VEnum("$path.$name")
@@ -669,7 +870,50 @@ internal class Evaluator(
             is Value.VEnum -> when {
                 receiver.path == "Arrangement" && callee.name == "spacedBy" -> spacedBy(args, expr.span)
                 callee.name == "copy" && receiver.path.startsWith("Color") -> receiver
+                // Transition/flow placeholders have real member semantics.
+                callee.name in setOf(
+                    "animateFloat", "animateColor", "animateValue", "animateInt",
+                    "collectAsState", "collectAsStateWithLifecycle",
+                    "let", "also", "run", "apply",
+                ) -> memberCall(receiver, callee.name, args, expr.span)
+                // Measure-policy placeholders: `measurable.measure(...)`,
+                // `placeable.placeRelative(...)` register and return a
+                // placeholder; placement itself is not simulated.
+                measurePolicyDepth > 0 -> Value.VEnum("${receiver.path}.${callee.name}")
                 else -> Value.VEnum("${receiver.path}.${callee.name}")
+            }
+            is Value.VScope -> when (callee.name) {
+                "launch", "async" -> {
+                    val lambda = args.lastLambda()
+                    diagnose("scope.${callee.name} is registered, not executed, in previews", expr.span)
+                    if (lambda != null) runEffectBody(callee.name, lambda, expr.span)
+                    Value.VEnum("Job")
+                }
+                else -> throw EvalException("coroutine scope has no function '${callee.name}'", expr.span)
+            }
+            is Value.VPath -> if (callee.name in setOf("let", "also", "run", "apply")) {
+                memberCall(receiver, callee.name, args, expr.span)
+            } else {
+                pathCall(receiver, callee.name, args, expr.span)
+            }
+            is Value.VInstance -> when (callee.name) {
+                "copy" -> {
+                    val fields = LinkedHashMap(receiver.fields)
+                    for ((argName, argValue) in args.entries()) {
+                        if (argName != null && argName in fields) fields[argName] = argValue
+                    }
+                    Value.VInstance(receiver.className, fields)
+                }
+                "let", "also", "run", "apply" -> {
+                    val lambda = args.lastLambda()
+                        ?: throw EvalException("'${callee.name}' needs a lambda argument", expr.span)
+                    val result = invokeLambda(lambda, listOf(receiver), expr.span, countsAsCall = false)
+                    if (callee.name == "also" || callee.name == "apply") receiver else result
+                }
+                else -> throw EvalException(
+                    "${receiver.className} has no function '${callee.name}' (class bodies are not modelled)",
+                    expr.span,
+                )
             }
             is Value.VColor -> when (callee.name) {
                 "copy" -> {
@@ -732,7 +976,10 @@ internal class Evaluator(
                     val times = intOf(arg(0), span).coerceIn(0, 10_000)
                     Value.VStr(receiver.value.repeat(times))
                 }
-                "let", "also", "run" -> invokeLambda(lambdaArg(), listOf(receiver), span)
+                "let", "also", "run", "apply" -> {
+                    val result = invokeLambda(lambdaArg(), listOf(receiver), span)
+                    if (name == "also" || name == "apply") receiver else result
+                }
                 else -> throw EvalException("String has no function '$name'", span)
             }
             is Value.VList -> when (name) {
@@ -818,17 +1065,37 @@ internal class Evaluator(
                 "sorted" -> Value.VList(
                     receiver.items.sortedWith { a, b -> compare(a, b, span) }.toMutableList(),
                 )
+                "add" -> {
+                    receiver.items += arg(0)
+                    Value.VBool(true)
+                }
+                "addAll" -> {
+                    val other = arg(0)
+                    if (other is Value.VList) receiver.items += other.items
+                    Value.VBool(true)
+                }
+                "remove" -> Value.VBool(receiver.items.remove(arg(0)))
+                "clear" -> {
+                    receiver.items.clear()
+                    Value.VUnit
+                }
                 "take" -> Value.VList(receiver.items.take(intOf(arg(0), span).coerceAtLeast(0)).toMutableList())
                 "drop" -> Value.VList(receiver.items.drop(intOf(arg(0), span).coerceAtLeast(0)).toMutableList())
                 "sum" -> Value.VNum(receiver.items.sumOf { doubleOf(it, span) })
-                "let", "also", "run" -> invokeLambda(lambdaArg(), listOf(receiver), span)
+                "let", "also", "run", "apply" -> {
+                    val result = invokeLambda(lambdaArg(), listOf(receiver), span)
+                    if (name == "also" || name == "apply") receiver else result
+                }
                 else -> throw EvalException("List has no function '$name'", span)
             }
             is Value.VNum -> when (name) {
                 "toInt", "toLong" -> Value.VNum(receiver.value.toLong().toDouble(), true)
                 "toFloat", "toDouble" -> Value.VNum(receiver.value)
                 "toString" -> Value.VStr(renderValue(receiver))
-                "let", "also", "run" -> invokeLambda(lambdaArg(), listOf(receiver), span)
+                "let", "also", "run", "apply" -> {
+                    val result = invokeLambda(lambdaArg(), listOf(receiver), span)
+                    if (name == "also" || name == "apply") receiver else result
+                }
                 else -> throw EvalException("number has no function '$name'", span)
             }
             is Value.VRange -> when (name) {
@@ -858,21 +1125,48 @@ internal class Evaluator(
                 else -> throw EvalException("range has no function '$name'", span)
             }
             is Value.VState -> when (name) {
-                "let", "also", "run" -> invokeLambda(lambdaArg(), listOf(receiver), span)
-                // A snapshotFlow state collected as state is itself.
+                "let", "also", "run", "apply" -> {
+                    val result = invokeLambda(lambdaArg(), listOf(receiver), span)
+                    if (name == "also" || name == "apply") receiver else result
+                }
+                // A snapshotFlow / MutableStateFlow collected as state is itself.
                 "collectAsState", "collectAsStateWithLifecycle" -> receiver
+                // MutableStateFlow.update { … } applies immediately: a
+                // preview is a snapshot, so the new value is what shows.
+                "update" -> {
+                    receiver.value = invokeLambda(lambdaArg(), listOf(receiver.value), span)
+                    Value.VUnit
+                }
                 else -> throw EvalException("state has no function '$name'", span)
             }
             is Value.VEnum -> when (name) {
                 // Flow placeholder collected as state: initial value if given.
                 "collectAsState", "collectAsStateWithLifecycle" ->
-                    Value.VState(args.value("initial", 0) ?: Value.VNull)
-                "let", "also", "run" -> invokeLambda(lambdaArg(), listOf(receiver), span)
+                    Value.VState(args.value("initialValue", null) ?: args.value("initial", 0) ?: Value.VNull)
+                // InfiniteTransition.animateFloat/Color/Value settle on
+                // their target value, like animate*AsState.
+                "animateFloat", "animateColor", "animateValue", "animateInt" ->
+                    Value.VState(args.value("targetValue", 1) ?: Value.VNull)
+                "let", "also", "run", "apply" -> {
+                    val result = invokeLambda(lambdaArg(), listOf(receiver), span)
+                    if (name == "also" || name == "apply") receiver else result
+                }
                 else -> throw EvalException("${receiver.path} has no function '$name'", span)
             }
             else -> when (name) {
                 "toString" -> Value.VStr(renderValue(receiver))
-                "let", "also", "run" -> invokeLambda(lambdaArg(), listOf(receiver), span)
+                "let", "also", "run", "apply" -> {
+                    // `Path().apply { moveTo(...) }`: builder calls
+                    // resolve against the receiver while the lambda runs.
+                    val path = receiver as? Value.VPath
+                    if (path != null) pathBuilders.addLast(path)
+                    val result = try {
+                        invokeLambda(lambdaArg(), listOf(receiver), span)
+                    } finally {
+                        if (path != null) pathBuilders.removeLast()
+                    }
+                    if (name == "also" || name == "apply") receiver else result
+                }
                 else -> throw EvalException("${typeName(receiver)} has no function '$name'", span)
             }
         }
@@ -921,11 +1215,21 @@ internal class Evaluator(
                 }
             }
             "produceState" -> {
-                // Degraded: the producer coroutine is not run; the
-                // initial value is what the preview shows.
+                // The producer runs once in the effect sandbox: its
+                // `value = …` writes apply (that is its whole job), other
+                // state writes are suppressed, `awaitDispose` registers.
                 val args = evalArgs(expr, env)
-                diagnose("produceState shows its initial value in previews", expr.span)
-                Value.VState(args.value("initialValue", 0) ?: Value.VNull)
+                val state = Value.VState(args.value("initialValue", 0) ?: Value.VNull)
+                val lambda = args.lastLambda()
+                if (lambda != null) {
+                    produceStateTargets += state
+                    try {
+                        runEffectBody("produceState", lambda, expr.span, receiver = state)
+                    } finally {
+                        produceStateTargets.removeAll { it === state }
+                    }
+                }
+                state
             }
             "rememberUpdatedState" -> {
                 val args = evalArgs(expr, env)
@@ -941,9 +1245,154 @@ internal class Evaluator(
                     invokeLambda(lambda, emptyList(), expr.span)
                 }
             }
-            "LaunchedEffect", "SideEffect", "DisposableEffect", "rememberCoroutineScope" -> {
-                diagnose("$name is not executed in previews", expr.span)
+            "LaunchedEffect", "SideEffect", "DisposableEffect" -> {
+                // Declared effect semantics: the body runs once in the
+                // sandbox so componible content inside it is not lost
+                // (it is wrapped in a node named after the effect), but
+                // writes to remembered state are suppressed and
+                // `delay`/`onDispose`/`awaitDispose` only register. The
+                // preview stays a pure function of source + state.
+                val args = evalArgs(expr, env)
+                diagnose("$name body runs in the preview sandbox; state writes are not applied", expr.span)
+                args.lastLambda()?.let { runEffectBody(name, it, expr.span) }
                 Value.VUnit
+            }
+            "rememberCoroutineScope" -> Value.VScope
+            "delay" -> {
+                evalArgs(expr, env)
+                diagnose("delay is not simulated in previews", expr.span)
+                Value.VUnit
+            }
+            "onDispose", "awaitDispose" -> {
+                evalArgs(expr, env)
+                Value.VUnit
+            }
+            "withContext", "withTimeout", "withTimeoutOrNull" -> {
+                val args = evalArgs(expr, env)
+                val lambda = args.lastLambda()
+                    ?: fail("$name needs a lambda", expr.span)
+                invokeLambda(lambda, emptyList(), expr.span, countsAsCall = false)
+            }
+            "lazy" -> {
+                val args = evalArgs(expr, env)
+                val lambda = args.lastLambda()
+                    ?: fail("lazy needs a lambda", expr.span)
+                var cached: Value? = null
+                Value.VState(Value.VNull) {
+                    cached ?: invokeLambda(lambda, emptyList(), expr.span).also { cached = it }
+                }
+            }
+            "buildString" -> {
+                val args = evalArgs(expr, env)
+                val lambda = args.lastLambda()
+                    ?: fail("buildString needs a lambda", expr.span)
+                val builder = Value.VAnnotated()
+                annotatedBuilders.addLast(builder)
+                try {
+                    invokeLambda(lambda, listOf(builder), expr.span, countsAsCall = false)
+                } finally {
+                    annotatedBuilders.removeLast()
+                }
+                Value.VStr(builder.text.toString())
+            }
+            "MutableStateFlow" -> {
+                val args = evalArgs(expr, env)
+                Value.VState(args.value("value", 0) ?: Value.VNull)
+            }
+            "rememberInfiniteTransition" -> {
+                evalArgs(expr, env)
+                Value.VEnum("InfiniteTransition")
+            }
+            // Animation spec constructors are values, not components;
+            // animate* settles on its target, so specs are not simulated.
+            "tween", "spring", "keyframes", "repeatable", "infiniteRepeatable",
+            "snap", "AnimationVector", "finiteAnimationSpec",
+            -> {
+                evalArgs(expr, env)
+                Value.VEnum(name)
+            }
+            // --- picker state: initial values extracted, never invented ---
+            "rememberDatePickerState", "DatePickerState" -> pickerState("DatePicker", expr, env)
+            "rememberDateRangePickerState", "DateRangePickerState" -> pickerState("DateRangePicker", expr, env)
+            "rememberTimePickerState", "TimePickerState" -> pickerState("TimePicker", expr, env)
+            // --- draw scope ---
+            "Offset" -> {
+                val args = evalArgs(expr, env)
+                Value.VOffset(
+                    DrawOffset(
+                        args.value("x", 0)?.let { doubleOf(it, expr.span) } ?: 0.0,
+                        args.value("y", 1)?.let { doubleOf(it, expr.span) } ?: 0.0,
+                    ),
+                )
+            }
+            "Size" -> {
+                val args = evalArgs(expr, env)
+                Value.VSize(
+                    DrawSize(
+                        args.value("width", 0)?.let { doubleOf(it, expr.span) } ?: 0.0,
+                        args.value("height", 1)?.let { doubleOf(it, expr.span) } ?: 0.0,
+                    ),
+                )
+            }
+            "CornerRadius" -> {
+                val args = evalArgs(expr, env)
+                val x = args.value("x", 0)?.let { doubleOf(it, expr.span) } ?: 0.0
+                Value.VCornerRadius(
+                    DrawCornerRadius(x, args.value("y", 1)?.let { doubleOf(it, expr.span) } ?: x),
+                )
+            }
+            "Stroke" -> {
+                val args = evalArgs(expr, env)
+                Value.VDrawStyle(
+                    DrawStyle.Stroke(
+                        width = args.value("width", 0)?.let { doubleOf(it, expr.span) } ?: 0.0,
+                        cap = args.value("cap", 1)?.let { renderValue(it).substringAfterLast('.') } ?: "Butt",
+                    ),
+                )
+            }
+            "Path" -> {
+                evalArgs(expr, env)
+                Value.VPath()
+            }
+            in DRAW_FUNCTIONS -> recordDrawCall(name, expr, env)
+            "drawContent" -> {
+                val recorder = drawRecorders.lastOrNull()
+                    ?: fail("drawContent is only supported inside drawWithContent", expr.span)
+                recorder.commands += DrawCommand.Content
+                Value.VUnit
+            }
+            "onDrawBehind", "onDrawWithContent" -> {
+                // Inside drawWithCache: run the draw block against the
+                // active recorder so its commands are what gets cached.
+                val args = evalArgs(expr, env)
+                val lambda = args.lastLambda()
+                    ?: fail("$name needs a lambda", expr.span)
+                val recorder = drawRecorders.lastOrNull()
+                    ?: fail("$name is only supported inside drawWithCache", expr.span)
+                invokeDrawLambda(lambda, recorder, expr.span)
+                Value.VUnit
+            }
+            in PATH_FUNCTIONS -> {
+                val path = pathBuilders.lastOrNull()
+                    ?: fail("$name is only supported inside a Path builder block", expr.span)
+                pathCall(path, name, evalArgs(expr, env), expr.span)
+            }
+            "subcompose" -> {
+                if (measurePolicyDepth == 0) {
+                    fail("subcompose is only supported inside a SubcomposeLayout measure policy", expr.span)
+                }
+                val args = evalArgs(expr, env)
+                val lambda = args.lastLambda()
+                    ?: fail("subcompose needs a content lambda", expr.span)
+                invokeLambda(lambda, emptyList(), expr.span, countsAsCall = false)
+                // Measurables are placeholders; placement is not simulated.
+                Value.VList(arrayListOf(Value.VEnum("Measurable")))
+            }
+            "layout" -> {
+                if (measurePolicyDepth == 0) fail("layout is only supported inside a measure policy", expr.span)
+                evalArgs(expr, env)
+                diagnose("measure policy placement is not simulated in previews", expr.span)
+                Value.VEnum("MeasureResult")
             }
             "key", "CompositionLocalProvider" -> {
                 val args = evalArgs(expr, env)
@@ -1024,6 +1473,9 @@ internal class Evaluator(
             // Style/state-holder constructors are values, not components.
             "SpanStyle", "ParagraphStyle", "TextStyle", "SnackbarHostState",
             "DrawerState", "TextFieldState", "ScrollState", "LazyListState",
+            "MutableInteractionSource", "BringIntoViewRequester", "FocusRequester",
+            "AnchoredDraggableState", "DraggableState", "PagerState",
+            "SwipeToDismissBoxState", "TooltipState", "NestedScrollConnection",
             -> {
                 evalArgs(expr, env)
                 Value.VEnum(name)
@@ -1109,6 +1561,13 @@ internal class Evaluator(
                 Value.VNum(if (name.startsWith("min")) values.min() else values.max())
             }
             "Color" -> evalColorCall(expr, env)
+            "SolidColor" -> {
+                val args = evalArgs(expr, env)
+                Value.VColor(
+                    args.value("value", 0)?.let { colorOf(it, expr.span) }
+                        ?: ColorValue(0xFF00_0000L, "Color.Black"),
+                )
+            }
             "RoundedCornerShape", "CutCornerShape" -> {
                 val args = evalArgs(expr, env)
                 val size = args.value(null, 0)?.let { renderValue(it) } ?: "0.dp"
@@ -1194,6 +1653,262 @@ internal class Evaluator(
                 listOf(item)
             }
             invokeLambda(lambda, lambdaArgs, expr.span, countsAsCall = false)
+        }
+        return Value.VUnit
+    }
+
+    // ---------------------------------------------------------------
+    // Effects sandbox, picker state, draw recording
+    // ---------------------------------------------------------------
+
+    /**
+     * Runs an effect/`launch`/`produceState` body once with state writes
+     * suppressed. Nodes the body emits are kept: if it emitted any, they
+     * are wrapped in a node named after the effect so content written
+     * inside an effect is visible instead of silently dropped. A body
+     * that emits nothing (the normal case) leaves the tree unchanged.
+     */
+    private fun runEffectBody(
+        name: String,
+        lambda: Value.VLambda,
+        span: SourceSpan,
+        receiver: Value.VState? = null,
+    ): Value {
+        val ownPath = ownPath()
+        val effective = if (receiver != null) {
+            val scope = lambda.env.child()
+            scope.define("value", receiver, delegated = true)
+            lambda.copy(env = scope)
+        } else {
+            lambda
+        }
+        effectSandboxDepth++
+        val children = try {
+            collectChildren(ownPath, effective, span, contentArg = receiver ?: Value.VEnum("Scope"))
+        } finally {
+            effectSandboxDepth--
+        }
+        if (children.isNotEmpty()) {
+            diagnose("componible content inside $name is shown wrapped in a $name node", span)
+            emit(
+                UiNode.Generic(name = name, id = ownPath, children = children),
+                span,
+            )
+        }
+        return Value.VUnit
+    }
+
+    /**
+     * Extracts initial picker state. Only arguments actually written in
+     * source are set; everything else stays null (declared default:
+     * renderers fall back to the current month/time, like the real
+     * `remember*State` defaults, and show no selection).
+     */
+    private fun pickerState(kind: String, expr: CallExpr, env: Env): Value {
+        val args = evalArgs(expr, env)
+        fun longArg(argName: String, position: Int): Long? =
+            args.value(argName, position)?.let { if (it == Value.VNull) null else longOf(it, expr.span) }
+        fun intArg(argName: String, position: Int): Int? =
+            args.value(argName, position)?.let { if (it == Value.VNull) null else intOf(it, expr.span) }
+        return Value.VPickerState(
+            kind = kind,
+            selectedDateMillis = longArg("initialSelectedDateMillis", 0),
+            displayedMonthMillis = longArg("initialDisplayedMonthMillis", 1),
+            selectedStartDateMillis = longArg("initialSelectedStartDateMillis", 0),
+            selectedEndDateMillis = longArg("initialSelectedEndDateMillis", 1),
+            hour = intArg("initialHour", 0),
+            minute = intArg("initialMinute", 1),
+            is24Hour = args.value("is24Hour", 2)?.let { truthy(it, expr.span) } ?: true,
+        )
+    }
+
+    /** Declared draw space from a `Modifier.size(...)` spec, if written. */
+    private fun declaredDrawSize(specs: List<ModifierSpec>): DrawSize {
+        for (spec in specs) {
+            when (spec) {
+                is ModifierSpec.Size -> return DrawSize(spec.width.value, spec.height.value)
+                is ModifierSpec.RequiredSize -> return DrawSize(spec.width.value, spec.height.value)
+                else -> Unit
+            }
+        }
+        return DrawSize.DEFAULT
+    }
+
+    /**
+     * Runs a draw lambda against [recorder]: `size` and `center` read
+     * the declared space, `drawRect` & friends record into it.
+     */
+    private fun invokeDrawLambda(lambda: Value.VLambda, recorder: DrawRecorder, span: SourceSpan): Value {
+        val scope = lambda.env.child()
+        scope.define("size", Value.VSize(recorder.size))
+        scope.define("center", Value.VOffset(recorder.size.center))
+        drawRecorders.addLast(recorder)
+        try {
+            return invokeLambda(lambda.copy(env = scope), listOf(Value.VEnum("DrawScope")), span, countsAsCall = false)
+        } finally {
+            drawRecorders.removeLast()
+        }
+    }
+
+    /** Records one `drawX(...)` / transform-block call into the active recorder. */
+    private fun recordDrawCall(name: String, expr: CallExpr, env: Env): Value {
+        val recorder = drawRecorders.lastOrNull()
+            ?: fail("$name is only supported inside Canvas or a draw modifier", expr.span)
+        val args = evalArgs(expr, env)
+        val size = recorder.size
+        fun color(): ColorValue {
+            val value = args.value("color", 0) ?: args.value("brush", null)
+            return when (value) {
+                null -> ColorValue(0xFF00_0000L, "Color.Black")
+                is Value.VColor -> value.value
+                is Value.VEnum -> {
+                    diagnose("brush '${value.path}' degrades to opaque black in previews", expr.span)
+                    ColorValue(0xFF00_0000L, value.path)
+                }
+                else -> colorOf(value, expr.span)
+            }
+        }
+        fun alpha(): Double = args.value("alpha", null)?.let { doubleOf(it, expr.span) } ?: 1.0
+        fun style(): DrawStyle = when (val value = args.value("style", null)) {
+            null -> DrawStyle.Fill
+            is Value.VDrawStyle -> value.value
+            is Value.VEnum -> if (value.path.endsWith("Fill")) DrawStyle.Fill else DrawStyle.Stroke()
+            is Value.VRoot -> DrawStyle.Fill
+            else -> DrawStyle.Fill
+        }
+        fun offset(argName: String, position: Int?, fallback: DrawOffset): DrawOffset =
+            when (val value = args.value(argName, position)) {
+                null, is Value.VLambda -> fallback
+                is Value.VOffset -> value.value
+                else -> throw EvalException("$name argument '$argName' needs an Offset", expr.span)
+            }
+        fun drawSize(argName: String, position: Int?, fallback: DrawSize): DrawSize =
+            when (val value = args.value(argName, position)) {
+                null, is Value.VLambda -> fallback
+                is Value.VSize -> value.value
+                else -> throw EvalException("$name argument '$argName' needs a Size", expr.span)
+            }
+        fun number(argName: String, position: Int?, fallback: Double): Double = args.value(argName, position)
+            ?.takeIf { it !is Value.VLambda }
+            ?.let { doubleOf(it, expr.span) } ?: fallback
+        fun cap(): String = args.value("cap", null)?.let { renderValue(it).substringAfterLast('.') } ?: "Butt"
+
+        when (name) {
+            "drawRect" -> recorder.commands += DrawCommand.Rect(
+                color = color(),
+                topLeft = offset("topLeft", 1, DrawOffset.Zero),
+                size = drawSize("size", 2, size),
+                alpha = alpha(),
+                style = style(),
+            )
+            "drawCircle" -> recorder.commands += DrawCommand.Circle(
+                color = color(),
+                center = offset("center", 2, size.center),
+                radius = number("radius", 1, size.minDimension / 2.0),
+                alpha = alpha(),
+                style = style(),
+            )
+            "drawLine" -> recorder.commands += DrawCommand.Line(
+                color = color(),
+                start = offset("start", 1, DrawOffset.Zero),
+                end = offset("end", 2, DrawOffset(size.width, size.height)),
+                strokeWidth = number("strokeWidth", 3, 0.0),
+                cap = cap(),
+                alpha = alpha(),
+            )
+            "drawRoundRect" -> recorder.commands += DrawCommand.RoundRect(
+                color = color(),
+                topLeft = offset("topLeft", 1, DrawOffset.Zero),
+                size = drawSize("size", 2, size),
+                cornerRadius = when (val value = args.value("cornerRadius", 3)) {
+                    null -> DrawCornerRadius(0.0)
+                    is Value.VCornerRadius -> value.value
+                    is Value.VNum -> DrawCornerRadius(value.value)
+                    else -> DrawCornerRadius(0.0)
+                },
+                alpha = alpha(),
+                style = style(),
+            )
+            "drawOval" -> recorder.commands += DrawCommand.Oval(
+                color = color(),
+                topLeft = offset("topLeft", 1, DrawOffset.Zero),
+                size = drawSize("size", 2, size),
+                alpha = alpha(),
+                style = style(),
+            )
+            "drawArc" -> recorder.commands += DrawCommand.Arc(
+                color = color(),
+                startAngle = number("startAngle", 1, 0.0),
+                sweepAngle = number("sweepAngle", 2, 0.0),
+                useCenter = args.value("useCenter", 3)?.let { truthy(it, expr.span) } ?: false,
+                topLeft = offset("topLeft", 4, DrawOffset.Zero),
+                size = drawSize("size", 5, size),
+                alpha = alpha(),
+                style = style(),
+            )
+            "drawPoints" -> {
+                val points = (args.value("points", 0) as? Value.VList)?.items
+                    ?.filterIsInstance<Value.VOffset>()?.map { it.value } ?: emptyList()
+                recorder.commands += DrawCommand.Points(
+                    color = args.value("color", 2)?.let { colorOf(it, expr.span) }
+                        ?: ColorValue(0xFF00_0000L, "Color.Black"),
+                    points = points,
+                    pointMode = args.value("pointMode", 1)
+                        ?.let { renderValue(it).substringAfterLast('.') } ?: "Points",
+                    strokeWidth = number("strokeWidth", 3, 0.0),
+                    cap = cap(),
+                    alpha = alpha(),
+                )
+            }
+            "drawPath" -> {
+                val path = args.value("path", 0) as? Value.VPath
+                recorder.commands += DrawCommand.Path(
+                    color = args.value("color", 1)?.let { colorOf(it, expr.span) }
+                        ?: ColorValue(0xFF00_0000L, "Color.Black"),
+                    segments = path?.segments?.toList() ?: emptyList(),
+                    alpha = alpha(),
+                    style = style(),
+                )
+            }
+            "translate", "rotate", "scale" -> {
+                val lambda = args.lastLambda()
+                    ?: fail("$name needs a draw block lambda", expr.span)
+                val child = DrawRecorder(size)
+                invokeDrawLambda(lambda, child, expr.span)
+                recorder.commands += DrawCommand.Transform(
+                    kind = name,
+                    commands = child.commands.toList(),
+                    translate = DrawOffset(number("left", 0, 0.0), number("top", 1, 0.0)),
+                    degrees = number("degrees", 0, 0.0),
+                    scaleX = number("scaleX", 0, 1.0),
+                    scaleY = number("scaleY", 1, number("scaleX", 0, 1.0)),
+                    pivot = offset("pivot", null, size.center),
+                )
+            }
+            else -> diagnose("$name is not recorded in previews", expr.span)
+        }
+        return Value.VUnit
+    }
+
+    /** `Path` builder calls: segments accumulate in call order. */
+    private fun pathCall(path: Value.VPath, name: String, args: ArgBag, span: SourceSpan): Value {
+        fun num(position: Int): Double = args.value(null, position)?.let { doubleOf(it, span) } ?: 0.0
+        fun point(xPosition: Int, yPosition: Int): DrawOffset = DrawOffset(num(xPosition), num(yPosition))
+        when (name) {
+            "moveTo" -> path.segments += PathSegment.MoveTo(point(0, 1))
+            "lineTo" -> path.segments += PathSegment.LineTo(point(0, 1))
+            "quadraticBezierTo", "quadraticTo" ->
+                path.segments += PathSegment.QuadraticTo(point(0, 1), point(2, 3))
+            "cubicTo" -> path.segments += PathSegment.CubicTo(point(0, 1), point(2, 3), point(4, 5))
+            "addRect" -> {
+                val rect = args.value(null, 0)
+                if (rect is Value.VEnum) diagnose("addRect(Rect) geometry is not recorded", span)
+                path.segments += PathSegment.AddRect(DrawOffset.Zero, DrawSize.DEFAULT)
+            }
+            "addOval" -> path.segments += PathSegment.AddOval(DrawOffset.Zero, DrawSize.DEFAULT)
+            "close" -> path.segments += PathSegment.Close
+            "reset", "rewind" -> path.segments.clear()
+            else -> diagnose("Path.$name is not recorded in previews", span)
         }
         return Value.VUnit
     }
@@ -1360,6 +2075,150 @@ internal class Evaluator(
                 )
                 Value.VUnit
             }
+            "Canvas" -> {
+                // The draw lambda runs against the declared space and
+                // its commands become the node payload (see Draw.kt).
+                val declared = declaredDrawSize(modifiers)
+                val recorder = DrawRecorder(declared)
+                content?.let { invokeDrawLambda(it, recorder, expr.span) }
+                emit(
+                    UiNode.Canvas(
+                        id = ownPath,
+                        commands = recorder.commands.toList(),
+                        declaredSize = declared,
+                        modifiers = modifiers,
+                        props = args.props(excluding = setOf("modifier")),
+                    ),
+                    expr.span,
+                )
+                Value.VUnit
+            }
+            "DatePicker", "DateRangePicker", "TimePicker", "TimeInput" -> {
+                val state = args.value("state", null) as? Value.VPickerState
+                if (state == null) {
+                    diagnose(
+                        "$name without remember*State shows the declared default " +
+                            "(current month/time, no selection)",
+                        expr.span,
+                    )
+                }
+                val children = ArrayList<UiNode>()
+                for (slot in args.slotLambdas()) {
+                    val offset = children.size
+                    collectChildren(ownPath, slot, expr.span).forEachIndexed { index, child ->
+                        children += remapIdPrefix(child, "$ownPath/$index", "$ownPath/${offset + index}")
+                    }
+                }
+                val showModeToggle = args.value("showModeToggle", null)
+                    ?.let { truthy(it, expr.span) } ?: true
+                val node: UiNode = when (name) {
+                    "DatePicker" -> UiNode.DatePicker(
+                        id = ownPath,
+                        selectedDateMillis = state?.selectedDateMillis,
+                        displayedMonthMillis = state?.displayedMonthMillis,
+                        showModeToggle = showModeToggle,
+                        children = children,
+                        modifiers = modifiers,
+                        props = args.props(excluding = setOf("modifier", "state", "showModeToggle")),
+                    )
+                    "DateRangePicker" -> UiNode.DateRangePicker(
+                        id = ownPath,
+                        selectedStartDateMillis = state?.selectedStartDateMillis,
+                        selectedEndDateMillis = state?.selectedEndDateMillis,
+                        displayedMonthMillis = state?.displayedMonthMillis,
+                        showModeToggle = showModeToggle,
+                        children = children,
+                        modifiers = modifiers,
+                        props = args.props(excluding = setOf("modifier", "state", "showModeToggle")),
+                    )
+                    else -> UiNode.TimePicker(
+                        id = ownPath,
+                        hour = state?.hour,
+                        minute = state?.minute,
+                        is24Hour = state?.is24Hour ?: true,
+                        variant = name,
+                        children = children,
+                        modifiers = modifiers,
+                        props = args.props(excluding = setOf("modifier", "state")),
+                    )
+                }
+                emit(node, expr.span)
+                Value.VUnit
+            }
+            "AndroidView" -> {
+                // The factory runs: componible nodes it emits become
+                // children, view constructors become generic nodes named
+                // by class. The update lambda is NOT executed (it mutates
+                // a real view; there is none in a preview).
+                val factory = args.lambdaNamed("factory") ?: content
+                if (args.lambdaNamed("update") != null) {
+                    diagnose("AndroidView update lambda is not executed in previews", expr.span)
+                }
+                val children = if (factory == null) {
+                    emptyList()
+                } else {
+                    collectChildren(ownPath, factory, expr.span, contentArg = Value.VEnum("Context"))
+                }
+                emit(
+                    UiNode.Generic(
+                        name = name,
+                        id = ownPath,
+                        children = children,
+                        modifiers = modifiers,
+                        props = args.props(excluding = setOf("modifier")),
+                    ),
+                    expr.span,
+                )
+                Value.VUnit
+            }
+            "SubcomposeLayout", "Layout" -> {
+                // SubcomposeLayout's trailing lambda IS the measure
+                // policy: it runs with `subcompose(...)` support, so
+                // subcomposed content becomes children; measurables and
+                // placement are placeholders. Layout's content lambda
+                // provides the children and its policy is not executed.
+                val children = if (name == "SubcomposeLayout") {
+                    val policy = args.lambdaNamed("measurePolicy") ?: content
+                    if (policy == null) {
+                        emptyList()
+                    } else {
+                        measurePolicyDepth++
+                        try {
+                            collectChildren(
+                                ownPath,
+                                policy,
+                                expr.span,
+                                contentArg = Value.VList(arrayListOf(Value.VEnum("Measurable"))),
+                                contentArg2 = Value.VEnum("Constraints"),
+                            )
+                        } finally {
+                            measurePolicyDepth--
+                        }
+                    }
+                } else {
+                    if (args.lambdaNamed("measurePolicy") != null || (content?.params?.size ?: 0) >= 2) {
+                        diagnose("Layout measure policy placement is not simulated in previews", expr.span)
+                    }
+                    val contentLambda = args.lambdaNamed("content")
+                        ?: content?.takeIf { it.params.size < 2 }
+                    if (contentLambda == null) {
+                        emptyList()
+                    } else {
+                        collectChildren(ownPath, contentLambda, expr.span)
+                    }
+                }
+                emit(
+                    UiNode.Generic(
+                        name = name,
+                        id = ownPath,
+                        children = children,
+                        modifiers = modifiers,
+                        props = args.props(excluding = setOf("modifier")),
+                    ),
+                    expr.span,
+                )
+                Value.VUnit
+            }
             "AnimatedVisibility" -> {
                 // Invisible content is not composed, like real Compose.
                 val visible = args.value("visible", 0)?.let { truthy(it, expr.span) } ?: true
@@ -1416,6 +2275,7 @@ internal class Evaluator(
         content: Value.VLambda,
         span: SourceSpan,
         contentArg: Value? = null,
+        contentArg2: Value? = null,
     ): List<UiNode> {
         if (++componentDepth > config.maxComponentDepth) {
             componentDepth--
@@ -1427,6 +2287,7 @@ internal class Evaluator(
             // Scope lambdas (ColumnScope etc.) get a placeholder receiver;
             // Crossfade/AnimatedContent pass their target state instead.
             val lambdaArgs = when {
+                contentArg != null && contentArg2 != null -> listOf(contentArg, contentArg2)
                 contentArg != null -> listOf(contentArg)
                 content.params.isNotEmpty() || content.implicitIt -> listOf(Value.VEnum("Scope"))
                 else -> emptyList()
@@ -1584,12 +2445,44 @@ internal class Evaluator(
             "zIndex" -> ModifierSpec.ZIndex(
                 args.value("zIndex", 0)?.let { doubleOf(it, span) } ?: 0.0,
             )
-            "semantics" -> ModifierSpec.Semantics(semanticsContentDescription(args))
+            "semantics" -> semanticsSpec(args, clearAndSet = false)
+            "clearAndSetSemantics" -> semanticsSpec(args, clearAndSet = true)
             "testTag" -> ModifierSpec.TestTag(
                 args.value("tag", 0)?.let { renderValue(it) } ?: "",
             )
             "onSizeChanged" -> ModifierSpec.OnSizeChanged
+            "onGloballyPositioned" -> ModifierSpec.OnGloballyPositioned
             "animateContentSize" -> ModifierSpec.AnimateContentSize
+            "selectableGroup" -> ModifierSpec.SelectableGroup
+            "progressSemantics" -> ModifierSpec.ProgressSemantics(
+                value = args.value("value", 0)?.let { doubleOf(it, span) },
+            )
+            "triStateToggleable" -> {
+                val lambda = args.lambdaNamed("onClick") ?: args.lastLambda()
+                val actionId = "click#${clickableOrdinal++}"
+                if (lambda != null) handlers[actionId] = CapturedHandler.Source(lambda)
+                ModifierSpec.TriStateToggleable(
+                    actionId,
+                    state = args.value("state", 0)?.let { renderValue(it) } ?: "ToggleableState.Off",
+                )
+            }
+            "nestedScroll" -> ModifierSpec.NestedScroll
+            "anchoredDraggable" -> ModifierSpec.AnchoredDraggable(
+                orientation = args.value("orientation", null)?.let { renderValue(it) }
+                    ?: "Orientation.Vertical",
+            )
+            "hoverable" -> ModifierSpec.Hoverable
+            "bringIntoViewRequester" -> ModifierSpec.BringIntoViewRequester
+            "focusProperties" -> ModifierSpec.FocusProperties(assignmentProperties(args))
+            "focusRequester" -> ModifierSpec.FocusRequester
+            "onFocusChanged" -> ModifierSpec.OnFocusChanged
+            "onPreviewKeyEvent", "onKeyEvent" -> ModifierSpec.OnPreviewKeyEvent
+            "windowInsetsPadding" -> ModifierSpec.WindowInsetsPadding(
+                name = "windowInsetsPadding",
+                insets = args.value("insets", 0)?.let { renderValue(it) },
+            )
+            "statusBarsPadding", "navigationBarsPadding", "imePadding", "safeDrawingPadding" ->
+                ModifierSpec.WindowInsetsPadding(name = name)
             "combinedClickable" -> {
                 val lambda = args.lambdaNamed("onClick") ?: args.lastLambda()
                 val actionId = "click#${clickableOrdinal++}"
@@ -1620,7 +2513,19 @@ internal class Evaluator(
             )
             "focusable" -> ModifierSpec.Focusable
             "blur" -> ModifierSpec.Blur(dp("radius", 0) ?: Dp.Zero)
-            "drawBehind", "drawWithContent", "drawWithCache" -> ModifierSpec.DrawBehind
+            "drawBehind", "drawWithContent", "drawWithCache" -> {
+                // The draw lambda runs now, against the declared space
+                // (a size spec earlier in the chain, else the default),
+                // and the recorded commands ride on the spec.
+                val recorder = DrawRecorder(declaredDrawSize(base.specs))
+                args.lastLambda()?.let { invokeDrawLambda(it, recorder, span) }
+                val commands = recorder.commands.toList()
+                when (name) {
+                    "drawBehind" -> ModifierSpec.DrawBehind(commands)
+                    "drawWithContent" -> ModifierSpec.DrawWithContent(commands)
+                    else -> ModifierSpec.DrawWithCache(commands)
+                }
+            }
             "pointerInput" -> ModifierSpec.PointerInput
             "layout" -> ModifierSpec.Layout
             "then" -> {
@@ -1658,18 +2563,36 @@ internal class Evaluator(
         return out
     }
 
-    /** `semantics { contentDescription = "…" }`, the typed part. */
-    private fun semanticsContentDescription(args: ArgBag): String? {
-        val lambda = args.lastLambda() ?: return null
+    /**
+     * `semantics { contentDescription = "…"; role = Role.Button }`:
+     * the content description is typed, other assignments are kept
+     * rendered as written, in source order.
+     */
+    private fun semanticsSpec(args: ArgBag, clearAndSet: Boolean): ModifierSpec {
+        val properties = assignmentProperties(args)
+        val description = properties.remove("contentDescription")?.removeSurrounding("\"")
+        return if (clearAndSet) {
+            ModifierSpec.ClearAndSetSemantics(description, properties)
+        } else {
+            ModifierSpec.Semantics(description, properties)
+        }
+    }
+
+    /** `name = value` assignments inside a modifier lambda, rendered. */
+    private fun assignmentProperties(args: ArgBag): LinkedHashMap<String, String> {
+        val out = LinkedHashMap<String, String>()
+        val lambda = args.lastLambda() ?: return out
         for (stmt in lambda.body) {
-            if (stmt is AssignStmt &&
-                stmt.target is NameExpr &&
-                stmt.target.name == "contentDescription"
-            ) {
-                return renderValue(eval(stmt.value, lambda.env))
+            if (stmt is AssignStmt && stmt.target is NameExpr) {
+                val value = eval(stmt.value, lambda.env)
+                out[stmt.target.name] = if (value is Value.VStr) {
+                    PropValue.Str(value.value).render()
+                } else {
+                    renderValue(value)
+                }
             }
         }
-        return null
+        return out
     }
 
     // ---------------------------------------------------------------
@@ -1680,6 +2603,19 @@ internal class Evaluator(
         when (target) {
             is Value.VLambda -> invokeLambda(target, positional, span)
             is Value.VFunction -> callFunction(target, positional, span, named)
+            is Value.VClass -> {
+                val fields = LinkedHashMap<String, Value>()
+                target.decl.properties.forEachIndexed { index, property ->
+                    fields[property.name] = named?.value(property.name, index)
+                        ?: positional.getOrNull(index)
+                        ?: property.defaultValue?.let { eval(it, target.env) }
+                        ?: throw EvalException(
+                            "missing argument '${property.name}' for '${target.decl.name}(...)'",
+                            span,
+                        )
+                }
+                Value.VInstance(target.decl.name, fields)
+            }
             is Value.VRoot -> when (target.path) {
                 "Color" -> throw EvalException("Color needs a literal or Color.<Name>", span)
                 else -> Value.VEnum(target.path)
@@ -1852,6 +2788,27 @@ internal class Evaluator(
         if (op == "+" && (left is Value.VStr || right is Value.VStr)) {
             return Value.VStr(renderValue(left) + renderValue(right))
         }
+        if (left is Value.VOffset || right is Value.VOffset) {
+            val a = (left as? Value.VOffset)?.value
+            val b = (right as? Value.VOffset)?.value
+            return when {
+                op == "+" && a != null && b != null -> Value.VOffset(a + b)
+                op == "-" && a != null && b != null -> Value.VOffset(a - b)
+                op == "*" && a != null -> Value.VOffset(a * doubleOf(right, span))
+                op == "*" && b != null -> Value.VOffset(b * doubleOf(left, span))
+                op == "/" && a != null -> Value.VOffset(a / doubleOf(right, span))
+                else -> throw EvalException("operator '$op' not supported for Offset", span)
+            }
+        }
+        if (left is Value.VSize && (op == "*" || op == "/")) {
+            val factor = doubleOf(right, span)
+            val scaled = if (op == "*") {
+                DrawSize(left.value.width * factor, left.value.height * factor)
+            } else {
+                DrawSize(left.value.width / factor, left.value.height / factor)
+            }
+            return Value.VSize(scaled)
+        }
         if (op == "+" && left is Value.VList) {
             val items = left.items.toMutableList()
             if (right is Value.VList) items += right.items else items += right
@@ -1940,6 +2897,10 @@ internal class Evaluator(
                 left.items.zip(right.items).all { (a, b) -> valuesEqual(a, b) }
         left is Value.VState -> valuesEqual(left.value, right)
         right is Value.VState -> valuesEqual(left, right.value)
+        left is Value.VInstance && right is Value.VInstance ->
+            left.className == right.className &&
+                left.fields.keys == right.fields.keys &&
+                left.fields.all { (key, value) -> valuesEqual(value, right.fields.getValue(key)) }
         else -> left == right
     }
 
@@ -1965,6 +2926,15 @@ internal class Evaluator(
         is Value.VAnnotated -> "AnnotatedString"
         is Value.VLambda -> "lambda"
         is Value.VFunction -> "function"
+        is Value.VOffset -> "Offset"
+        is Value.VSize -> "Size"
+        is Value.VCornerRadius -> "CornerRadius"
+        is Value.VDrawStyle -> "DrawStyle"
+        is Value.VPath -> "Path"
+        is Value.VPickerState -> "${value.kind}State"
+        is Value.VClass -> "class ${value.decl.name}"
+        is Value.VInstance -> value.className
+        Value.VScope -> "CoroutineScope"
     }
 
     internal fun renderValue(value: Value): String = when (value) {
@@ -1991,6 +2961,18 @@ internal class Evaluator(
         is Value.VAnnotated -> value.text.toString()
         is Value.VLambda -> "<lambda>"
         is Value.VFunction -> "<function ${value.decl.name}>"
+        is Value.VOffset -> value.value.toString()
+        is Value.VSize -> value.value.toString()
+        is Value.VCornerRadius -> value.value.toString()
+        is Value.VDrawStyle -> value.value.render()
+        is Value.VPath -> "Path(${value.segments.size} segments)"
+        is Value.VPickerState -> "${value.kind}State"
+        is Value.VClass -> "class ${value.decl.name}"
+        is Value.VInstance -> value.fields.entries.joinToString(
+            prefix = "${value.className}(",
+            postfix = ")",
+        ) { "${it.key}=${renderValue(it.value)}" }
+        Value.VScope -> "CoroutineScope"
     }
 
     internal fun propOf(value: Value): PropValue = when (value) {
@@ -2014,6 +2996,9 @@ internal class Evaluator(
         is Value.VMap -> PropValue.Str(renderValue(value))
         is Value.VLambda -> PropValue.EnumVal("<lambda>")
         is Value.VFunction -> PropValue.EnumVal("<function>")
+        is Value.VPickerState -> PropValue.EnumVal("${value.kind}State")
+        is Value.VInstance -> PropValue.Str(renderValue(value))
+        else -> PropValue.Str(renderValue(value))
     }
 
     /**
@@ -2023,6 +3008,8 @@ internal class Evaluator(
      */
     internal inner class ArgBag(private val entries: List<Pair<String?, Value>>) {
         val size: Int get() = entries.size
+
+        fun entries(): List<Pair<String?, Value>> = entries
 
         fun positionalValues(): List<Value> = entries.filter { it.first == null }.map { it.second }
         fun positionalCount(): Int = entries.count { it.first == null }
@@ -2146,6 +3133,28 @@ internal class Evaluator(
             "ToggleableState", "TooltipDefaults", "FontStyle", "FontFamily",
             "TextDecoration", "TextOverflow", "KeyboardType", "ImeAction",
             "ContentScale", "SnackbarDuration", "DrawerValue",
+            "Offset", "Size", "CornerRadius", "StrokeCap", "PointMode",
+            "Fill", "WindowInsets", "RepeatMode", "Dispatchers", "Role",
+            "TopAppBarDefaults", "Brush", "SolidColor",
+        )
+
+        /** Path-builder calls resolved against the active builder. */
+        val PATH_FUNCTIONS = setOf(
+            "moveTo",
+            "lineTo",
+            "quadraticBezierTo",
+            "quadraticTo",
+            "cubicTo",
+            "addRect",
+            "addOval",
+            "close",
+        )
+
+        /** Draw-scope calls recorded into the active [DrawRecorder]. */
+        val DRAW_FUNCTIONS = setOf(
+            "drawRect", "drawCircle", "drawLine", "drawRoundRect", "drawOval",
+            "drawArc", "drawPoints", "drawPath", "drawImage", "drawText",
+            "translate", "rotate", "scale",
         )
 
         /** Capitalised names that are generic even under the strict policy. */
@@ -2181,11 +3190,18 @@ internal class Evaluator(
             "PermanentDrawerSheet", "NavigationDrawerItem",
             "PrimaryTabRow", "SecondaryTabRow", "ScrollableTabRow",
             "PrimaryScrollableTabRow", "SecondaryScrollableTabRow",
-            // Feedback / overlays / pickers (stateful ones are placeholders:
-            // the node and its props render, interaction is not simulated)
+            // Feedback / overlays / pickers (pickers and Canvas carry
+            // real extracted state / recorded commands; interaction is
+            // still not simulated)
             "Snackbar", "SnackbarHost", "TooltipBox", "PlainTooltip",
             "RichTooltip", "DatePicker", "DatePickerDialog", "TimePicker",
-            "DateRangePicker", "Canvas", "AndroidView", "SubcomposeLayout",
+            "DateRangePicker", "TimeInput", "Canvas", "AndroidView",
+            "SubcomposeLayout", "Layout",
+            // Toggle buttons, tabs, swipe, secure fields
+            "IconToggleButton", "FilledIconToggleButton",
+            "FilledTonalIconToggleButton", "OutlinedIconToggleButton",
+            "LeadingIconTab", "SwipeToDismissBox",
+            "SecureTextField", "OutlinedSecureTextField",
         )
     }
 }
@@ -2202,5 +3218,9 @@ internal fun UiNode.withModifiers(newModifiers: List<ModifierSpec>): UiNode = wh
     is UiNode.Card -> copy(modifiers = newModifiers)
     is UiNode.Surface -> copy(modifiers = newModifiers)
     is UiNode.Divider -> copy(modifiers = newModifiers)
+    is UiNode.Canvas -> copy(modifiers = newModifiers)
+    is UiNode.DatePicker -> copy(modifiers = newModifiers)
+    is UiNode.DateRangePicker -> copy(modifiers = newModifiers)
+    is UiNode.TimePicker -> copy(modifiers = newModifiers)
     is UiNode.Generic -> copy(modifiers = newModifiers)
 }

@@ -214,6 +214,34 @@ public class ModifierBuilder {
     public fun animateContentSize(): ModifierBuilder = apply { specs += ModifierSpec.AnimateContentSize }
     public fun blur(radius: Dp): ModifierBuilder = apply { specs += ModifierSpec.Blur(radius) }
     public fun focusable(): ModifierBuilder = apply { specs += ModifierSpec.Focusable }
+    public fun clearAndSetSemantics(contentDescription: String?): ModifierBuilder =
+        apply { specs += ModifierSpec.ClearAndSetSemantics(contentDescription) }
+    public fun onSizeChanged(): ModifierBuilder = apply { specs += ModifierSpec.OnSizeChanged }
+    public fun onGloballyPositioned(): ModifierBuilder = apply { specs += ModifierSpec.OnGloballyPositioned }
+    public fun selectableGroup(): ModifierBuilder = apply { specs += ModifierSpec.SelectableGroup }
+    public fun progressSemantics(value: Double? = null): ModifierBuilder =
+        apply { specs += ModifierSpec.ProgressSemantics(value) }
+    public fun nestedScroll(): ModifierBuilder = apply { specs += ModifierSpec.NestedScroll }
+    public fun anchoredDraggable(orientation: String = "Orientation.Vertical"): ModifierBuilder =
+        apply { specs += ModifierSpec.AnchoredDraggable(orientation) }
+    public fun hoverable(): ModifierBuilder = apply { specs += ModifierSpec.Hoverable }
+    public fun bringIntoViewRequester(): ModifierBuilder = apply { specs += ModifierSpec.BringIntoViewRequester }
+    public fun focusProperties(properties: Map<String, String> = emptyMap()): ModifierBuilder =
+        apply { specs += ModifierSpec.FocusProperties(properties) }
+    public fun focusRequester(): ModifierBuilder = apply { specs += ModifierSpec.FocusRequester }
+    public fun onFocusChanged(): ModifierBuilder = apply { specs += ModifierSpec.OnFocusChanged }
+    public fun onPreviewKeyEvent(): ModifierBuilder = apply { specs += ModifierSpec.OnPreviewKeyEvent }
+    public fun windowInsetsPadding(insets: String? = null): ModifierBuilder =
+        apply { specs += ModifierSpec.WindowInsetsPadding("windowInsetsPadding", insets) }
+    public fun statusBarsPadding(): ModifierBuilder =
+        apply { specs += ModifierSpec.WindowInsetsPadding("statusBarsPadding") }
+    public fun imePadding(): ModifierBuilder = apply { specs += ModifierSpec.WindowInsetsPadding("imePadding") }
+    public fun drawBehind(commands: List<DrawCommand>): ModifierBuilder =
+        apply { specs += ModifierSpec.DrawBehind(commands) }
+    public fun drawWithContent(commands: List<DrawCommand>): ModifierBuilder =
+        apply { specs += ModifierSpec.DrawWithContent(commands) }
+    public fun drawWithCache(commands: List<DrawCommand>): ModifierBuilder =
+        apply { specs += ModifierSpec.DrawWithCache(commands) }
     public fun clickable(onClick: () -> Unit): ModifierBuilder = apply {
         // Re-keyed by ComposeScope when the node is emitted.
         specs += ModifierSpec.Clickable(PENDING_CLICK)
@@ -445,6 +473,52 @@ public class ComposeScope internal constructor(private val registry: DslClickReg
             children = childScope(content),
             modifiers = modifier?.build() ?: emptyList(),
             props = props,
+        ),
+        modifier,
+    )
+
+    /** `Canvas` with already-recorded [commands] in [declaredSize] space. */
+    public fun canvas(
+        commands: List<DrawCommand>,
+        declaredSize: DrawSize = DrawSize.DEFAULT,
+        modifier: ModifierBuilder? = null,
+    ): UiNode = emit(
+        UiNode.Canvas(
+            commands = commands,
+            declaredSize = declaredSize,
+            modifiers = modifier?.build() ?: emptyList(),
+        ),
+        modifier,
+    )
+
+    /** `DatePicker` with extracted initial state (nulls = declared default). */
+    public fun datePicker(
+        selectedDateMillis: Long? = null,
+        displayedMonthMillis: Long? = null,
+        modifier: ModifierBuilder? = null,
+    ): UiNode = emit(
+        UiNode.DatePicker(
+            selectedDateMillis = selectedDateMillis,
+            displayedMonthMillis = displayedMonthMillis,
+            modifiers = modifier?.build() ?: emptyList(),
+        ),
+        modifier,
+    )
+
+    /** `TimePicker`/`TimeInput` with extracted initial state. */
+    public fun timePicker(
+        hour: Int? = null,
+        minute: Int? = null,
+        is24Hour: Boolean = true,
+        variant: String = "TimePicker",
+        modifier: ModifierBuilder? = null,
+    ): UiNode = emit(
+        UiNode.TimePicker(
+            hour = hour,
+            minute = minute,
+            is24Hour = is24Hour,
+            variant = variant,
+            modifiers = modifier?.build() ?: emptyList(),
         ),
         modifier,
     )

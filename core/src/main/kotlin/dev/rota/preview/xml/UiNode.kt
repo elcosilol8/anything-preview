@@ -79,6 +79,93 @@ public data class ConstraintParams(
     )
 }
 
+/**
+ * Rules for one child of a [RelativeNode], mirroring `RelativeLayout.LayoutParams`.
+ * Sibling targets are ids; a `null` target means the rule was not declared.
+ * Start/end are resolved as left/right (previews assume LTR, like margins).
+ */
+public data class RelativeParams(
+    public val below: String? = null,
+    public val above: String? = null,
+    public val toStartOf: String? = null,
+    public val toEndOf: String? = null,
+    public val toLeftOf: String? = null,
+    public val toRightOf: String? = null,
+    public val alignTop: String? = null,
+    public val alignBottom: String? = null,
+    public val alignStart: String? = null,
+    public val alignEnd: String? = null,
+    public val alignLeft: String? = null,
+    public val alignRight: String? = null,
+    public val alignBaseline: String? = null,
+    public val alignParentTop: Boolean = false,
+    public val alignParentBottom: Boolean = false,
+    public val alignParentStart: Boolean = false,
+    public val alignParentEnd: Boolean = false,
+    public val alignParentLeft: Boolean = false,
+    public val alignParentRight: Boolean = false,
+    public val centerInParent: Boolean = false,
+    public val centerHorizontal: Boolean = false,
+    public val centerVertical: Boolean = false,
+    /** `layout_alignWithParentIfMissing`: fall back to the parent edge. */
+    public val alignWithParentIfMissing: Boolean = false,
+) {
+    public val hasHorizontalRule: Boolean
+        get() = toStartOf != null ||
+            toEndOf != null ||
+            toLeftOf != null ||
+            toRightOf != null ||
+            alignStart != null ||
+            alignEnd != null ||
+            alignLeft != null ||
+            alignRight != null ||
+            alignParentStart ||
+            alignParentEnd ||
+            alignParentLeft ||
+            alignParentRight ||
+            centerInParent ||
+            centerHorizontal
+
+    public val hasVerticalRule: Boolean
+        get() = below != null ||
+            above != null ||
+            alignTop != null ||
+            alignBottom != null ||
+            alignBaseline != null ||
+            alignParentTop ||
+            alignParentBottom ||
+            centerInParent ||
+            centerVertical
+
+    public fun targets(): List<String> = listOfNotNull(
+        below, above, toStartOf, toEndOf, toLeftOf, toRightOf,
+        alignTop, alignBottom, alignStart, alignEnd, alignLeft, alignRight, alignBaseline,
+    )
+}
+
+/**
+ * Child params declared by `CoordinatorLayout`, `CollapsingToolbarLayout`
+ * and `AppBarLayout` (`layout_anchor`, `layout_behavior`,
+ * `layout_collapseMode`, `layout_scrollFlags`, …). The anchor is resolved
+ * for real by the layout engine; behavior/scroll semantics are recorded by
+ * name only — a static preview has no scroll position to simulate.
+ */
+public data class CoordinatorParams(
+    /** Sibling id from `layout_anchor`, when declared. */
+    public val anchorId: String? = null,
+    /** `layout_anchorGravity`; `null` means the CoordinatorLayout default (center). */
+    public val anchorGravity: Gravity? = null,
+    /** Simple name of `app:layout_behavior`, e.g. `AppBarLayout$ScrollingViewBehavior`. */
+    public val behavior: String? = null,
+    /** `layout_insetEdge` as written: `top`, `bottom`, `start`, … */
+    public val insetEdge: String? = null,
+    /** `layout_collapseMode` as written: `pin`, `parallax` or `none`. */
+    public val collapseMode: String? = null,
+    public val collapseParallaxMultiplier: Float = 0.5f,
+    /** `layout_scrollFlags` as written, e.g. `scroll|exitUntilCollapsed`. */
+    public val scrollFlags: String? = null,
+)
+
 public data class LayoutParams(
     public val width: Dimension = Dimension.WrapContent,
     public val height: Dimension = Dimension.WrapContent,
@@ -101,6 +188,10 @@ public data class LayoutParams(
     public val layoutColumnWeight: Float = 0f,
     /** `layout_rowWeight` in a [GridLayoutNode]; `0f` = fixed row. */
     public val layoutRowWeight: Float = 0f,
+    /** Present when the parent is a [RelativeNode]. */
+    public val relative: RelativeParams? = null,
+    /** Present under Coordinator/Collapsing/AppBar parents when declared. */
+    public val coordinator: CoordinatorParams? = null,
 ) {
     public companion object {
         public val WRAP: LayoutParams = LayoutParams()
@@ -330,10 +421,13 @@ public data class CardNode(
 public enum class RecyclerKind { RECYCLER, LIST, GRID }
 
 /**
- * `RecyclerView` placeholder: adapter items are not inflated (they need code),
- * so the node carries the declared layout-manager properties and the
- * `tools:listitem` layout name when present. Legacy `ListView`/`GridView`
- * map here as a declared degradation ([RecyclerKind.LIST]/[RecyclerKind.GRID]).
+ * Adapter-list placeholder: `RecyclerView`, `ListView` and `GridView` share
+ * this typed node because none of them can inflate adapter items at preview
+ * time (they need code). The node carries every declared property that
+ * shapes the placeholder — layout manager/span/item layout for
+ * [RecyclerKind.RECYCLER], divider/choice mode for [RecyclerKind.LIST],
+ * column count/spacing for [RecyclerKind.GRID] — so each tag previews as
+ * itself instead of as an anonymous box.
  */
 public data class RecyclerNode(
     override val id: String? = null,
@@ -348,6 +442,18 @@ public data class RecyclerNode(
     public val reverseLayout: Boolean = false,
     /** Layout name from `tools:listitem`, when declared. */
     public val itemLayout: String? = null,
+    /** `android:dividerHeight` of a [RecyclerKind.LIST], in dp. */
+    public val dividerHeightDp: Float = 0f,
+    /** `android:numColumns` of a [RecyclerKind.GRID]; -1 means `auto_fit`. */
+    public val numColumns: Int = 1,
+    /** `android:choiceMode` as written: `none`, `singleChoice`, `multipleChoice`. */
+    public val choiceMode: String = "none",
+    /** `android:horizontalSpacing` of a [RecyclerKind.GRID], in dp. */
+    public val horizontalSpacingDp: Float = 0f,
+    /** `android:verticalSpacing` of a [RecyclerKind.GRID], in dp. */
+    public val verticalSpacingDp: Float = 0f,
+    /** `android:columnWidth` of a [RecyclerKind.GRID] (`auto_fit`), in dp. */
+    public val columnWidthDp: Float = 0f,
 ) : UiNode {
     override val debugName: String get() = when (kind) {
         RecyclerKind.RECYCLER -> "RecyclerView"
@@ -721,3 +827,390 @@ public fun UiNode.walk(): Sequence<UiNode> = sequence {
 public fun UiNode.findById(id: String): UiNode? = walk().firstOrNull { it.id == id }
 
 public fun UiNode.countNodes(): Int = walk().count()
+
+// ---------------------------------------------------------------------------
+// Relative / drawer / coordinator containers
+// ---------------------------------------------------------------------------
+
+/**
+ * `RelativeLayout`: children carry [RelativeParams] in their
+ * [LayoutParams.relative] and the layout engine resolves the sibling/parent
+ * rules for real (dependency order, cycles broken and diagnosed at
+ * interpretation time).
+ */
+public data class RelativeNode(
+    override val id: String? = null,
+    override val common: CommonProps = CommonProps(),
+    override val layoutParams: LayoutParams = LayoutParams.WRAP,
+    override val span: SourceSpan? = null,
+    override val children: List<UiNode> = emptyList(),
+) : ContainerNode {
+    override val debugName: String get() = "RelativeLayout"
+}
+
+/**
+ * `DrawerLayout`: the child with `layout_gravity="start"|"end"` is the
+ * drawer, the rest is the main content. The drawer previews as an overlay
+ * at its declared width. [openDrawer] comes from `tools:openDrawer`:
+ * `null` shows every drawer as an overlay (preview convention so the drawer
+ * content is visible), `"start"`/`"end"` shows only that side and parks the
+ * other off-canvas, `"none"` parks all of them.
+ */
+public data class DrawerNode(
+    override val id: String? = null,
+    override val common: CommonProps = CommonProps(),
+    override val layoutParams: LayoutParams = LayoutParams.WRAP,
+    override val span: SourceSpan? = null,
+    public val openDrawer: String? = null,
+    /** `app:scrimColor` shown over the main content behind an open drawer. */
+    public val scrimColor: ColorValue? = null,
+    override val children: List<UiNode> = emptyList(),
+) : ContainerNode {
+    override val debugName: String get() = "DrawerLayout"
+
+    /** Children that are drawers (declared `layout_gravity` start/end). */
+    public val drawerChildren: List<UiNode> get() = children.filter { it.isDrawerChild }
+
+    /** Children that are main content (no drawer gravity). */
+    public val mainChildren: List<UiNode> get() = children.filterNot { it.isDrawerChild }
+}
+
+/** `true` when this node's `layout_gravity` makes it a [DrawerNode] drawer. */
+public val UiNode.isDrawerChild: Boolean
+    get() = layoutParams.gravity?.horizontal.let {
+        it == HorizontalAlignment.START || it == HorizontalAlignment.END
+    } &&
+        layoutParams.gravity?.vertical == VerticalAlignment.TOP
+
+/** Which edge a drawer child attaches to: `"start"`, `"end"` or `null`. */
+public val UiNode.drawerEdge: String?
+    get() = when {
+        !isDrawerChild -> null
+        layoutParams.gravity?.horizontal == HorizontalAlignment.END -> "end"
+        else -> "start"
+    }
+
+/**
+ * `CoordinatorLayout`: children stack frame-style, `layout_anchor` children
+ * are positioned against their anchor sibling by `layout_anchorGravity`,
+ * and `layout_behavior` names are recorded in [CoordinatorParams]. Scroll
+ * behaviors are not simulated — there is no scroll position at preview time.
+ */
+public data class CoordinatorNode(
+    override val id: String? = null,
+    override val common: CommonProps = CommonProps(),
+    override val layoutParams: LayoutParams = LayoutParams.WRAP,
+    override val span: SourceSpan? = null,
+    /** `app:statusBarBackground`, when declared as a color. */
+    public val statusBarBackground: ColorValue? = null,
+    override val children: List<UiNode> = emptyList(),
+) : ContainerNode {
+    override val debugName: String get() = "CoordinatorLayout"
+}
+
+/**
+ * `CollapsingToolbarLayout` in its expanded state: children stack
+ * frame-style (the pinned toolbar and the parallax backdrop coincide, as
+ * they do before any scroll), the declared [title] and scrims are carried
+ * for the renderer, and each child's `layout_collapseMode` is recorded in
+ * [CoordinatorParams]. The collapse animation itself is not simulated.
+ */
+public data class CollapsingToolbarNode(
+    override val id: String? = null,
+    override val common: CommonProps = CommonProps(),
+    override val layoutParams: LayoutParams = LayoutParams.WRAP,
+    override val span: SourceSpan? = null,
+    public val title: String? = null,
+    /** `app:contentScrim` color shown once collapsed, when declared. */
+    public val contentScrim: ColorValue? = null,
+    /** `app:statusBarScrim` color, when declared. */
+    public val statusBarScrim: ColorValue? = null,
+    public val scrimAnimationDurationMs: Int = 600,
+    /** `app:expandedTitleGravity` as written, e.g. `bottom|start`. */
+    public val expandedTitleGravity: Gravity? = null,
+    override val children: List<UiNode> = emptyList(),
+) : ContainerNode {
+    override val debugName: String get() = "CollapsingToolbarLayout"
+}
+
+// ---------------------------------------------------------------------------
+// Search / web / video leaves
+// ---------------------------------------------------------------------------
+
+/** `SearchView` / AppCompat `SearchView`: query field with its chrome props. */
+public data class SearchViewNode(
+    override val id: String? = null,
+    override val common: CommonProps = CommonProps(),
+    override val layoutParams: LayoutParams = LayoutParams.WRAP,
+    override val span: SourceSpan? = null,
+    public val queryHint: String? = null,
+    /** Initial query from `tools:query` (or `android:query`), when declared. */
+    public val query: String = "",
+    public val iconifiedByDefault: Boolean = true,
+    public val submitButtonEnabled: Boolean = false,
+    /** `android:maxWidth` cap for the expanded field, in dp; 0 = uncapped. */
+    public val maxWidthDp: Float = 0f,
+    public val style: TextStyleProps = TextStyleProps(),
+) : UiNode {
+    override val debugName: String get() = "SearchView"
+
+    /** Collapsed to just the search icon (iconified and nothing typed). */
+    public val isIconified: Boolean get() = iconifiedByDefault && query.isEmpty()
+}
+
+/**
+ * `WebView` placeholder: web content needs a browser engine, so the node
+ * carries the declared URL (`tools:url`, falling back to a URL-shaped
+ * `android:src`) and the renderer draws browser chrome around it.
+ */
+public data class WebViewNode(
+    override val id: String? = null,
+    override val common: CommonProps = CommonProps(),
+    override val layoutParams: LayoutParams = LayoutParams.WRAP,
+    override val span: SourceSpan? = null,
+    public val url: String? = null,
+    /** `android:initialScale` percent; 0 means the WebView default. */
+    public val initialScale: Int = 0,
+) : UiNode {
+    override val debugName: String get() = "WebView"
+
+    /** Host part of [url] for the address bar, or `null` when unknown. */
+    public val host: String?
+        get() = url?.substringAfter("://", "")?.substringBefore('/')?.substringBefore('?')
+            ?.takeIf { it.isNotEmpty() }
+}
+
+/**
+ * `VideoView` placeholder: playback needs a media engine, so the node
+ * carries the declared source (`tools:src`/`android:src` as written) and
+ * the renderer draws the video surface with transport controls.
+ */
+public data class VideoViewNode(
+    override val id: String? = null,
+    override val common: CommonProps = CommonProps(),
+    override val layoutParams: LayoutParams = LayoutParams.WRAP,
+    override val span: SourceSpan? = null,
+    public val source: String? = null,
+) : UiNode {
+    override val debugName: String get() = "VideoView"
+
+    /** File name part of [source] for the surface label, when present. */
+    public val sourceLabel: String?
+        get() = source?.substringAfterLast('/')?.takeIf { it.isNotEmpty() }
+}
+
+// ---------------------------------------------------------------------------
+// Date / time pickers
+// ---------------------------------------------------------------------------
+
+/**
+ * A calendar date with the arithmetic a picker preview needs (month
+ * lengths, weekday of the 1st, week rows). Pure integer math, so results
+ * are identical on every machine and no clock is consulted: a picker with
+ * no declared date stays dateless instead of showing "today".
+ */
+public data class PreviewDate(
+    public val year: Int,
+    /** 1..12. */
+    public val month: Int,
+    /** 1..[daysInMonth]. */
+    public val day: Int,
+) {
+    init {
+        require(month in 1..12) { "month $month out of range" }
+        require(day in 1..daysInMonth(year, month)) { "day $day out of range for $year-$month" }
+    }
+
+    public val daysInMonth: Int get() = daysInMonth(year, month)
+
+    /** Weekday of this date, 1 = Sunday .. 7 = Saturday (Calendar style). */
+    public val dayOfWeek: Int get() = weekdayOf(year, month, day)
+
+    /** Weekday of the 1st of this month, 1 = Sunday .. 7 = Saturday. */
+    public val firstWeekdayOfMonth: Int get() = weekdayOf(year, month, 1)
+
+    /**
+     * Week rows for a calendar grid whose first column is [firstDayOfWeek]
+     * (1 = Sunday .. 7 = Saturday). Cells outside the month are `null`.
+     */
+    public fun weeks(firstDayOfWeek: Int = 1): List<List<Int?>> {
+        val first = firstDayOfWeek.coerceIn(1, 7)
+        val leadingBlanks = (firstWeekdayOfMonth - first + 7) % 7
+        val cells = List<Int?>(leadingBlanks) { null } + (1..daysInMonth).toList()
+        return cells.chunked(7).map { week -> week + List(7 - week.size) { null } }
+    }
+
+    /** `2026-12-31` form, for dumps and labels. */
+    public fun toIsoString(): String = "%04d-%02d-%02d".format(java.util.Locale.ROOT, year, month, day)
+
+    public companion object {
+        public fun isLeapYear(year: Int): Boolean = year % 4 == 0 && (year % 100 != 0 || year % 400 == 0)
+
+        public fun daysInMonth(year: Int, month: Int): Int = when (month) {
+            1, 3, 5, 7, 8, 10, 12 -> 31
+            4, 6, 9, 11 -> 30
+            2 -> if (isLeapYear(year)) 29 else 28
+            else -> 0
+        }
+
+        /** Sakamoto's algorithm; 1 = Sunday .. 7 = Saturday. */
+        public fun weekdayOf(year: Int, month: Int, day: Int): Int {
+            val offsets = intArrayOf(0, 3, 2, 5, 0, 3, 5, 1, 4, 6, 2, 4)
+            val adjustedYear = if (month < 3) year - 1 else year
+            val sundayZero = (
+                adjustedYear + adjustedYear / 4 - adjustedYear / 100 +
+                    adjustedYear / 400 + offsets[month - 1] + day
+                ) % 7
+            return sundayZero + 1
+        }
+
+        /**
+         * Parses the two date spellings layouts use: ISO `yyyy-MM-dd`
+         * (`tools:date`) and Android's `MM/dd/yyyy` (`android:minDate`,
+         * `CalendarView`'s `android:date`). `null` when unparseable or the
+         * day does not exist in that month.
+         */
+        public fun parseOrNull(raw: String): PreviewDate? {
+            val value = raw.trim()
+            val iso = ISO_DATE.matchEntire(value)
+            val us = US_DATE.matchEntire(value)
+            val (year, month, day) = when {
+                iso != null -> Triple(
+                    iso.groupValues[1].toInt(),
+                    iso.groupValues[2].toInt(),
+                    iso.groupValues[3].toInt(),
+                )
+                us != null -> Triple(
+                    us.groupValues[3].toInt(),
+                    us.groupValues[1].toInt(),
+                    us.groupValues[2].toInt(),
+                )
+                else -> return null
+            }
+            if (month !in 1..12 || day !in 1..daysInMonth(year, month)) return null
+            return PreviewDate(year, month, day)
+        }
+
+        private val ISO_DATE = Regex("""(\d{4})-(\d{1,2})-(\d{1,2})""")
+        private val US_DATE = Regex("""(\d{1,2})/(\d{1,2})/(\d{4})""")
+    }
+}
+
+public enum class DatePickerMode { CALENDAR, SPINNER }
+
+/**
+ * `DatePicker`: initial date from `tools:date`/`android:date` when declared
+ * (otherwise dateless — the preview does not invent "today"), mode from
+ * `android:datePickerMode`, bounds from `android:minDate`/`maxDate`.
+ */
+public data class DatePickerNode(
+    override val id: String? = null,
+    override val common: CommonProps = CommonProps(),
+    override val layoutParams: LayoutParams = LayoutParams.WRAP,
+    override val span: SourceSpan? = null,
+    public val date: PreviewDate? = null,
+    public val mode: DatePickerMode = DatePickerMode.CALENDAR,
+    public val minDate: PreviewDate? = null,
+    public val maxDate: PreviewDate? = null,
+    public val startYear: Int? = null,
+    public val endYear: Int? = null,
+    public val calendarViewShown: Boolean = true,
+    public val spinnersShown: Boolean = true,
+) : UiNode {
+    override val debugName: String get() = "DatePicker"
+}
+
+public enum class TimePickerMode { CLOCK, SPINNER }
+
+/**
+ * `TimePicker`: initial time from `tools:time="HH:mm"` (or
+ * `android:hour`/`android:minute`) when declared, mode from
+ * `android:timePickerMode`, 24-hour display from `android:is24HourView`.
+ */
+public data class TimePickerNode(
+    override val id: String? = null,
+    override val common: CommonProps = CommonProps(),
+    override val layoutParams: LayoutParams = LayoutParams.WRAP,
+    override val span: SourceSpan? = null,
+    /** 0..23, or `null` when no initial time was declared. */
+    public val hour: Int? = null,
+    /** 0..59, or `null` when no initial time was declared. */
+    public val minute: Int? = null,
+    public val is24HourView: Boolean = false,
+    public val mode: TimePickerMode = TimePickerMode.CLOCK,
+) : UiNode {
+    override val debugName: String get() = "TimePicker"
+
+    /** Hour as shown on a 12-hour clock face (1..12), when declared. */
+    public val hour12: Int? get() = hour?.let { ((it + 11) % 12) + 1 }
+
+    /** `true` for PM, `false` for AM, `null` when no time was declared. */
+    public val isPm: Boolean? get() = hour?.let { it >= 12 }
+
+    /** `14:05` / `2:05 PM` label, or `null` when no time was declared. */
+    public fun timeLabel(): String? {
+        val h = hour ?: return null
+        val m = minute ?: 0
+        return if (is24HourView) {
+            "%02d:%02d".format(java.util.Locale.ROOT, h, m)
+        } else {
+            "%d:%02d %s".format(java.util.Locale.ROOT, hour12, m, if (isPm == true) "PM" else "AM")
+        }
+    }
+}
+
+/**
+ * `CalendarView`: month grid for the declared `android:date` (dateless
+ * otherwise), first column from `android:firstDayOfWeek` (1 = Sunday).
+ */
+public data class CalendarViewNode(
+    override val id: String? = null,
+    override val common: CommonProps = CommonProps(),
+    override val layoutParams: LayoutParams = LayoutParams.WRAP,
+    override val span: SourceSpan? = null,
+    public val date: PreviewDate? = null,
+    public val firstDayOfWeek: Int = 1,
+    public val minDate: PreviewDate? = null,
+    public val maxDate: PreviewDate? = null,
+    public val showWeekNumber: Boolean = false,
+) : UiNode {
+    override val debugName: String get() = "CalendarView"
+}
+
+/**
+ * `NumberPicker`: wheel over `[minValue, maxValue]`; the selected value
+ * comes from `tools:value`/`android:value` and defaults to [minValue],
+ * matching the widget. [wrapSelectorWheel] is `android:wrapSelectorWheel`.
+ */
+public data class NumberPickerNode(
+    override val id: String? = null,
+    override val common: CommonProps = CommonProps(),
+    override val layoutParams: LayoutParams = LayoutParams.WRAP,
+    override val span: SourceSpan? = null,
+    public val minValue: Int = 0,
+    public val maxValue: Int = 100,
+    public val value: Int = 0,
+    public val wrapSelectorWheel: Boolean = true,
+) : UiNode {
+    override val debugName: String get() = "NumberPicker"
+
+    /**
+     * The [count] values visible on the wheel centered on [value], wrapping
+     * around the range when [wrapSelectorWheel] and clamping (with `null`
+     * blanks past the ends) when not.
+     */
+    public fun visibleValues(count: Int = 5): List<Int?> {
+        require(count > 0) { "count must be positive" }
+        val range = maxValue - minValue + 1
+        if (range <= 0) return List(count) { null }
+        val half = count / 2
+        return (-half until count - half).map { offset ->
+            val candidate = value + offset
+            when {
+                candidate in minValue..maxValue -> candidate
+                wrapSelectorWheel -> minValue + Math.floorMod(candidate - minValue, range)
+                else -> null
+            }
+        }
+    }
+}

@@ -87,7 +87,47 @@ private fun UiNode.dumpInto(out: StringBuilder, depth: Int) {
             guide.beginDp?.let { out.append(" begin=").append(it.fmt()).append("dp") }
         }
         is ViewStubNode -> inflatedLayout?.let { out.append(" layout=@layout/").append(it) }
+        is RelativeNode -> Unit
+        is DrawerNode -> openDrawer?.let { out.append(" openDrawer=").append(it) }
+        is CoordinatorNode -> Unit
+        is CollapsingToolbarNode -> title?.let {
+            out.append(" title=\"").append(it.escapeForDump()).append('"')
+        }
+        is SearchViewNode -> {
+            queryHint?.let { out.append(" queryHint=\"").append(it.escapeForDump()).append('"') }
+            if (query.isNotEmpty()) out.append(" query=\"").append(query.escapeForDump()).append('"')
+            if (isIconified) out.append(" iconified=true")
+        }
+        is WebViewNode -> {
+            url?.let { out.append(" url=").append(it) }
+            out.append(" (placeholder)")
+        }
+        is VideoViewNode -> {
+            source?.let { out.append(" src=").append(it) }
+            out.append(" (placeholder)")
+        }
+        is DatePickerNode -> {
+            out.append(" mode=").append(mode.name.lowercase())
+            date?.let { out.append(" date=").append(it.toIsoString()) }
+        }
+        is TimePickerNode -> {
+            out.append(" mode=").append(mode.name.lowercase())
+            timeLabel()?.let { out.append(" time=").append(it) }
+        }
+        is CalendarViewNode -> date?.let { out.append(" date=").append(it.toIsoString()) }
+        is NumberPickerNode -> out.append(" value=").append(value)
+            .append(" range=").append(minValue).append("..").append(maxValue)
+            .append(if (wrapSelectorWheel) " wrap=true" else "")
         else -> Unit
+    }
+    layoutParams.relative?.let { rules ->
+        val declared = rules.targets()
+        if (declared.isNotEmpty()) out.append(" rules->").append(declared.joinToString(","))
+    }
+    layoutParams.coordinator?.let { params ->
+        params.anchorId?.let { out.append(" anchor=@id/").append(it) }
+        params.behavior?.let { out.append(" behavior=").append(it.substringAfterLast('.')) }
+        params.collapseMode?.let { out.append(" collapseMode=").append(it) }
     }
     out.append('\n')
     for (child in children) child.dumpInto(out, depth + 1)
@@ -150,6 +190,23 @@ private fun PlacedNode.writeJson(out: StringBuilder) {
         is SeekBarNode -> out.append(",\"progress\":").append(n.progress)
             .append(",\"max\":").append(n.max)
         is RatingBarNode -> out.append(",\"rating\":").append(n.rating.fmt())
+        is SearchViewNode -> n.queryHint?.let {
+            out.append(",\"queryHint\":").append(jsonString(it))
+        }
+        is WebViewNode -> n.url?.let { out.append(",\"url\":").append(jsonString(it)) }
+        is VideoViewNode -> n.source?.let { out.append(",\"src\":").append(jsonString(it)) }
+        is DatePickerNode -> n.date?.let {
+            out.append(",\"date\":").append(jsonString(it.toIsoString()))
+        }
+        is CalendarViewNode -> n.date?.let {
+            out.append(",\"date\":").append(jsonString(it.toIsoString()))
+        }
+        is TimePickerNode -> n.timeLabel()?.let {
+            out.append(",\"time\":").append(jsonString(it))
+        }
+        is NumberPickerNode -> out.append(",\"value\":").append(n.value)
+            .append(",\"minValue\":").append(n.minValue)
+            .append(",\"maxValue\":").append(n.maxValue)
         else -> Unit
     }
     if (children.isNotEmpty()) {

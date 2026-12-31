@@ -443,16 +443,21 @@ class XmlWidgetsTest {
                     android:layout_height="wrap_content" android:queryHint="Buscar" />
                 <ListView android:id="@+id/legacy" android:layout_width="match_parent"
                     android:layout_height="200dp" />
+                <fragment android:id="@+id/home" android:name="com.example.HomeFragment"
+                    android:layout_width="match_parent" android:layout_height="100dp" />
             </RelativeLayout>
             """.trimIndent(),
         )
-        assertTrue(preview.root is FrameNode, "RelativeLayout degrades to frame")
-        assertTrue(preview.root.findById("web") is UnknownNode)
-        assertEquals("Buscar", (preview.root.findById("search") as EditTextNode).hint)
+        // RelativeLayout, WebView, SearchView and ListView are typed nodes
+        // now; only the fragment class stays a declared degradation.
+        assertTrue(preview.root is RelativeNode, "RelativeLayout is a typed node")
+        assertTrue(preview.root.findById("web") is WebViewNode)
+        assertEquals("Buscar", (preview.root.findById("search") as SearchViewNode).queryHint)
         val legacy = preview.root.findById("legacy") as RecyclerNode
         assertEquals(RecyclerKind.LIST, legacy.kind)
+        assertTrue(preview.root.findById("home") is UnknownNode)
         val unknownTags = preview.diagnostics.filter { it.code == DiagnosticCode.UNKNOWN_TAG }
-        assertEquals(4, unknownTags.size, "each degradation announced: $unknownTags")
+        assertEquals(1, unknownTags.size, "only the fragment degradation announced: $unknownTags")
     }
 
     companion object {

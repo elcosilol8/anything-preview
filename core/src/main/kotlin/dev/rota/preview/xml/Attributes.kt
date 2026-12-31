@@ -8,6 +8,9 @@ package dev.rota.preview.xml
  * caller default. Every accessor records which attributes were consumed so
  * [reportUnknown] can flag typos (`android:layot_width`) as warnings.
  */
+/** Which container a child is being interpreted for; gates parent-specific params. */
+internal enum class LayoutParent { OTHER, CONSTRAINT, RELATIVE, COORDINATOR, COLLAPSING, APP_BAR }
+
 internal class AttributeReader(
     private val element: XmlElement,
     private val resolver: ResourceResolver,
@@ -239,7 +242,7 @@ internal class AttributeReader(
         elevationDp = dimensionDp("elevation", density),
     )
 
-    fun layoutParams(density: Density, parentIsConstraint: Boolean): LayoutParams {
+    fun layoutParams(density: Density, parent: LayoutParent): LayoutParams {
         val width = dimension("layout_width") ?: run {
             bag.warning(
                 DiagnosticCode.MISSING_ATTRIBUTE,
@@ -264,7 +267,13 @@ internal class AttributeReader(
             margin = margin(density),
             weight = float("layout_weight"),
             gravity = gravity("layout_gravity"),
-            constraint = if (parentIsConstraint) constraintParams(density) else null,
+            constraint = if (parent == LayoutParent.CONSTRAINT) constraintParams(density) else null,
+            relative = if (parent == LayoutParent.RELATIVE) relativeParams() else null,
+            coordinator = when (parent) {
+                LayoutParent.COORDINATOR, LayoutParent.COLLAPSING, LayoutParent.APP_BAR ->
+                    coordinatorParams()
+                else -> null
+            },
             layoutColumn = if (has("layout_column")) int("layout_column") else null,
             layoutRow = if (has("layout_row")) int("layout_row") else null,
             layoutColumnSpan = int("layout_columnSpan", 1).coerceAtLeast(1),
@@ -324,6 +333,82 @@ internal class AttributeReader(
         "spread_inside" -> ChainStyle.SPREAD_INSIDE
         "packed" -> ChainStyle.PACKED
         else -> ChainStyle.SPREAD
+    }
+
+    /** Sibling id target of a RelativeLayout rule (`@id/name`), or `null`. */
+    private fun relativeTarget(name: String): String? {
+        val value = rawString(name)?.trim() ?: return null
+        return ResourceRef.idName(value) ?: run {
+            bag.warning(
+                DiagnosticCode.INVALID_ATTRIBUTE_VALUE,
+                "relative rule target '$value' is not @id/name",
+                element.span,
+                path,
+            )
+            null
+        }
+    }
+
+    private fun relativeParams(): RelativeParams = RelativeParams(
+        below = relativeTarget("layout_below"),
+        above = relativeTarget("layout_above"),
+        toStartOf = relativeTarget("layout_toStartOf"),
+        toEndOf = relativeTarget("layout_toEndOf"),
+        toLeftOf = relativeTarget("layout_toLeftOf"),
+        toRightOf = relativeTarget("layout_toRightOf"),
+        alignTop = relativeTarget("layout_alignTop"),
+        alignBottom = relativeTarget("layout_alignBottom"),
+        alignStart = relativeTarget("layout_alignStart"),
+        alignEnd = relativeTarget("layout_alignEnd"),
+        alignLeft = relativeTarget("layout_alignLeft"),
+        alignRight = relativeTarget("layout_alignRight"),
+        alignBaseline = relativeTarget("layout_alignBaseline"),
+        alignParentTop = bool("layout_alignParentTop"),
+        alignParentBottom = bool("layout_alignParentBottom"),
+        alignParentStart = bool("layout_alignParentStart"),
+        alignParentEnd = bool("layout_alignParentEnd"),
+        alignParentLeft = bool("layout_alignParentLeft"),
+        alignParentRight = bool("layout_alignParentRight"),
+        centerInParent = bool("layout_centerInParent"),
+        centerHorizontal = bool("layout_centerHorizontal"),
+        centerVertical = bool("layout_centerVertical"),
+        alignWithParentIfMissing = bool("layout_alignWithParentIfMissing"),
+    )
+
+    private fun coordinatorParams(): CoordinatorParams? {
+        val params = CoordinatorParams(
+            anchorId = relativeTarget("layout_anchor"),
+            anchorGravity = gravity("layout_anchorGravity"),
+            behavior = rawString("layout_behavior")?.trim()?.takeIf { it.isNotEmpty() },
+            insetEdge = rawString("layout_insetEdge")?.trim(),
+            collapseMode = rawString("layout_collapseMode")?.trim(),
+            collapseParallaxMultiplier = float("layout_collapseParallaxMultiplier", 0.5f),
+            scrollFlags = rawString("layout_scrollFlags")?.trim(),
+        )
+        // Consume the remaining Coordinator/AppBar child attrs so they do
+        // not warn as unknown; they carry no static-preview geometry.
+        markConsumed("layout_keyline", "layout_dodgeInsetEdges", "layout_anchorGravity")
+        val declared = params.anchorId != null ||
+            params.anchorGravity != null ||
+            params.behavior != null ||
+            params.insetEdge != null ||
+            params.collapseMode != null ||
+            params.scrollFlags != null
+        return if (declared) params else null
+    }
+
+    /** A declared date attribute, diagnosed when present but unparseable. */
+    fun previewDate(name: String): PreviewDate? {
+        val value = rawString(name)?.trim() ?: return null
+        return PreviewDate.parseOrNull(value) ?: run {
+            bag.warning(
+                DiagnosticCode.INVALID_ATTRIBUTE_VALUE,
+                "date '$value' is not yyyy-MM-dd or MM/dd/yyyy",
+                element.span,
+                path,
+            )
+            null
+        }
     }
 
     fun textStyle(density: Density): TextStyleProps {
@@ -491,6 +576,44 @@ internal class AttributeReader(
             "layout_constraintGuide_percent", "barrierDirection",
             "constraint_referenced_ids", "barrierAllowsGoneWidgets",
             "inflatedId", "variable", "type", "import", "alias",
+            // relative rules / coordinator child params
+            "layout_below", "layout_above", "layout_toStartOf", "layout_toEndOf",
+            "layout_toLeftOf", "layout_toRightOf", "layout_alignTop",
+            "layout_alignBottom", "layout_alignStart", "layout_alignEnd",
+            "layout_alignLeft", "layout_alignRight", "layout_alignBaseline",
+            "layout_alignParentTop", "layout_alignParentBottom",
+            "layout_alignParentStart", "layout_alignParentEnd",
+            "layout_alignParentLeft", "layout_alignParentRight",
+            "layout_centerInParent", "layout_centerHorizontal",
+            "layout_centerVertical", "layout_alignWithParentIfMissing",
+            "layout_anchor", "layout_anchorGravity", "layout_behavior",
+            "layout_insetEdge", "layout_keyline", "layout_dodgeInsetEdges",
+            // drawer / collapsing toolbar
+            "openDrawer", "scrimColor", "drawerElevation", "statusBarBackground",
+            "expandedTitleGravity", "collapsedTitleGravity",
+            "expandedTitleMargin", "expandedTitleMarginStart",
+            "expandedTitleMarginEnd", "expandedTitleMarginTop",
+            "expandedTitleMarginBottom", "toolbarId", "titleEnabled",
+            "scrimVisibleHeightTrigger", "collapsedTitleTextAppearance",
+            "expandedTitleTextAppearance",
+            // search / web / video
+            "query", "queryHint", "submitButtonEnabled", "maxWidth",
+            "defaultQueryHint", "searchIcon", "closeIcon", "goIcon",
+            "voiceIcon", "commitIcon", "queryBackground", "submitBackground",
+            "url", "initialScale",
+            // pickers / calendar
+            "date", "datePickerMode", "calendarViewShown", "spinnersShown",
+            "startYear", "endYear", "minDate", "maxDate", "firstDayOfWeek",
+            "showWeekNumber", "shownWeekCount", "selectedWeekBackgroundColor",
+            "focusedMonthDateColor", "unfocusedMonthDateColor",
+            "weekNumberColor", "weekSeparatorLineColor",
+            "time", "timePickerMode", "is24HourView", "hour", "minute",
+            "minValue", "maxValue", "value", "wrapSelectorWheel",
+            // list / grid placeholders
+            "numColumns", "horizontalSpacing", "verticalSpacing",
+            "columnWidth", "stretchMode", "drawSelectorOnTop",
+            "cacheColorHint", "fastScrollEnabled", "scrollingCache",
+            "textFilterEnabled",
         )
     }
 }

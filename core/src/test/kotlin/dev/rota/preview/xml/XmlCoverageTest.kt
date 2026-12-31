@@ -76,7 +76,7 @@ class XmlCoverageTest {
             SupportLevel.SUPPORTED,
             XmlCoverage.levelOf("com.google.android.material.card.MaterialCardView"),
         )
-        assertEquals(SupportLevel.UNSUPPORTED, XmlCoverage.levelOf("android.webkit.WebView"))
+        assertEquals(SupportLevel.SUPPORTED, XmlCoverage.levelOf("android.webkit.WebView"))
         assertEquals(null, XmlCoverage.levelOf("com.example.FancyWidget"))
     }
 

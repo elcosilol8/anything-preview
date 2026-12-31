@@ -26,10 +26,12 @@ private val ROW_KINDS = setOf(
     "PrimaryScrollableTabRow", "SecondaryScrollableTabRow",
     "SingleChoiceSegmentedButtonRow", "MultiChoiceSegmentedButtonRow",
     "ListItem", "NavigationBarItem", "NavigationRailItem",
-    "NavigationDrawerItem", "Tab", "DropdownMenuItem", "AssistChip",
-    "FilterChip", "InputChip", "SuggestionChip", "ElevatedAssistChip",
-    "ElevatedFilterChip", "ElevatedSuggestionChip", "SegmentedButton",
-    "Chip",
+    "NavigationDrawerItem", "Tab", "LeadingIconTab", "DropdownMenuItem",
+    "AssistChip", "FilterChip", "InputChip", "SuggestionChip",
+    "ElevatedAssistChip", "ElevatedFilterChip", "ElevatedSuggestionChip",
+    "SegmentedButton", "Chip",
+    "IconToggleButton", "FilledIconToggleButton",
+    "FilledTonalIconToggleButton", "OutlinedIconToggleButton",
 )
 
 private val DRAWER_KINDS = setOf(
@@ -38,11 +40,10 @@ private val DRAWER_KINDS = setOf(
     "PermanentNavigationDrawer",
 )
 
+// Only AndroidView stays a labelled placeholder here (its factory
+// children render inside); Canvas and the pickers are typed nodes with
+// real rendering in RenderComposePickers.kt.
 private val PLACEHOLDER_KINDS = setOf(
-    "DatePicker",
-    "DateRangePicker",
-    "TimePicker",
-    "Canvas",
     "AndroidView",
 )
 
@@ -59,6 +60,11 @@ private val OVERLAY_KINDS = setOf(
 @Composable
 internal fun RenderGeneric(node: UiNode.Generic, modifier: Modifier, onAction: (String) -> Unit) {
     when (node.name) {
+        // Background and foreground slots stacked; swipe is not simulated.
+        "SwipeToDismissBox" -> Box(modifier) {
+            node.children.forEach { RenderComposeNode(it, onAction) }
+        }
+
         in ROW_KINDS -> RenderGenericRow(node, modifier, onAction)
 
         in DRAWER_KINDS -> RenderGenericDrawer(node, modifier, onAction)

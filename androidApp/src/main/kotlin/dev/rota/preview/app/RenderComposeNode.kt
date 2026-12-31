@@ -29,17 +29,23 @@ import dev.rota.preview.compose.UiNode
  *
  * Generic nodes render by kind: row-like containers as rows, drawers as
  * drawer + body, inputs/progress with the real Material 3 controls,
- * pickers/canvas/native views as labelled placeholders, overlays
- * (dialogs, sheets, menus) inline as cards — a static preview surface,
- * not a window manager. `weight`/`align` modifiers need a
+ * overlays (dialogs, sheets, menus) inline as cards — a static preview
+ * surface, not a window manager. `Canvas` replays its recorded draw
+ * commands and pickers draw their extracted initial state (see
+ * RenderComposePickers.kt). `weight`/`align` modifiers need a
  * Row/Column/Box scope and are no-ops here (declared limit of this
  * surface, not of the core API), as are the degraded specs
- * (draggable/drawBehind/pointerInput/onSizeChanged/layout).
+ * (draggable/anchoredDraggable/pointerInput/onSizeChanged/layout).
  */
 @Composable
 public fun RenderComposeNode(node: UiNode, onAction: (String) -> Unit) {
     val modifier = node.modifiers.toModifier(onAction)
     when (node) {
+        is UiNode.Canvas -> RenderCanvasNode(node, modifier)
+        is UiNode.DatePicker -> RenderDatePickerNode(node, modifier, onAction)
+        is UiNode.DateRangePicker -> RenderDateRangePickerNode(node, modifier, onAction)
+        is UiNode.TimePicker -> RenderTimePickerNode(node, modifier, onAction)
+
         is UiNode.Fragment, is UiNode.Column, is UiNode.Row, is UiNode.Box,
         is UiNode.Card, is UiNode.Surface, is UiNode.Generic,
         -> RenderContainer(node, modifier, onAction)

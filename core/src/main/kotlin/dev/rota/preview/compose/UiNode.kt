@@ -280,24 +280,93 @@ public sealed interface ModifierSpec {
     public data class GraphicsLayer(public val properties: Map<String, Double> = emptyMap()) : ModifierSpec
     public data class ZIndex(public val zIndex: Double) : ModifierSpec
 
-    /** Semantics captured from source; only the content description is typed. */
-    public data class Semantics(public val contentDescription: String? = null) : ModifierSpec
+    /**
+     * Semantics captured from source. [contentDescription] is typed;
+     * [properties] keeps the other assigned names (`role`, `stateDescription`,
+     * …) rendered as written, in source order.
+     */
+    public data class Semantics(
+        public val contentDescription: String? = null,
+        public val properties: Map<String, String> = emptyMap(),
+    ) : ModifierSpec
+
+    /** `clearAndSetSemantics { … }`: replaces the subtree semantics. */
+    public data class ClearAndSetSemantics(
+        public val contentDescription: String? = null,
+        public val properties: Map<String, String> = emptyMap(),
+    ) : ModifierSpec
     public data class TestTag(public val tag: String) : ModifierSpec
 
     /** Degraded: the callback is not invoked in a static preview. */
     public data object OnSizeChanged : ModifierSpec
+
+    /** Degraded: the callback is not invoked in a static preview. */
+    public data object OnGloballyPositioned : ModifierSpec
     public data object AnimateContentSize : ModifierSpec
     public data class CombinedClickable(public val actionId: String) : ModifierSpec
     public data class Selectable(public val actionId: String, public val selected: Boolean) : ModifierSpec
     public data class Toggleable(public val actionId: String, public val value: Boolean) : ModifierSpec
 
+    /** `triStateToggleable(state = ToggleableState.On, onClick = …)`, dispatchable. */
+    public data class TriStateToggleable(public val actionId: String, public val state: String) : ModifierSpec
+    public data object SelectableGroup : ModifierSpec
+
+    /** `progressSemantics(value = 0.5f)`; [value] is null for the indeterminate form. */
+    public data class ProgressSemantics(public val value: Double? = null) : ModifierSpec
+
     /** Degraded: drag gestures are not simulated; [orientation] is kept. */
     public data class Draggable(public val orientation: String) : ModifierSpec
+
+    /** Degraded: anchor dragging is not simulated; [orientation] is kept. */
+    public data class AnchoredDraggable(public val orientation: String) : ModifierSpec
+
+    /** Degraded: nested-scroll connection is registered, not simulated. */
+    public data object NestedScroll : ModifierSpec
     public data object Focusable : ModifierSpec
+
+    /** `focusProperties { canFocus = false; … }`, assignments kept verbatim. */
+    public data class FocusProperties(public val properties: Map<String, String> = emptyMap()) : ModifierSpec
+    public data object FocusRequester : ModifierSpec
+
+    /** Degraded: the callback is not invoked in a static preview. */
+    public data object OnFocusChanged : ModifierSpec
+
+    /** Degraded: key events are not simulated in a static preview. */
+    public data object OnPreviewKeyEvent : ModifierSpec
+
+    /** Degraded: hover is not simulated; the interaction source is registered. */
+    public data object Hoverable : ModifierSpec
+
+    /** Degraded: bring-into-view requests are not simulated in a static preview. */
+    public data object BringIntoViewRequester : ModifierSpec
+
+    /**
+     * `windowInsetsPadding(WindowInsets.statusBars)` and the dedicated
+     * `statusBarsPadding()` / `navigationBarsPadding()` / `imePadding()` /
+     * `safeDrawingPadding()` forms; [name] is the source form, [insets]
+     * the inset set when written explicitly.
+     */
+    public data class WindowInsetsPadding(public val name: String, public val insets: String? = null) : ModifierSpec
     public data class Blur(public val radius: Dp) : ModifierSpec
 
-    /** Degraded: custom drawing is not executed in a static preview. */
-    public data object DrawBehind : ModifierSpec
+    /**
+     * Custom drawing recorded at evaluation time: the lambda ran against
+     * the declared canvas space and [commands] is what it drew (see
+     * Draw.kt). A renderer replays them behind the content.
+     */
+    public data class DrawBehind(public val commands: List<DrawCommand> = emptyList()) : ModifierSpec
+
+    /**
+     * Like [DrawBehind], but [commands] may contain [DrawCommand.Content]
+     * marking where the wrapped content paints.
+     */
+    public data class DrawWithContent(public val commands: List<DrawCommand> = emptyList()) : ModifierSpec
+
+    /**
+     * `drawWithCache { onDrawBehind { … } }`: the cache lambda ran once
+     * and the recorded [commands] are what its draw block drew.
+     */
+    public data class DrawWithCache(public val commands: List<DrawCommand> = emptyList()) : ModifierSpec
 
     /** Degraded: pointer gestures are not simulated in a static preview. */
     public data object PointerInput : ModifierSpec
@@ -358,17 +427,38 @@ public sealed interface ModifierSpec {
         is ZIndex -> "zIndex(${formatNumber(zIndex)})"
         is Semantics ->
             "semantics(contentDescription=" +
-                (contentDescription?.let { PropValue.Str(it).render() } ?: "null") + ")"
+                (contentDescription?.let { PropValue.Str(it).render() } ?: "null") +
+                properties.entries.joinToString("") { ", ${it.key}=${it.value}" } + ")"
+        is ClearAndSetSemantics ->
+            "clearAndSetSemantics(contentDescription=" +
+                (contentDescription?.let { PropValue.Str(it).render() } ?: "null") +
+                properties.entries.joinToString("") { ", ${it.key}=${it.value}" } + ")"
         is TestTag -> "testTag(${PropValue.Str(tag).render()})"
         OnSizeChanged -> "onSizeChanged()"
+        OnGloballyPositioned -> "onGloballyPositioned()"
         AnimateContentSize -> "animateContentSize()"
         is CombinedClickable -> "combinedClickable($actionId)"
         is Selectable -> "selectable(selected=$selected, $actionId)"
         is Toggleable -> "toggleable(value=$value, $actionId)"
+        is TriStateToggleable -> "triStateToggleable(state=$state, $actionId)"
+        SelectableGroup -> "selectableGroup()"
+        is ProgressSemantics -> "progressSemantics(value=${value?.let { formatNumber(it) }})"
         is Draggable -> "draggable(orientation=$orientation)"
+        is AnchoredDraggable -> "anchoredDraggable(orientation=$orientation)"
+        NestedScroll -> "nestedScroll()"
         Focusable -> "focusable()"
+        is FocusProperties ->
+            "focusProperties(" + properties.entries.joinToString(", ") { "${it.key}=${it.value}" } + ")"
+        FocusRequester -> "focusRequester()"
+        OnFocusChanged -> "onFocusChanged()"
+        OnPreviewKeyEvent -> "onPreviewKeyEvent()"
+        Hoverable -> "hoverable()"
+        BringIntoViewRequester -> "bringIntoViewRequester()"
+        is WindowInsetsPadding -> if (insets == null) "$name()" else "$name($insets)"
         is Blur -> "blur($radius)"
-        DrawBehind -> "drawBehind()"
+        is DrawBehind -> "drawBehind(${commands.size} commands)"
+        is DrawWithContent -> "drawWithContent(${commands.size} commands)"
+        is DrawWithCache -> "drawWithCache(${commands.size} commands)"
         PointerInput -> "pointerInput()"
         Layout -> "layout()"
         is Clickable -> "clickable($actionId)"
@@ -540,6 +630,89 @@ public sealed interface UiNode {
         override val kind: String get() = variant
         override fun withId(newId: String): UiNode = copy(id = newId)
         override fun withChildren(newChildren: List<UiNode>): UiNode = this
+    }
+
+    /**
+     * `Canvas(modifier) { … }` with the draw lambda already recorded:
+     * [commands] in source order, geometry in the declared space
+     * [declaredSize] (from `Modifier.size(...)` when written, otherwise
+     * [DrawSize.DEFAULT]). A renderer scales declared → real size.
+     */
+    public data class Canvas(
+        override val id: String = "0",
+        public val commands: List<DrawCommand> = emptyList(),
+        public val declaredSize: DrawSize = DrawSize.DEFAULT,
+        override val modifiers: List<ModifierSpec> = emptyList(),
+        override val props: Map<String, PropValue> = emptyMap(),
+    ) : UiNode {
+        override val children: List<UiNode> get() = emptyList()
+        override val kind: String get() = "Canvas"
+        override fun withId(newId: String): UiNode = copy(id = newId)
+        override fun withChildren(newChildren: List<UiNode>): UiNode = this
+    }
+
+    /**
+     * `DatePicker(state = rememberDatePickerState(...))` with the initial
+     * state extracted. [selectedDateMillis] is null when the source
+     * selected nothing (no date is invented); [displayedMonthMillis] is
+     * null when the source did not pin a month, in which case a renderer
+     * shows the selected month, or the current month like the real
+     * default. [showModeToggle] mirrors the source argument. Slot
+     * lambdas (`title = { … }`) are [children].
+     */
+    public data class DatePicker(
+        override val id: String = "0",
+        public val selectedDateMillis: Long? = null,
+        public val displayedMonthMillis: Long? = null,
+        public val showModeToggle: Boolean = true,
+        override val children: List<UiNode> = emptyList(),
+        override val modifiers: List<ModifierSpec> = emptyList(),
+        override val props: Map<String, PropValue> = emptyMap(),
+    ) : UiNode {
+        override val kind: String get() = "DatePicker"
+        override fun withId(newId: String): UiNode = copy(id = newId)
+        override fun withChildren(newChildren: List<UiNode>): UiNode = copy(children = newChildren)
+    }
+
+    /**
+     * `DateRangePicker(state = rememberDateRangePickerState(...))`; both
+     * ends are null when the source selected nothing.
+     */
+    public data class DateRangePicker(
+        override val id: String = "0",
+        public val selectedStartDateMillis: Long? = null,
+        public val selectedEndDateMillis: Long? = null,
+        public val displayedMonthMillis: Long? = null,
+        public val showModeToggle: Boolean = true,
+        override val children: List<UiNode> = emptyList(),
+        override val modifiers: List<ModifierSpec> = emptyList(),
+        override val props: Map<String, PropValue> = emptyMap(),
+    ) : UiNode {
+        override val kind: String get() = "DateRangePicker"
+        override fun withId(newId: String): UiNode = copy(id = newId)
+        override fun withChildren(newChildren: List<UiNode>): UiNode = copy(children = newChildren)
+    }
+
+    /**
+     * `TimePicker` / `TimeInput` (`variant`) with the initial state
+     * extracted from `rememberTimePickerState(initialHour, initialMinute,
+     * is24Hour)`. [hour]/[minute] are null when the source gave no state
+     * at all; a renderer then shows the current time, like the real
+     * default, instead of an invented one.
+     */
+    public data class TimePicker(
+        override val id: String = "0",
+        public val hour: Int? = null,
+        public val minute: Int? = null,
+        public val is24Hour: Boolean = true,
+        public val variant: String = "TimePicker",
+        override val children: List<UiNode> = emptyList(),
+        override val modifiers: List<ModifierSpec> = emptyList(),
+        override val props: Map<String, PropValue> = emptyMap(),
+    ) : UiNode {
+        override val kind: String get() = variant
+        override fun withId(newId: String): UiNode = copy(id = newId)
+        override fun withChildren(newChildren: List<UiNode>): UiNode = copy(children = newChildren)
     }
 
     /** `Image`, `Icon`, `Checkbox`, `Switch`, `LazyColumn`, user components, … */

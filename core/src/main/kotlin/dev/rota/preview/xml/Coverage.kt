@@ -68,10 +68,13 @@ public object XmlCoverage {
         layouts {
             supported("LinearLayout", "Orientation, weights, gravity")
             supported("FrameLayout", "Gravity stacking")
-            degraded("RelativeLayout", "Previewed as a FrameLayout; relative rules ignored")
+            supported("RelativeLayout", "Sibling/parent rules resolved by dependency; cycles diagnosed")
             supported("ConstraintLayout", "Anchors, bias, ratio, chains, helpers")
-            degraded("CoordinatorLayout", "Previewed as a FrameLayout; behaviors ignored")
-            degraded("DrawerLayout", "Previewed as a FrameLayout; drawer gravity ignored")
+            supported(
+                "CoordinatorLayout",
+                "Typed node, anchor positioning; behavior names recorded, scroll not simulated",
+            )
+            supported("DrawerLayout", "Main content plus drawer overlay at declared width (tools:openDrawer)")
             supported("ScrollView", "Vertical scroll host, fillViewport")
             supported("NestedScrollView", "Vertical scroll host, fillViewport")
             supported("HorizontalScrollView", "Horizontal scroll host, fillViewport")
@@ -81,7 +84,10 @@ public object XmlCoverage {
             supported("RadioGroup", "Orientation and checkedButton recorded")
             supported("ChipGroup", "Chips flow and wrap; selection props recorded")
             supported("AppBarLayout", "Vertical stack of app-bar children")
-            degraded("CollapsingToolbarLayout", "Previewed as a FrameLayout; collapse ignored")
+            supported(
+                "CollapsingToolbarLayout",
+                "Typed node in expanded state; title/scrims/collapseMode recorded, collapse not simulated",
+            )
             supported("SwipeRefreshLayout", "Frame-like host for the scrollable child")
             supported("CardView", "Rounded elevated surface with children")
             supported("MaterialCardView", "Corner radius, stroke, checkable state")
@@ -102,7 +108,7 @@ public object XmlCoverage {
             supported("ImageButton", "As Button (icon-only in practice)")
             supported("Chip", "Text, checked/checkable, icon, close icon")
             supported("Spinner", "Entries from @array when known, prompt, mode")
-            degraded("SearchView", "Previewed as an EditText with the query hint")
+            supported("SearchView", "Query hint/query, iconified state, submit button")
             supported("CheckedTextView", "Checkable text row")
         }
         selection {
@@ -127,8 +133,8 @@ public object XmlCoverage {
             supported("TabItem", "Tab label (and icon name) inside TabLayout")
             supported("ViewPager2", "Placeholder: orientation and offscreen limit, pages not inflated")
             supported("RecyclerView", "Placeholder: layout manager/span/item layout, items not inflated")
-            degraded("ListView", "Previewed as a RecyclerView placeholder")
-            degraded("GridView", "Previewed as a grid RecyclerView placeholder")
+            supported("ListView", "Placeholder: divider height/choice mode/item layout, items not inflated")
+            supported("GridView", "Placeholder: numColumns/spacing/choice mode, items not inflated")
             supported("ViewStub", "Placeholder; stubbed layout inlined when its source is known")
         }
         mediaAndMisc {
@@ -149,14 +155,12 @@ public object XmlCoverage {
             supported("Guideline", "Anchor line at begin/end/percent")
             supported("Barrier", "Anchor at the extreme edge of referenced views")
             supported("Group", "Visibility propagated to referenced views")
-        }
-        unsupported {
-            unsupported("WebView", "Web content is not modeled")
-            unsupported("VideoView", "Video playback is not modeled")
-            unsupported("DatePicker", "Picker wheels/calendar are not modeled")
-            unsupported("TimePicker", "Picker wheels/clock are not modeled")
-            unsupported("CalendarView", "Calendar grid is not modeled")
-            unsupported("NumberPicker", "Picker wheel is not modeled")
+            supported("WebView", "Placeholder: declared URL in browser chrome, page not loaded")
+            supported("VideoView", "Placeholder: declared source on a video surface, not played")
+            supported("DatePicker", "Declared date/mode/min/max; calendar grid or spinner wheels")
+            supported("TimePicker", "Declared time/mode/24h; clock face or spinner wheels")
+            supported("CalendarView", "Month grid for the declared date and firstDayOfWeek")
+            supported("NumberPicker", "Wheel over declared min/max/value with wrap")
         }
     }
 

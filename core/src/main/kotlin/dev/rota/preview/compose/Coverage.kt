@@ -243,12 +243,18 @@ public object ComposeCoverage {
                 """{ Icon(Icons.Default.Info, contentDescription = "info") }""",
         ),
         component("PlainTooltip", """PlainTooltip { Text("tip") }"""),
-        component("DatePicker", "DatePicker(state = rememberDatePickerState())"),
+        component(
+            "DatePicker",
+            "DatePicker(state = rememberDatePickerState(initialSelectedDateMillis = 1704067200000))",
+        ),
         component(
             "DatePickerDialog",
             """DatePickerDialog(onDismissRequest = {}, confirmButton = {}) { Text("pick") }""",
         ),
-        component("TimePicker", "TimePicker(state = rememberTimePickerState())"),
+        component(
+            "TimePicker",
+            "TimePicker(state = rememberTimePickerState(initialHour = 9, initialMinute = 30, is24Hour = true))",
+        ),
         component("CircularProgressIndicator", "CircularProgressIndicator()"),
         component("LinearProgressIndicator", "LinearProgressIndicator(progress = { 0.5f })"),
         component("Badge", """Badge { Text("3") }"""),
@@ -276,9 +282,102 @@ public object ComposeCoverage {
         component("Crossfade", """Crossfade(targetState = "a") { state -> Text(state) }"""),
         component("AnimatedContent", """AnimatedContent(targetState = "a") { state -> Text(state) }"""),
         component("MaterialTheme", """MaterialTheme { Text("x") }"""),
-        component("Canvas", "Canvas(Modifier.size(48.dp)) { }"),
+        component(
+            "Canvas",
+            "Canvas(Modifier.size(48.dp)) { drawCircle(Color.Red, radius = size.minDimension / 2) }",
+        ),
         component("AndroidView", """AndroidView(factory = { Text("native") })"""),
         component("SubcomposeLayout", """SubcomposeLayout { Text("x") }"""),
+        // Toggle buttons, tabs, swipe, secure fields, layout
+        component(
+            "IconToggleButton",
+            """IconToggleButton(checked = true, onCheckedChange = {}) """ +
+                """{ Icon(Icons.Default.Add, contentDescription = "add") }""",
+        ),
+        component(
+            "FilledIconToggleButton",
+            """FilledIconToggleButton(checked = true, onCheckedChange = {}) """ +
+                """{ Icon(Icons.Default.Add, contentDescription = "add") }""",
+        ),
+        component(
+            "FilledTonalIconToggleButton",
+            """FilledTonalIconToggleButton(checked = false, onCheckedChange = {}) """ +
+                """{ Icon(Icons.Default.Add, contentDescription = "add") }""",
+        ),
+        component(
+            "OutlinedIconToggleButton",
+            """OutlinedIconToggleButton(checked = true, onCheckedChange = {}) """ +
+                """{ Icon(Icons.Default.Add, contentDescription = "add") }""",
+        ),
+        component(
+            "LeadingIconTab",
+            """LeadingIconTab(selected = true, onClick = {}, text = { Text("a") }, """ +
+                """icon = { Icon(Icons.Default.Home, contentDescription = "home") })""",
+        ),
+        component(
+            "SwipeToDismissBox",
+            """SwipeToDismissBox(state = rememberSwipeToDismissBoxState(), """ +
+                """backgroundContent = { Text("bg") }) { Text("fg") }""",
+        ),
+        component("SecureTextField", "SecureTextField(state = rememberTextFieldState())"),
+        component("OutlinedSecureTextField", "OutlinedSecureTextField(state = rememberTextFieldState())"),
+        component(
+            "Layout",
+            """Layout(content = { Text("x") }, """ +
+                """measurePolicy = { measurables, constraints -> layout(100, 100) { } })""",
+        ),
+        component(
+            "TimeInput",
+            "TimeInput(state = rememberTimePickerState(initialHour = 9, initialMinute = 30))",
+        ),
+        component(
+            "DateRangePicker",
+            "DateRangePicker(state = rememberDateRangePickerState(" +
+                "initialSelectedStartDateMillis = 1704067200000, " +
+                "initialSelectedEndDateMillis = 1704672000000))",
+        ),
+        component(
+            "DockedSearchBar",
+            """DockedSearchBar(query = "a", onQueryChange = {}, onSearch = {}, active = false, """ +
+                """onActiveChange = {}) { Text("r") }""",
+        ),
+        component(
+            "ExposedDropdownMenu",
+            """ExposedDropdownMenu(expanded = true, onDismissRequest = {}) """ +
+                """{ DropdownMenuItem(text = { Text("a") }, onClick = {}) }""",
+        ),
+        component("ElevatedAssistChip", """ElevatedAssistChip(onClick = {}, label = { Text("a") })"""),
+        component(
+            "ElevatedFilterChip",
+            """ElevatedFilterChip(selected = true, onClick = {}, label = { Text("a") })""",
+        ),
+        component(
+            "ElevatedSuggestionChip",
+            """ElevatedSuggestionChip(onClick = {}, label = { Text("a") })""",
+        ),
+        component(
+            "FilledTonalIconButton",
+            """FilledTonalIconButton(onClick = {}) { Icon(Icons.Default.Add, contentDescription = "add") }""",
+        ),
+        component(
+            "SmallFloatingActionButton",
+            """SmallFloatingActionButton(onClick = {}) { Icon(Icons.Default.Add, contentDescription = "add") }""",
+        ),
+        component(
+            "LargeFloatingActionButton",
+            """LargeFloatingActionButton(onClick = {}) { Icon(Icons.Default.Add, contentDescription = "add") }""",
+        ),
+        component(
+            "RichTooltip",
+            """RichTooltip(title = { Text("t") }, text = { Text("body") })""",
+        ),
+        component("DismissibleDrawerSheet", """DismissibleDrawerSheet { Text("menu") }"""),
+        component("PermanentDrawerSheet", """PermanentDrawerSheet { Text("menu") }"""),
+        component("PrimaryScrollableTabRow", """PrimaryScrollableTabRow(selectedTabIndex = 0) { Text("a") }"""),
+        component(
+            "SecondaryScrollableTabRow",
+            """SecondaryScrollableTabRow(selectedTabIndex = 0) { Text("a") }""",
+        ),
     )
 
     /** Modifier chain entries of everyday use. */
@@ -330,6 +429,31 @@ public object ComposeCoverage {
         modifier("pointerInput", "pointerInput(Unit) { }"),
         modifier("then", "padding(4.dp).then(Modifier.background(Color.Red))"),
         modifier("layout", "layout { measurable, constraints -> }"),
+        modifier(
+            "nestedScroll",
+            "nestedScroll(TopAppBarDefaults.enterAlwaysScrollBehavior().nestedScrollConnection)",
+        ),
+        modifier(
+            "anchoredDraggable",
+            "anchoredDraggable(state = rememberAnchoredDraggableState(initialValue = 0), " +
+                "orientation = Orientation.Horizontal)",
+        ),
+        modifier("drawWithContent", "drawWithContent { drawContent(); drawRect(Color.Red) }"),
+        modifier("drawWithCache", "drawWithCache { onDrawBehind { drawCircle(Color.Blue) } }"),
+        modifier("onGloballyPositioned", "onGloballyPositioned { }"),
+        modifier("hoverable", "hoverable(interactionSource = remember { MutableInteractionSource() })"),
+        modifier("clearAndSetSemantics", """clearAndSetSemantics { contentDescription = "box" }"""),
+        modifier("selectableGroup", "selectableGroup()"),
+        modifier("triStateToggleable", "triStateToggleable(state = ToggleableState.On, onClick = {})"),
+        modifier("progressSemantics", "progressSemantics(value = 0.5f)"),
+        modifier("bringIntoViewRequester", "bringIntoViewRequester(remember { BringIntoViewRequester() })"),
+        modifier("focusProperties", "focusProperties { canFocus = false }"),
+        modifier("focusRequester", "focusRequester(remember { FocusRequester() })"),
+        modifier("onFocusChanged", "onFocusChanged { }"),
+        modifier("onPreviewKeyEvent", "onPreviewKeyEvent { false }"),
+        modifier("windowInsetsPadding", "windowInsetsPadding(WindowInsets.statusBars)"),
+        modifier("statusBarsPadding", "statusBarsPadding()"),
+        modifier("imePadding", "imePadding()"),
     )
 
     /** Language / state / resource constructions of everyday use. */
@@ -579,6 +703,127 @@ public object ComposeCoverage {
             "named-args-trailing-lambda",
             """Button(onClick = {}, enabled = true) { Text("ok") }""",
             expectText = "ok",
+        ),
+        CoverageEntry(
+            "collectAsStateWithLifecycle",
+            """
+            val flow = snapshotFlow { 7 }
+            val v by flow.collectAsStateWithLifecycle(initialValue = 0)
+            Text("v=${'$'}v")
+            """.trimIndent(),
+            expectText = "v=7",
+        ),
+        CoverageEntry(
+            "rememberInfiniteTransition",
+            """
+            val transition = rememberInfiniteTransition()
+            val a by transition.animateFloat(
+                initialValue = 0f,
+                targetValue = 1f,
+                animationSpec = infiniteRepeatable(
+                    animation = tween(1000),
+                    repeatMode = RepeatMode.Reverse,
+                ),
+            )
+            Text("a=${'$'}a")
+            """.trimIndent(),
+            expectText = "a=1",
+        ),
+        CoverageEntry(
+            "animateDpAsState",
+            """
+            val size by animateDpAsState(targetValue = 16.dp)
+            Text("s=${'$'}size")
+            """.trimIndent(),
+            expectText = "s=16.dp",
+        ),
+        CoverageEntry(
+            "try-catch",
+            """
+            val label = try { error("boom") } catch (e: Exception) { "caught" }
+            Text(label)
+            """.trimIndent(),
+            expectText = "caught",
+        ),
+        CoverageEntry(
+            "destructuring",
+            """
+            val (name, age) = "Ana" to 30
+            Text("${'$'}name:${'$'}age")
+            """.trimIndent(),
+            expectText = "Ana:30",
+        ),
+        CoverageEntry(
+            "when-expression",
+            """
+            val label = when (2) { 1 -> "one"; else -> "other" }
+            Text(label)
+            """.trimIndent(),
+            expectText = "other",
+        ),
+        CoverageEntry(
+            "let",
+            """
+            val label = "ana".let { it.uppercase() }
+            Text(label)
+            """.trimIndent(),
+            expectText = "ANA",
+        ),
+        CoverageEntry(
+            "apply-also",
+            """
+            val items = mutableListOf("a").apply { }
+            val same = items.also { }
+            Text("n=${'$'}{same.size}")
+            """.trimIndent(),
+            expectText = "n=1",
+        ),
+        CoverageEntry(
+            "data-class",
+            """
+            data class Point(val x: Int, val y: Int)
+            val p = Point(1, 2)
+            Text("p=${'$'}{p.x},${'$'}{p.y}")
+            """.trimIndent(),
+            expectText = "p=1,2",
+        ),
+        CoverageEntry(
+            "by-lazy",
+            """
+            val label by lazy { "lazy" }
+            Text(label)
+            """.trimIndent(),
+            expectText = "lazy",
+        ),
+        CoverageEntry(
+            "lambda-value",
+            """
+            val greet = { name: String -> "Hola ${'$'}name" }
+            Text(greet("Ana"))
+            """.trimIndent(),
+            expectText = "Hola Ana",
+        ),
+        CoverageEntry(
+            "map-filter",
+            """
+            val label = listOf(1, 2, 3).filter { it > 1 }.map { it * 10 }.joinToString("-")
+            Text(label)
+            """.trimIndent(),
+            expectText = "20-30",
+        ),
+        CoverageEntry(
+            "buildString",
+            """Text(buildString { append("Hola "); append("mundo") })""",
+            expectText = "Hola mundo",
+        ),
+        CoverageEntry(
+            "MutableStateFlow",
+            """
+            val flow = MutableStateFlow(7)
+            val v by flow.collectAsState()
+            Text("v=${'$'}v")
+            """.trimIndent(),
+            expectText = "v=7",
         ),
     )
 

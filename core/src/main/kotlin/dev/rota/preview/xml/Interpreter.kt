@@ -3,14 +3,19 @@ package dev.rota.preview.xml
 /**
  * Interprets an Android layout document into the [UiNode] IR.
  *
- * Supported structure: LinearLayout, FrameLayout, ConstraintLayout (with
- * Guideline/Barrier/Group helpers), GridLayout, TableLayout, CardView,
- * ScrollView / HorizontalScrollView, `<include>`, `<merge>`, DataBinding
- * `<layout>` roots and the common widgets (TextView, Button/MaterialButton,
- * EditText/TextInputLayout, Chip/ChipGroup, Toolbar, BottomNavigationView,
- * TabLayout, RecyclerView/ViewPager2 placeholders, SeekBar, RatingBar,
- * Spinner, FAB, MaterialDivider, CheckBox, RadioButton, Switch, ImageView,
- * ProgressBar, View, Space). The exact supported/degraded/unsupported split
+ * Supported structure: LinearLayout, FrameLayout, RelativeLayout (sibling
+ * rules resolved for real), ConstraintLayout (with Guideline/Barrier/Group
+ * helpers), DrawerLayout, CoordinatorLayout, CollapsingToolbarLayout,
+ * GridLayout, TableLayout, CardView, ScrollView / HorizontalScrollView,
+ * `<include>`, `<merge>`, DataBinding `<layout>` roots and the common
+ * widgets (TextView, Button/MaterialButton, EditText/TextInputLayout,
+ * SearchView, Chip/ChipGroup, Toolbar, BottomNavigationView, TabLayout,
+ * RecyclerView/ListView/GridView/ViewPager2 placeholders, SeekBar,
+ * RatingBar, Spinner, FAB, MaterialDivider, CheckBox, RadioButton, Switch,
+ * ImageView, ProgressBar, View, Space, and typed WebView/VideoView/
+ * DatePicker/TimePicker/CalendarView/NumberPicker placeholders carrying
+ * their declared URL/source/date/time/range). The exact
+ * supported/degraded/unsupported split
  * over the curated reference set lives in [XmlCoverage].
  * Fully-qualified class names are matched by their simple name, so
  * `androidx.constraintlayout.widget.ConstraintLayout` and
@@ -61,7 +66,7 @@ public class XmlLayoutInterpreter(
             element = root,
             path = "/${root.localName}",
             depth = 0,
-            parentIsConstraint = false,
+            parent = LayoutParent.OTHER,
             state = state,
             isRoot = true,
         )
@@ -102,7 +107,7 @@ public class XmlLayoutInterpreter(
         element: XmlElement,
         path: String,
         depth: Int,
-        parentIsConstraint: Boolean,
+        parent: LayoutParent,
         state: State,
     ): List<UiNode> {
         val children = mutableListOf<UiNode>()
@@ -118,10 +123,10 @@ public class XmlLayoutInterpreter(
                     child.span,
                     childPath,
                 )
-                children += interpretChildren(child, childPath, depth + 1, parentIsConstraint, state)
+                children += interpretChildren(child, childPath, depth + 1, parent, state)
                 continue
             }
-            interpretElement(child, childPath, depth + 1, parentIsConstraint, state, isRoot = false)
+            interpretElement(child, childPath, depth + 1, parent, state, isRoot = false)
                 ?.let { children += it }
         }
         return children
@@ -131,7 +136,7 @@ public class XmlLayoutInterpreter(
         element: XmlElement,
         path: String,
         depth: Int,
-        parentIsConstraint: Boolean,
+        parent: LayoutParent,
         state: State,
         isRoot: Boolean,
     ): UiNode? {
@@ -165,11 +170,12 @@ public class XmlLayoutInterpreter(
         }
 
         fun common(): CommonProps = attrs.common(density)
-        fun params(): LayoutParams = attrs.layoutParams(density, parentIsConstraint)
-        fun kids(constraint: Boolean = false): List<UiNode> = interpretChildren(element, path, depth, constraint, state)
+        fun params(): LayoutParams = attrs.layoutParams(density, parent)
+        fun kids(parent: LayoutParent = LayoutParent.OTHER): List<UiNode> =
+            interpretChildren(element, path, depth, parent, state)
 
         return when (tag) {
-            "layout" -> interpretDataBindingRoot(element, attrs, path, depth, parentIsConstraint, state)
+            "layout" -> interpretDataBindingRoot(element, attrs, path, depth, parent, state)
 
             "merge" -> {
                 if (!isRoot) {
@@ -186,12 +192,12 @@ public class XmlLayoutInterpreter(
                         common = common(),
                         layoutParams = LayoutParams.MATCH,
                         span = element.span,
-                        children = kids(parentIsConstraint),
+                        children = kids(parent),
                     ),
                 )
             }
 
-            "include" -> interpretInclude(element, attrs, path, depth, parentIsConstraint, state)
+            "include" -> interpretInclude(element, attrs, path, depth, parent, state)
 
             "LinearLayout" -> finish(
                 LinearNode(
@@ -207,32 +213,76 @@ public class XmlLayoutInterpreter(
                 ),
             )
 
-            "FrameLayout", "RelativeLayout", "CoordinatorLayout", "DrawerLayout",
-            "CollapsingToolbarLayout",
-            -> {
-                if (tag != "FrameLayout") {
-                    state.bag.info(
-                        DiagnosticCode.UNKNOWN_TAG,
-                        "<$tag> is previewed as a FrameLayout (children stack); " +
-                            (XmlCoverage.entryOf(tag)?.note ?: "its own semantics are ignored"),
-                        element.span,
-                        path,
-                    )
-                }
+            "FrameLayout" -> finish(
+                FrameNode(
+                    id = attrs.id(),
+                    common = common(),
+                    layoutParams = params(),
+                    span = element.span,
+                    gravity = attrs.gravity("gravity") ?: Gravity.TOP_START,
+                    children = kids(),
+                ),
+            )
+
+            "RelativeLayout" -> {
+                val children = kids(LayoutParent.RELATIVE)
+                validateRelative(children, state, path)
                 finish(
-                    FrameNode(
+                    RelativeNode(
                         id = attrs.id(),
                         common = common(),
                         layoutParams = params(),
                         span = element.span,
-                        gravity = attrs.gravity("gravity") ?: Gravity.TOP_START,
-                        children = kids(),
+                        children = children,
                     ),
                 )
             }
 
+            "DrawerLayout" -> finish(
+                DrawerNode(
+                    id = attrs.id(),
+                    common = common(),
+                    layoutParams = params(),
+                    span = element.span,
+                    openDrawer = attrs.rawString("openDrawer")?.trim()?.lowercase()
+                        ?.takeIf { it in setOf("start", "end", "none") },
+                    scrimColor = attrs.color("scrimColor"),
+                    children = kids(),
+                ),
+            )
+
+            "CoordinatorLayout" -> {
+                val children = kids(LayoutParent.COORDINATOR)
+                validateAnchors(children, state, path)
+                finish(
+                    CoordinatorNode(
+                        id = attrs.id(),
+                        common = common(),
+                        layoutParams = params(),
+                        span = element.span,
+                        statusBarBackground = attrs.color("statusBarBackground"),
+                        children = children,
+                    ),
+                )
+            }
+
+            "CollapsingToolbarLayout" -> finish(
+                CollapsingToolbarNode(
+                    id = attrs.id(),
+                    common = common(),
+                    layoutParams = params(),
+                    span = element.span,
+                    title = attrs.string("title"),
+                    contentScrim = attrs.color("contentScrim"),
+                    statusBarScrim = attrs.color("statusBarScrim"),
+                    scrimAnimationDurationMs = attrs.int("scrimAnimationDuration", 600),
+                    expandedTitleGravity = attrs.gravity("expandedTitleGravity"),
+                    children = kids(LayoutParent.COLLAPSING),
+                ),
+            )
+
             "ConstraintLayout" -> {
-                val children = applyGroupVisibility(kids(constraint = true))
+                val children = applyGroupVisibility(kids(LayoutParent.CONSTRAINT))
                 validateConstraints(children, state, path)
                 finish(
                     ConstraintNode(
@@ -314,7 +364,7 @@ public class XmlLayoutInterpreter(
                 CompoundKind.CHECKBOX,
                 element,
                 attrs,
-                parentIsConstraint,
+                parent,
                 ::finish,
             )
 
@@ -322,7 +372,7 @@ public class XmlLayoutInterpreter(
                 CompoundKind.RADIO,
                 element,
                 attrs,
-                parentIsConstraint,
+                parent,
                 ::finish,
             )
 
@@ -330,7 +380,7 @@ public class XmlLayoutInterpreter(
                 CompoundKind.SWITCH,
                 element,
                 attrs,
-                parentIsConstraint,
+                parent,
                 ::finish,
             )
 
@@ -338,7 +388,7 @@ public class XmlLayoutInterpreter(
                 CompoundKind.TOGGLE,
                 element,
                 attrs,
-                parentIsConstraint,
+                parent,
                 ::finish,
             )
 
@@ -383,7 +433,7 @@ public class XmlLayoutInterpreter(
                 CompoundKind.CHECKED_TEXT,
                 element,
                 attrs,
-                parentIsConstraint,
+                parent,
                 ::finish,
             )
 
@@ -417,13 +467,12 @@ public class XmlLayoutInterpreter(
             }
 
             "RecyclerView", "ListView", "GridView" -> {
-                if (tag != "RecyclerView") {
-                    state.bag.info(
-                        DiagnosticCode.UNKNOWN_TAG,
-                        "<$tag> is previewed as a RecyclerView placeholder (items are not inflated)",
-                        element.span,
-                        path,
-                    )
+                // Typed adapter placeholders: items need an adapter (code),
+                // so each tag keeps its own declared props instead.
+                val numColumns = when (val raw = attrs.rawString("numColumns")?.trim()) {
+                    null -> if (tag == "GridView") 2 else 1
+                    "auto_fit" -> -1
+                    else -> raw.toIntOrNull()?.coerceAtLeast(1) ?: 1
                 }
                 finish(
                     RecyclerNode(
@@ -441,10 +490,19 @@ public class XmlLayoutInterpreter(
                         orientation = attrs.orientation().let {
                             if (attrs.has("orientation")) it else Orientation.VERTICAL
                         },
-                        spanCount = attrs.int("spanCount", if (tag == "GridView") 2 else 1)
-                            .coerceAtLeast(1),
+                        spanCount = if (tag == "GridView") {
+                            numColumns.coerceAtLeast(1)
+                        } else {
+                            attrs.int("spanCount", 1).coerceAtLeast(1)
+                        },
                         reverseLayout = attrs.bool("reverseLayout"),
                         itemLayout = attrs.resourceName("listitem"),
+                        dividerHeightDp = attrs.dimensionDp("dividerHeight", density),
+                        numColumns = numColumns,
+                        choiceMode = attrs.rawString("choiceMode")?.trim() ?: "none",
+                        horizontalSpacingDp = attrs.dimensionDp("horizontalSpacing", density),
+                        verticalSpacingDp = attrs.dimensionDp("verticalSpacing", density),
+                        columnWidthDp = attrs.dimensionDp("columnWidth", density),
                     ),
                 )
             }
@@ -627,22 +685,125 @@ public class XmlLayoutInterpreter(
                 ),
             )
 
-            "SearchView" -> {
-                state.bag.info(
-                    DiagnosticCode.UNKNOWN_TAG,
-                    "<SearchView> is previewed as an EditText with its query hint",
-                    element.span,
-                    path,
-                )
+            "SearchView" -> finish(
+                SearchViewNode(
+                    id = attrs.id(),
+                    common = common(),
+                    layoutParams = params(),
+                    span = element.span,
+                    queryHint = attrs.string("queryHint") ?: attrs.string("defaultQueryHint"),
+                    query = attrs.string("query") ?: "",
+                    iconifiedByDefault = attrs.bool("iconifiedByDefault", default = true),
+                    submitButtonEnabled = attrs.bool("submitButtonEnabled"),
+                    maxWidthDp = attrs.dimensionDp("maxWidth", density),
+                    style = textStyleWithThemeDefaults(attrs),
+                ),
+            )
+
+            "WebView" -> finish(
+                WebViewNode(
+                    id = attrs.id(),
+                    common = common(),
+                    layoutParams = params(),
+                    span = element.span,
+                    url = attrs.rawString("url")?.trim()?.takeIf { it.isNotEmpty() }
+                        ?: attrs.rawString("src")?.trim()
+                            ?.takeIf { "://" in it || it.startsWith("about:") },
+                    initialScale = attrs.int("initialScale"),
+                ),
+            )
+
+            "VideoView" -> finish(
+                VideoViewNode(
+                    id = attrs.id(),
+                    common = common(),
+                    layoutParams = params(),
+                    span = element.span,
+                    source = attrs.rawString("src")?.trim()?.takeIf { it.isNotEmpty() },
+                ),
+            )
+
+            "DatePicker" -> finish(
+                DatePickerNode(
+                    id = attrs.id(),
+                    common = common(),
+                    layoutParams = params(),
+                    span = element.span,
+                    date = attrs.previewDate("date"),
+                    mode = when (attrs.rawString("datePickerMode")?.trim()) {
+                        "spinner" -> DatePickerMode.SPINNER
+                        else -> DatePickerMode.CALENDAR
+                    },
+                    minDate = attrs.previewDate("minDate"),
+                    maxDate = attrs.previewDate("maxDate"),
+                    startYear = if (attrs.has("startYear")) attrs.int("startYear") else null,
+                    endYear = if (attrs.has("endYear")) attrs.int("endYear") else null,
+                    calendarViewShown = attrs.bool("calendarViewShown", default = true),
+                    spinnersShown = attrs.bool("spinnersShown", default = true),
+                ),
+            )
+
+            "TimePicker" -> {
+                val declared = attrs.rawString("time")?.trim()
+                val parsed = declared?.let { parseClockTime(it) }
+                if (declared != null && parsed == null) {
+                    state.bag.warning(
+                        DiagnosticCode.INVALID_ATTRIBUTE_VALUE,
+                        "time '$declared' is not HH:mm",
+                        element.span,
+                        path,
+                    )
+                }
                 finish(
-                    EditTextNode(
+                    TimePickerNode(
                         id = attrs.id(),
                         common = common(),
                         layoutParams = params(),
                         span = element.span,
-                        hint = attrs.string("queryHint"),
-                        inputType = "text",
-                        style = textStyleWithThemeDefaults(attrs),
+                        hour = parsed?.first
+                            ?: if (attrs.has("hour")) attrs.int("hour").coerceIn(0, 23) else null,
+                        minute = parsed?.second
+                            ?: if (attrs.has("minute")) {
+                                attrs.int("minute").coerceIn(0, 59)
+                            } else {
+                                null
+                            },
+                        is24HourView = attrs.bool("is24HourView"),
+                        mode = when (attrs.rawString("timePickerMode")?.trim()) {
+                            "spinner" -> TimePickerMode.SPINNER
+                            else -> TimePickerMode.CLOCK
+                        },
+                    ),
+                )
+            }
+
+            "CalendarView" -> finish(
+                CalendarViewNode(
+                    id = attrs.id(),
+                    common = common(),
+                    layoutParams = params(),
+                    span = element.span,
+                    date = attrs.previewDate("date"),
+                    firstDayOfWeek = attrs.int("firstDayOfWeek", 1).coerceIn(1, 7),
+                    minDate = attrs.previewDate("minDate"),
+                    maxDate = attrs.previewDate("maxDate"),
+                    showWeekNumber = attrs.bool("showWeekNumber"),
+                ),
+            )
+
+            "NumberPicker" -> {
+                val minValue = attrs.int("minValue")
+                val maxValue = attrs.int("maxValue", 100).coerceAtLeast(minValue)
+                finish(
+                    NumberPickerNode(
+                        id = attrs.id(),
+                        common = common(),
+                        layoutParams = params(),
+                        span = element.span,
+                        minValue = minValue,
+                        maxValue = maxValue,
+                        value = attrs.int("value", minValue).coerceIn(minValue, maxValue),
+                        wrapSelectorWheel = attrs.bool("wrapSelectorWheel", default = true),
                     ),
                 )
             }
@@ -691,7 +852,7 @@ public class XmlLayoutInterpreter(
                     layoutParams = params(),
                     span = element.span,
                     expanded = attrs.bool("expanded", default = true),
-                    children = kids(),
+                    children = kids(LayoutParent.APP_BAR),
                 ),
             )
 
@@ -814,7 +975,7 @@ public class XmlLayoutInterpreter(
                 attrs,
                 path,
                 depth,
-                parentIsConstraint,
+                parent,
                 state,
                 ::finish,
             )
@@ -822,15 +983,15 @@ public class XmlLayoutInterpreter(
             "view" -> {
                 // <view class="com.example.Widget">: preview as unknown.
                 val className = attrs.rawString("class") ?: "view"
-                unknown(className, element, attrs, state, path, depth, parentIsConstraint, ::finish)
+                unknown(className, element, attrs, state, path, depth, parent, ::finish)
             }
 
             "fragment", "FragmentContainerView" -> {
                 val className = attrs.rawString("name") ?: attrs.rawString("class") ?: tag
-                unknown(className, element, attrs, state, path, depth, parentIsConstraint, ::finish)
+                unknown(className, element, attrs, state, path, depth, parent, ::finish)
             }
 
-            else -> unknown(tag, element, attrs, state, path, depth, parentIsConstraint, ::finish)
+            else -> unknown(tag, element, attrs, state, path, depth, parent, ::finish)
         }
     }
 
@@ -845,7 +1006,7 @@ public class XmlLayoutInterpreter(
         attrs: AttributeReader,
         path: String,
         depth: Int,
-        parentIsConstraint: Boolean,
+        parent: LayoutParent,
         state: State,
     ): UiNode? {
         val content = mutableListOf<UiNode>()
@@ -859,7 +1020,7 @@ public class XmlLayoutInterpreter(
                 )
                 continue
             }
-            interpretElement(child, "$path/${child.localName}", depth + 1, parentIsConstraint, state, isRoot = true)
+            interpretElement(child, "$path/${child.localName}", depth + 1, parent, state, isRoot = true)
                 ?.let { content += it }
         }
         if (options.reportUnknownAttributes) attrs.reportUnknown()
@@ -887,7 +1048,7 @@ public class XmlLayoutInterpreter(
         attrs: AttributeReader,
         path: String,
         depth: Int,
-        parentIsConstraint: Boolean,
+        parent: LayoutParent,
         state: State,
         finish: (UiNode) -> UiNode,
     ): UiNode {
@@ -902,7 +1063,7 @@ public class XmlLayoutInterpreter(
             ViewStubNode(
                 id = attrs.id(),
                 common = attrs.common(options.density),
-                layoutParams = attrs.layoutParams(options.density, parentIsConstraint),
+                layoutParams = attrs.layoutParams(options.density, parent),
                 span = element.span,
                 inflatedLayout = layoutName,
                 inflatedId = inflatedId,
@@ -942,7 +1103,7 @@ public class XmlLayoutInterpreter(
             element = document.root,
             path = "$path/ViewStub($layoutName)",
             depth = depth + 1,
-            parentIsConstraint = false,
+            parent = LayoutParent.OTHER,
             state = state,
             isRoot = false,
         )
@@ -973,7 +1134,7 @@ public class XmlLayoutInterpreter(
         kind: CompoundKind,
         element: XmlElement,
         attrs: AttributeReader,
-        parentIsConstraint: Boolean,
+        parent: LayoutParent,
         finish: (UiNode) -> UiNode,
     ): UiNode {
         val density = options.density
@@ -981,7 +1142,7 @@ public class XmlLayoutInterpreter(
             CompoundNode(
                 id = attrs.id(),
                 common = attrs.common(density),
-                layoutParams = attrs.layoutParams(density, parentIsConstraint),
+                layoutParams = attrs.layoutParams(density, parent),
                 span = element.span,
                 kind = kind,
                 text = attrs.string("text") ?: "",
@@ -998,7 +1159,7 @@ public class XmlLayoutInterpreter(
         state: State,
         path: String,
         depth: Int,
-        parentIsConstraint: Boolean,
+        parent: LayoutParent,
         finish: (UiNode) -> UiNode,
     ): UiNode {
         val declared = XmlCoverage.entryOf(tagName)
@@ -1018,11 +1179,11 @@ public class XmlLayoutInterpreter(
             UnknownNode(
                 id = attrs.id(),
                 common = attrs.common(density),
-                layoutParams = attrs.layoutParams(density, parentIsConstraint),
+                layoutParams = attrs.layoutParams(density, parent),
                 span = element.span,
                 tagName = tagName,
                 rawAttributes = element.attributes.associate { it.qualifiedName to it.value },
-                children = interpretChildren(element, path, depth, parentIsConstraint, state),
+                children = interpretChildren(element, path, depth, parent, state),
             ),
         )
     }
@@ -1032,7 +1193,7 @@ public class XmlLayoutInterpreter(
         attrs: AttributeReader,
         path: String,
         depth: Int,
-        parentIsConstraint: Boolean,
+        parent: LayoutParent,
         state: State,
     ): UiNode? {
         val layoutRef = attrs.rawString("layout")
@@ -1078,7 +1239,7 @@ public class XmlLayoutInterpreter(
             element = document.root,
             path = "$path/include($name)",
             depth = depth + 1,
-            parentIsConstraint = parentIsConstraint,
+            parent = parent,
             state = state,
             isRoot = false,
         )
@@ -1141,6 +1302,17 @@ public class XmlLayoutInterpreter(
         is DividerNode -> node.copy(id = id, layoutParams = layoutParams)
         is ConstraintHelperNode -> node.copy(id = id, layoutParams = layoutParams)
         is ViewStubNode -> node.copy(id = id, layoutParams = layoutParams)
+        is RelativeNode -> node.copy(id = id, layoutParams = layoutParams)
+        is DrawerNode -> node.copy(id = id, layoutParams = layoutParams)
+        is CoordinatorNode -> node.copy(id = id, layoutParams = layoutParams)
+        is CollapsingToolbarNode -> node.copy(id = id, layoutParams = layoutParams)
+        is SearchViewNode -> node.copy(id = id, layoutParams = layoutParams)
+        is WebViewNode -> node.copy(id = id, layoutParams = layoutParams)
+        is VideoViewNode -> node.copy(id = id, layoutParams = layoutParams)
+        is DatePickerNode -> node.copy(id = id, layoutParams = layoutParams)
+        is TimePickerNode -> node.copy(id = id, layoutParams = layoutParams)
+        is CalendarViewNode -> node.copy(id = id, layoutParams = layoutParams)
+        is NumberPickerNode -> node.copy(id = id, layoutParams = layoutParams)
     }
 
     private fun withVisibility(node: UiNode, visibility: Visibility): UiNode {
@@ -1181,6 +1353,17 @@ public class XmlLayoutInterpreter(
             is DividerNode -> node.copy(common = common)
             is ConstraintHelperNode -> node.copy(common = common)
             is ViewStubNode -> node.copy(common = common)
+            is RelativeNode -> node.copy(common = common)
+            is DrawerNode -> node.copy(common = common)
+            is CoordinatorNode -> node.copy(common = common)
+            is CollapsingToolbarNode -> node.copy(common = common)
+            is SearchViewNode -> node.copy(common = common)
+            is WebViewNode -> node.copy(common = common)
+            is VideoViewNode -> node.copy(common = common)
+            is DatePickerNode -> node.copy(common = common)
+            is TimePickerNode -> node.copy(common = common)
+            is CalendarViewNode -> node.copy(common = common)
+            is NumberPickerNode -> node.copy(common = common)
         }
     }
 
@@ -1194,6 +1377,95 @@ public class XmlLayoutInterpreter(
                 node.span,
                 path,
             )
+        }
+    }
+
+    /** Parses `HH:mm` (24-hour) for `tools:time`; `null` when invalid. */
+    private fun parseClockTime(raw: String): Pair<Int, Int>? {
+        val parts = raw.split(':')
+        if (parts.size != 2) return null
+        val hour = parts[0].trim().toIntOrNull() ?: return null
+        val minute = parts[1].trim().toIntOrNull() ?: return null
+        if (hour !in 0..23 || minute !in 0..59) return null
+        return hour to minute
+    }
+
+    /**
+     * RelativeLayout rules must target siblings, must not target the view
+     * itself, and must not form a dependency cycle (Android throws on
+     * circular rules; the preview diagnoses and the engine breaks the cycle
+     * at the content origin instead of hanging).
+     */
+    private fun validateRelative(children: List<UiNode>, state: State, path: String) {
+        val byId = children.filter { it.id != null }.associateBy { it.id!! }
+        for (child in children) {
+            val rules = child.layoutParams.relative ?: continue
+            for (target in rules.targets()) {
+                when {
+                    target == child.id -> state.bag.error(
+                        DiagnosticCode.SELF_CONSTRAINT,
+                        "view '${child.id}' has a relative rule targeting itself",
+                        child.span,
+                        path,
+                    )
+                    target !in byId -> state.bag.warning(
+                        DiagnosticCode.UNRESOLVED_RELATIVE_TARGET,
+                        "relative rule target '@id/$target' is not a sibling " +
+                            "in this RelativeLayout",
+                        child.span,
+                        path,
+                    )
+                }
+            }
+        }
+        // Cycle detection over sibling dependencies (iterative DFS colors).
+        val visiting = mutableSetOf<UiNode>()
+        val done = mutableSetOf<UiNode>()
+        fun visit(node: UiNode): Boolean {
+            if (node in done) return false
+            if (!visiting.add(node)) return true
+            val targets = node.layoutParams.relative?.targets().orEmpty()
+            var cyclic = false
+            for (target in targets) {
+                val sibling = byId[target] ?: continue
+                if (sibling != node && visit(sibling)) cyclic = true
+            }
+            visiting -= node
+            done += node
+            return cyclic
+        }
+        if (children.any { visit(it) }) {
+            state.bag.warning(
+                DiagnosticCode.RELATIVE_LAYOUT_CYCLE,
+                "RelativeLayout rules form a dependency cycle; " +
+                    "the cycle is broken at the top-start origin",
+                children.firstOrNull()?.span,
+                path,
+            )
+        }
+    }
+
+    /** `layout_anchor` must target a sibling of the CoordinatorLayout. */
+    private fun validateAnchors(children: List<UiNode>, state: State, path: String) {
+        val siblingIds = children.mapNotNull { it.id }.toSet()
+        for (child in children) {
+            val anchor = child.layoutParams.coordinator?.anchorId ?: continue
+            if (anchor == child.id) {
+                state.bag.error(
+                    DiagnosticCode.SELF_CONSTRAINT,
+                    "view '${child.id}' anchors to itself",
+                    child.span,
+                    path,
+                )
+            } else if (anchor !in siblingIds) {
+                state.bag.warning(
+                    DiagnosticCode.UNRESOLVED_RELATIVE_TARGET,
+                    "layout_anchor target '@id/$anchor' is not a sibling " +
+                        "in this CoordinatorLayout",
+                    child.span,
+                    path,
+                )
+            }
         }
     }
 

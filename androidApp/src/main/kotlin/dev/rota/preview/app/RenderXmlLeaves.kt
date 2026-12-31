@@ -43,24 +43,48 @@ import dev.rota.preview.xml.SpinnerNode
 
 @Composable
 internal fun RenderRecycler(node: RecyclerNode, modifier: Modifier) {
+    val columns = when {
+        !node.isGrid -> 1
+        node.numColumns > 0 -> node.numColumns
+        node.columnWidthDp > 0f -> (320f / node.columnWidthDp).toInt().coerceAtLeast(1)
+        else -> node.spanCount.coerceAtLeast(1)
+    }
+    val choiceMark = when (node.choiceMode) {
+        "singleChoice" -> "◉ "
+        "multipleChoice", "multipleChoiceModal" -> "☑ "
+        else -> ""
+    }
     Column(
         modifier.fillMaxWidth()
             .border(1.dp, Color.Gray, RoundedCornerShape(4.dp))
             .padding(8.dp),
-        verticalArrangement = Arrangement.spacedBy(8.dp),
+        verticalArrangement = Arrangement.spacedBy(
+            if (node.verticalSpacingDp > 0f) node.verticalSpacingDp.dp else 8.dp,
+        ),
     ) {
         Text(
-            node.debugName + (node.itemLayout?.let { " · @layout/$it" } ?: " · placeholder"),
+            node.debugName + (node.itemLayout?.let { " · @layout/$it" } ?: " · placeholder") +
+                if (node.choiceMode != "none") " · ${node.choiceMode}" else "",
             fontSize = 12.sp,
             fontWeight = FontWeight.Bold,
         )
-        repeat(3) {
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                repeat(if (node.isGrid) node.spanCount.coerceAtLeast(1) else 1) {
+        repeat(3) { row ->
+            if (row > 0 && node.dividerHeightDp > 0f) {
+                HorizontalDivider(thickness = node.dividerHeightDp.dp)
+            }
+            Row(
+                horizontalArrangement = Arrangement.spacedBy(
+                    if (node.horizontalSpacingDp > 0f) node.horizontalSpacingDp.dp else 8.dp,
+                ),
+            ) {
+                repeat(columns) {
                     Box(
                         Modifier.weight(1f).height(48.dp)
-                            .background(Color.LightGray, RoundedCornerShape(4.dp)),
-                    )
+                            .background(Color.LightGray, RoundedCornerShape(4.dp))
+                            .padding(8.dp),
+                    ) {
+                        if (choiceMark.isNotEmpty()) Text(choiceMark, fontSize = 14.sp)
+                    }
                 }
             }
         }

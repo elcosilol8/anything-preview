@@ -124,6 +124,21 @@ public data class WhenExpr(
 /** `[a, b]` — only reached via `listOf`-style calls in real Kotlin, kept for leniency. */
 public data class ListExpr(public val elements: List<Expr>, override val span: SourceSpan) : Expr
 
+/** One `catch (name: Type) { … }` clause of a [TryExpr]. */
+public data class CatchClause(public val name: String?, public val body: List<Stmt>, public val span: SourceSpan)
+
+/**
+ * `try { … } catch (e: Exception) { … } finally { … }` as an expression.
+ * Only preview evaluation errors are catchable; budget/depth/node-limit
+ * failures always propagate (they are the preview's safety rails).
+ */
+public data class TryExpr(
+    public val body: List<Stmt>,
+    public val catches: List<CatchClause>,
+    public val finallyBody: List<Stmt>?,
+    override val span: SourceSpan,
+) : Expr
+
 // ---------------------------------------------------------------------------
 // Statements
 // ---------------------------------------------------------------------------
@@ -139,6 +154,8 @@ public data class ValDeclStmt(
     public val delegate: Expr?,
     public val initializer: Expr?,
     override val span: SourceSpan,
+    /** `val (a, b) = …` — destructured names; empty for a plain declaration. */
+    public val destructured: List<String> = emptyList(),
 ) : Stmt
 
 public data class AssignStmt(
@@ -157,6 +174,23 @@ public data class ForStmt(
     public val variable: String,
     public val iterable: Expr,
     public val body: List<Stmt>,
+    override val span: SourceSpan,
+    /** `for ((key, value) in map)` — second destructured name, if any. */
+    public val secondVariable: String? = null,
+) : Stmt
+
+/**
+ * A local `data class Point(val x: Int, val y: Int = 0)` (plain `class`
+ * with constructor properties is accepted the same way). Only the
+ * primary-constructor properties are modelled: instances carry them as
+ * fields, `copy(...)` and destructuring work, but class-body members
+ * are not evaluated ([hasBody] records that one was written).
+ */
+public data class ClassDeclStmt(
+    public val name: String,
+    public val properties: List<FunctionParam>,
+    public val isData: Boolean,
+    public val hasBody: Boolean,
     override val span: SourceSpan,
 ) : Stmt
 

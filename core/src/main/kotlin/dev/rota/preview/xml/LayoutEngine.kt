@@ -12,10 +12,14 @@ import kotlin.math.min
  * for snapshots more than it needs typographic fidelity, and the estimator
  * constants are exposed in [TextMeasurer] for tuning.
  *
- * LinearLayout (weights, gravity), FrameLayout (gravity stacking) and
- * ConstraintLayout (anchors, bias, match-constraint `0dp`, dimension ratio,
- * chains in spread/packed form) are laid out for real; scroll containers
- * give their child unbounded main-axis space.
+ * LinearLayout (weights, gravity), FrameLayout (gravity stacking),
+ * RelativeLayout (sibling/parent rules by dependency), DrawerLayout (main
+ * content plus drawer overlay), CoordinatorLayout (frame stacking plus
+ * `layout_anchor` positioning) and ConstraintLayout (anchors, bias,
+ * match-constraint `0dp`, dimension ratio, chains in spread/packed form)
+ * are laid out for real; scroll containers give their child unbounded
+ * main-axis space. Coordinator behaviors and toolbar collapse are scroll
+ * semantics and are recorded, not simulated.
  */
 
 public data class Viewport(public val widthDp: Float = 360f, public val heightDp: Float = 640f) {
@@ -118,6 +122,11 @@ public class LayoutEngine(public val density: Density = Density.MDPI) {
         val children = when (node) {
             is LinearNode -> placeLinear(node, content)
             is FrameNode -> node.children.map { placeInFrame(it, content, node.gravity) }
+            is RelativeNode -> placeRelative(node, content)
+            is DrawerNode -> placeDrawer(node, content)
+            is CoordinatorNode -> placeCoordinator(node, content)
+            is CollapsingToolbarNode ->
+                node.children.map { placeInFrame(it, content, Gravity.TOP_START) }
             is ConstraintNode -> placeConstraint(node, content)
             is ScrollNode -> node.children.map { child ->
                 val size = measure(
@@ -237,7 +246,10 @@ public class LayoutEngine(public val density: Density = Density.MDPI) {
             is ProgressNode -> if (node.horizontal) Size(160f, 4f) else Size(48f, 48f)
             is ViewNode -> Size(0f, 0f)
             is LinearNode -> linearIntrinsic(node.children, node.orientation, innerWidth, innerHeight)
-            is FrameNode, is UnknownNode -> stackIntrinsic(node.children, innerWidth, innerHeight)
+            is FrameNode, is UnknownNode, is CoordinatorNode, is CollapsingToolbarNode ->
+                stackIntrinsic(node.children, innerWidth, innerHeight)
+            is RelativeNode -> relativeIntrinsic(node, innerWidth, innerHeight)
+            is DrawerNode -> stackIntrinsic(node.mainChildren.ifEmpty { node.children }, innerWidth, innerHeight)
             is ConstraintNode -> constraintIntrinsic(node, innerWidth, innerHeight)
             is ScrollNode -> stackIntrinsic(node.children, innerWidth, innerHeight)
             is CardNode, is SwipeRefreshNode, is ViewStubNode ->
@@ -325,6 +337,32 @@ public class LayoutEngine(public val density: Density = Density.MDPI) {
                 Size(if (innerWidth.isFinite()) innerWidth else 100f, node.thicknessDp)
             }
             is ConstraintHelperNode -> Size(0f, 0f)
+            is SearchViewNode -> if (node.isIconified) {
+                Size(48f, 48f)
+            } else {
+                val cap = if (node.maxWidthDp > 0f) node.maxWidthDp else 320f
+                Size(if (innerWidth.isFinite()) min(innerWidth, cap) else min(cap, 280f), 48f)
+            }
+            is WebViewNode -> Size(
+                if (innerWidth.isFinite()) min(innerWidth, 360f) else 360f,
+                280f,
+            )
+            is VideoViewNode -> Size(
+                if (innerWidth.isFinite()) min(innerWidth, 360f) else 360f,
+                203f,
+            )
+            is DatePickerNode -> if (node.mode == DatePickerMode.SPINNER) {
+                Size(320f, 200f)
+            } else {
+                Size(320f, 360f)
+            }
+            is TimePickerNode -> if (node.mode == TimePickerMode.SPINNER) {
+                Size(240f, 200f)
+            } else {
+                Size(280f, 340f)
+            }
+            is CalendarViewNode -> Size(320f, 340f)
+            is NumberPickerNode -> Size(96f, 180f)
         }
         return Size(content.width + padding.horizontal, content.height + padding.vertical)
     }
@@ -838,6 +876,216 @@ public class LayoutEngine(public val density: Density = Density.MDPI) {
     }
 
     // ------------------------------------------------------------------
+    // Relative / drawer / coordinator
+    // ------------------------------------------------------------------
+
+    private fun placeRelative(node: RelativeNode, content: RectF): List<PlacedNode> {
+        val rects = relativeRects(node.children, content)
+        return node.children.mapIndexed { index, child -> place(child, rects[index]) }
+    }
+
+    private fun relativeIntrinsic(node: RelativeNode, availableWidth: Float, availableHeight: Float): Size {
+        if (!availableWidth.isFinite() || !availableHeight.isFinite()) {
+            return stackIntrinsic(node.children, availableWidth, availableHeight)
+        }
+        val rects = relativeRects(
+            node.children,
+            RectF.ofSize(0f, 0f, availableWidth, availableHeight),
+        )
+        var width = 0f
+        var height = 0f
+        node.children.forEachIndexed { index, child ->
+            if (child.isGone) return@forEachIndexed
+            width = max(width, rects[index].right + child.layoutParams.margin.right)
+            height = max(height, rects[index].bottom + child.layoutParams.margin.bottom)
+        }
+        return Size(min(width, availableWidth), min(height, availableHeight))
+    }
+
+    /**
+     * Resolves RelativeLayout rules by dependency: each child's rect is
+     * computed from its rules, recursing into the siblings it references
+     * (memoized, so chains cost one pass). A rule cycle — diagnosed at
+     * interpretation time — breaks at the content origin instead of
+     * recursing forever. When both edges of an axis are constrained and the
+     * size on that axis is not a fixed dp, the child stretches between the
+     * edges, as in the real RelativeLayout. Baselines are approximated at
+     * 80% of the child height (no font engine; see [TextMeasurer]).
+     */
+    private fun relativeRects(children: List<UiNode>, content: RectF): List<RectF> {
+        val byId = children.filter { it.id != null }.associateBy { it.id!! }
+        val placed = mutableMapOf<UiNode, RectF>()
+        val resolving = mutableSetOf<UiNode>()
+
+        fun rectOf(child: UiNode): RectF {
+            placed[child]?.let { return it }
+            if (!resolving.add(child)) {
+                return RectF.ofSize(content.left, content.top, 0f, 0f)
+            }
+            val rect = resolveRelativeRect(child, content, byId, ::rectOf)
+            resolving -= child
+            placed[child] = rect
+            return rect
+        }
+        return children.map { rectOf(it) }
+    }
+
+    private fun resolveRelativeRect(
+        child: UiNode,
+        content: RectF,
+        byId: Map<String, UiNode>,
+        rectOf: (UiNode) -> RectF,
+    ): RectF {
+        val params = child.layoutParams
+        val rules = params.relative ?: RelativeParams()
+        val margin = params.margin
+        val measured = measure(child, content.width, content.height)
+
+        fun sibling(target: String?): RectF? = target?.let { byId[it] }?.let(rectOf)
+
+        // Missing sibling + alignWithParentIfMissing falls back to the
+        // parent edge on the same side; without it the rule is dropped.
+        fun edge(target: String?, pick: (RectF) -> Float, parentEdge: Float): Float? {
+            if (target == null) return null
+            val rect = sibling(target)
+            return when {
+                rect != null -> pick(rect)
+                rules.alignWithParentIfMissing -> parentEdge
+                else -> null
+            }
+        }
+
+        val leftAnchor = edge(rules.toRightOf, { it.right }, content.left)
+            ?: edge(rules.toEndOf, { it.right }, content.left)
+            ?: edge(rules.alignLeft, { it.left }, content.left)
+            ?: edge(rules.alignStart, { it.left }, content.left)
+            ?: if (rules.alignParentLeft || rules.alignParentStart) content.left else null
+        val rightAnchor = edge(rules.toLeftOf, { it.left }, content.right)
+            ?: edge(rules.toStartOf, { it.left }, content.right)
+            ?: edge(rules.alignRight, { it.right }, content.right)
+            ?: edge(rules.alignEnd, { it.right }, content.right)
+            ?: if (rules.alignParentRight || rules.alignParentEnd) content.right else null
+        val topAnchor = edge(rules.below, { it.bottom }, content.top)
+            ?: edge(rules.alignTop, { it.top }, content.top)
+            ?: if (rules.alignParentTop) content.top else null
+        val bottomAnchor = edge(rules.above, { it.top }, content.bottom)
+            ?: edge(rules.alignBottom, { it.bottom }, content.bottom)
+            ?: if (rules.alignParentBottom) content.bottom else null
+
+        var width = measured.width
+        if (leftAnchor != null && rightAnchor != null && !isFixedSize(params.width)) {
+            width = (rightAnchor - leftAnchor - margin.horizontal).coerceAtLeast(0f)
+        }
+        var height = measured.height
+        if (topAnchor != null && bottomAnchor != null && !isFixedSize(params.height)) {
+            height = (bottomAnchor - topAnchor - margin.vertical).coerceAtLeast(0f)
+        }
+
+        val centerH = rules.centerInParent || rules.centerHorizontal
+        val centerV = rules.centerInParent || rules.centerVertical
+        val x = when {
+            centerH && !(leftAnchor != null && rightAnchor != null) ->
+                content.left + (content.width - width) / 2f
+            leftAnchor != null -> leftAnchor + margin.left
+            rightAnchor != null -> rightAnchor - margin.right - width
+            else -> content.left + margin.left
+        }
+        val baselineTarget = sibling(rules.alignBaseline)
+        val y = when {
+            centerV && !(topAnchor != null && bottomAnchor != null) ->
+                content.top + (content.height - height) / 2f
+            baselineTarget != null && topAnchor == null && bottomAnchor == null ->
+                baselineTarget.top + baselineTarget.height * BASELINE_FACTOR -
+                    height * BASELINE_FACTOR
+            topAnchor != null -> topAnchor + margin.top
+            bottomAnchor != null -> bottomAnchor - margin.bottom - height
+            else -> content.top + margin.top
+        }
+        return if (child.isGone) {
+            RectF.ofSize(x, y, 0f, 0f)
+        } else {
+            RectF.ofSize(x, y, width, height)
+        }
+    }
+
+    private fun isFixedSize(dimension: Dimension): Boolean =
+        dimension is Dimension.Dp || dimension is Dimension.Sp || dimension is Dimension.Px
+
+    /**
+     * DrawerLayout: main content fills the frame; each drawer overlays it
+     * at its declared width (capped at content width − 64dp, the real
+     * DrawerLayout minimum margin) and full height. A drawer parked by
+     * `tools:openDrawer` sits fully off-canvas on its edge.
+     */
+    private fun placeDrawer(node: DrawerNode, content: RectF): List<PlacedNode> = node.children.map { child ->
+        val edge = child.drawerEdge
+        if (edge == null) {
+            placeInFrame(child, content, Gravity.TOP_START)
+        } else {
+            val margin = child.layoutParams.margin
+            val measured = measure(child, content.width, content.height)
+            val maxDrawerWidth = (content.width - 64f).coerceAtLeast(0f)
+            val width = min(measured.width, maxDrawerWidth)
+            val height = (content.height - margin.vertical).coerceAtLeast(0f)
+            val shown = node.openDrawer == null || node.openDrawer == edge
+            val x = when {
+                !shown && edge == "start" -> content.left - width
+                !shown -> content.right
+                edge == "start" -> content.left + margin.left
+                else -> content.right - margin.right - width
+            }
+            place(child, RectF.ofSize(x, content.top + margin.top, width, height))
+        }
+    }
+
+    /**
+     * CoordinatorLayout: frame stacking, except children with
+     * `layout_anchor`, which are positioned against the anchor sibling's
+     * rect by `layout_anchorGravity` (default center, as in
+     * CoordinatorLayout). Behaviors are recorded, not simulated.
+     */
+    private fun placeCoordinator(node: CoordinatorNode, content: RectF): List<PlacedNode> {
+        val byId = node.children.filter { it.id != null }.associateBy { it.id!! }
+        val placed = mutableMapOf<UiNode, PlacedNode>()
+        val resolving = mutableSetOf<UiNode>()
+
+        fun placedOf(child: UiNode): PlacedNode {
+            placed[child]?.let { return it }
+            if (!resolving.add(child)) {
+                return PlacedNode(child, RectF.ofSize(content.left, content.top, 0f, 0f))
+            }
+            val anchor = child.layoutParams.coordinator?.anchorId
+                ?.let { byId[it] }
+                ?.takeIf { it != child }
+            val result = if (anchor == null) {
+                placeInFrame(child, content, Gravity.TOP_START)
+            } else {
+                val anchorRect = placedOf(anchor).rect
+                val margin = child.layoutParams.margin
+                val size = measure(child, content.width, content.height)
+                val gravity = child.layoutParams.coordinator?.anchorGravity ?: Gravity.CENTER
+                val x = align(
+                    gravity.horizontal,
+                    anchorRect.left + margin.left,
+                    anchorRect.width - margin.horizontal,
+                    size.width,
+                )
+                val y = alignVertical(
+                    gravity.vertical,
+                    anchorRect.top + margin.top,
+                    anchorRect.height - margin.vertical,
+                    size.height,
+                )
+                place(child, RectF.ofSize(x, y, size.width, size.height))
+            }
+            resolving -= child
+            placed[child] = result
+            return result
+        }
+        return node.children.map { placedOf(it) }
+    }
+
+    // ------------------------------------------------------------------
     // Constraint
     // ------------------------------------------------------------------
 
@@ -1162,5 +1410,10 @@ public class LayoutEngine(public val density: Density = Density.MDPI) {
             }
         }
         return result
+    }
+
+    private companion object {
+        /** Baseline position as a fraction of height (no font engine). */
+        const val BASELINE_FACTOR: Float = 0.8f
     }
 }

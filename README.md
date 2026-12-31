@@ -60,17 +60,28 @@ snippet real. Porcentajes calculados desde las listas, no escritos a mano.
 
 | Superficie | Antes | Ahora |
 |---|---|---|
-| XML: tags de layout comunes (87) | 35 supported (40,2%) | **71 supported (81,6%)**, 10 degraded declarados, 6 unsupported → 93,1% previewable |
-| Compose: componentes M3+foundation (100) | 56/97 (57,7%) | **100/100** del set curado |
-| Compose: modifiers comunes (47) | 26/46 (56,5%) | **47/47** del set curado |
-| Compose: lenguaje/estado/recursos (38) | 23/36 (63,9%) | **38/38** del set curado |
+| XML: tags de layout comunes (87) | 71 supported (81,6%), 10 degraded, 6 unsupported | **84 supported (96,6%)**, 3 degraded, 0 unsupported → 100% previewable |
+| Compose: componentes M3+foundation | 100/100 | **124/124** del set curado ampliado |
+| Compose: modifiers comunes | 47/47 | **65/65** del set curado ampliado |
+| Compose: lenguaje/estado/recursos | 38/38 | **52/52** del set curado ampliado |
+
+Placeholders reales en esta tanda: RelativeLayout con reglas y bounds
+exactos, DrawerLayout overlay, Coordinator/Collapsing/SearchView tipados,
+WebView/VideoView/DatePicker/TimePicker/CalendarView/NumberPicker con
+render propio (calendario, reloj, rueda, chrome web, superficie de video);
+en Compose, Canvas registra y repite comandos de dibujo reales,
+DatePicker/TimePicker/DateRangePicker extraen su estado inicial y se
+dibujan, AndroidView/SubcomposeLayout conservan contenido, y entraron
+nestedScroll/anchoredDraggable y 54 entradas más al set medido.
 
 Límites honestos: el set Compose es curado de uso común, no toda la API
-(quedan fuera p. ej. nestedScroll, AnchoredDraggable y experimentales);
-pickers/Canvas/AndroidView/SubcomposeLayout y RecyclerView son placeholders
-tipados sin interacción ni ítems de adapter; XML no soporta WebView,
-VideoView, DatePicker, TimePicker, CalendarView ni NumberPicker, y
-Relative/Coordinator/Drawer/Collapsing degradan a Frame anunciado.
+(experimentales y carruseles quedan fuera); la interacción no se simula
+(pickers dibujan su estado inicial, gestos se registran como spec);
+behaviors de Coordinator y colapso de Collapsing se registran, no se
+simulan; WebView/VideoView no cargan ni reproducen contenido;
+RecyclerView/ListView/GridView no inflan ítems de adapter; solo
+`<view>`/`<fragment>`/`<FragmentContainerView>` degradan (clase custom
+desconocida).
 Detalle completo en `docs/01-xml-layout-interpreter.md` y
 `docs/02-compose-interpreter.md`.
 

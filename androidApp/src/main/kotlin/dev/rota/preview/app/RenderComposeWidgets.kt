@@ -34,6 +34,8 @@ private val TEXT_FIELD_KINDS = setOf(
     "BasicTextField",
     "SearchBar",
     "DockedSearchBar",
+    "SecureTextField",
+    "OutlinedSecureTextField",
 )
 
 private val CONTROL_KINDS = setOf(

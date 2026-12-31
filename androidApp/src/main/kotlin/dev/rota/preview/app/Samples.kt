@@ -54,6 +54,20 @@ public object Samples {
             """.trimIndent(),
         ),
         Sample(
+            "Canvas + reloj",
+            """
+            Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                Text("Canvas real + TimePicker", fontSize = 20.sp, fontWeight = FontWeight.Bold)
+                Canvas(Modifier.size(240.dp, 120.dp)) {
+                    drawRect(Color(0xFFE8EEF7), size = size)
+                    drawCircle(Color(0xFFFFC300), radius = 36f, center = center)
+                    drawLine(Color(0xFF0A1128), start = Offset(0f, size.height), end = Offset(size.width, 0f), strokeWidth = 4f)
+                }
+                TimePicker(state = rememberTimePickerState(initialHour = 9, initialMinute = 30))
+            }
+            """.trimIndent(),
+        ),
+        Sample(
             "Lista",
             """
             Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -141,6 +155,35 @@ public object Samples {
                     android:layout_height="160dp"
                     app:layoutManager="androidx.recyclerview.widget.LinearLayoutManager" />
             </LinearLayout>
+            """.trimIndent(),
+        ),
+        Sample(
+            "Relative + pickers",
+            """
+            <RelativeLayout xmlns:android="http://schemas.android.com/apk/res/android"
+                xmlns:tools="http://schemas.android.com/tools"
+                android:layout_width="match_parent"
+                android:layout_height="match_parent"
+                android:padding="16dp">
+                <TextView
+                    android:id="@+id/title"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:text="RelativeLayout real"
+                    android:textSize="20sp"
+                    android:textStyle="bold" />
+                <DatePicker
+                    android:id="@+id/date"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_below="@id/title"
+                    tools:date="2026-12-31" />
+                <TimePicker
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_below="@id/date"
+                    tools:time="09:30" />
+            </RelativeLayout>
             """.trimIndent(),
         ),
         Sample(

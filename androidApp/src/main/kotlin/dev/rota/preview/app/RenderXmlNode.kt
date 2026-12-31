@@ -31,13 +31,18 @@ import dev.rota.preview.xml.AppBarLayoutNode
 import dev.rota.preview.xml.Background
 import dev.rota.preview.xml.BottomNavigationNode
 import dev.rota.preview.xml.ButtonNode
+import dev.rota.preview.xml.CalendarViewNode
 import dev.rota.preview.xml.CardNode
 import dev.rota.preview.xml.ChipGroupNode
 import dev.rota.preview.xml.ChipNode
+import dev.rota.preview.xml.CollapsingToolbarNode
 import dev.rota.preview.xml.CompoundNode
 import dev.rota.preview.xml.ConstraintHelperNode
 import dev.rota.preview.xml.ConstraintNode
+import dev.rota.preview.xml.CoordinatorNode
+import dev.rota.preview.xml.DatePickerNode
 import dev.rota.preview.xml.DividerNode
+import dev.rota.preview.xml.DrawerNode
 import dev.rota.preview.xml.EditTextNode
 import dev.rota.preview.xml.FabNode
 import dev.rota.preview.xml.FrameNode
@@ -45,12 +50,15 @@ import dev.rota.preview.xml.GridLayoutNode
 import dev.rota.preview.xml.ImageNode
 import dev.rota.preview.xml.LinearNode
 import dev.rota.preview.xml.NavigationViewNode
+import dev.rota.preview.xml.NumberPickerNode
 import dev.rota.preview.xml.Orientation
 import dev.rota.preview.xml.ProgressNode
 import dev.rota.preview.xml.RadioGroupNode
 import dev.rota.preview.xml.RatingBarNode
 import dev.rota.preview.xml.RecyclerNode
+import dev.rota.preview.xml.RelativeNode
 import dev.rota.preview.xml.ScrollNode
+import dev.rota.preview.xml.SearchViewNode
 import dev.rota.preview.xml.SeekBarNode
 import dev.rota.preview.xml.SpinnerNode
 import dev.rota.preview.xml.SwipeRefreshNode
@@ -59,13 +67,16 @@ import dev.rota.preview.xml.TableLayoutNode
 import dev.rota.preview.xml.TableRowNode
 import dev.rota.preview.xml.TextInputLayoutNode
 import dev.rota.preview.xml.TextNode
+import dev.rota.preview.xml.TimePickerNode
 import dev.rota.preview.xml.ToolbarNode
 import dev.rota.preview.xml.UiNode
 import dev.rota.preview.xml.UnknownNode
+import dev.rota.preview.xml.VideoViewNode
 import dev.rota.preview.xml.ViewNode
 import dev.rota.preview.xml.ViewPagerNode
 import dev.rota.preview.xml.ViewStubNode
 import dev.rota.preview.xml.Visibility
+import dev.rota.preview.xml.WebViewNode
 
 /**
  * Renders an interpreted XML layout tree with Compose. Compound widgets
@@ -94,7 +105,8 @@ public fun RenderXmlNode(node: UiNode) {
         is LinearNode, is FrameNode, is ConstraintNode, is ScrollNode, is UnknownNode,
         is CardNode, is ChipGroupNode, is ToolbarNode, is TabLayoutNode, is RadioGroupNode,
         is TextInputLayoutNode, is AppBarLayoutNode, is SwipeRefreshNode, is GridLayoutNode,
-        is TableLayoutNode, is TableRowNode, is ViewStubNode,
+        is TableLayoutNode, is TableRowNode, is ViewStubNode, is RelativeNode, is DrawerNode,
+        is CoordinatorNode, is CollapsingToolbarNode,
         ->
             RenderXmlContainer(node, modifier)
 
@@ -108,6 +120,14 @@ private fun RenderXmlContainer(node: UiNode, modifier: Modifier) {
         is LinearNode -> RenderLinear(node, modifier)
 
         is FrameNode -> Box(modifier) { node.children.forEach { RenderXmlNode(it) } }
+
+        is RelativeNode -> RenderRelative(node, modifier)
+
+        is DrawerNode -> RenderDrawer(node, modifier)
+
+        is CoordinatorNode -> RenderCoordinator(node, modifier)
+
+        is CollapsingToolbarNode -> RenderCollapsingToolbar(node, modifier)
 
         is ConstraintNode -> Column(modifier, verticalArrangement = Arrangement.spacedBy(8.dp)) {
             node.children.forEach { RenderXmlNode(it) }
@@ -237,6 +257,18 @@ private fun RenderPlaceholderLeaf(node: UiNode, modifier: Modifier) {
             "ViewPager2 · placeholder",
         )
 
+        is WebViewNode -> RenderWebView(node, modifier)
+
+        is VideoViewNode -> RenderVideoView(node, modifier)
+
+        is DatePickerNode -> RenderDatePicker(node, modifier)
+
+        is TimePickerNode -> RenderTimePicker(node, modifier)
+
+        is CalendarViewNode -> RenderCalendarView(node, modifier)
+
+        is NumberPickerNode -> RenderNumberPicker(node, modifier)
+
         else -> Unit
     }
 }
@@ -262,6 +294,8 @@ private fun RenderWidgetLeaf(node: UiNode, modifier: Modifier) {
         is FabNode -> RenderFab(node, modifier)
 
         is DividerNode -> RenderDivider(node, modifier)
+
+        is SearchViewNode -> RenderSearchView(node, modifier)
 
         else -> RenderPlaceholderLeaf(node, modifier)
     }

@@ -49,6 +49,12 @@ private fun UiNode.headline(): String? = when (this) {
         thickness?.let { "thickness=$it" },
         color?.let { "color=$it" },
     ).joinToString(" ").ifEmpty { null }
+    is UiNode.Canvas -> "declaredSize=$declaredSize commands=[${commands.joinToString("; ") { it.render() }}]"
+    is UiNode.DatePicker -> "selectedDateMillis=$selectedDateMillis displayedMonthMillis=$displayedMonthMillis"
+    is UiNode.DateRangePicker ->
+        "selectedStartDateMillis=$selectedStartDateMillis selectedEndDateMillis=$selectedEndDateMillis " +
+            "displayedMonthMillis=$displayedMonthMillis"
+    is UiNode.TimePicker -> "hour=$hour minute=$minute is24Hour=$is24Hour"
     else -> null
 }
 
@@ -62,6 +68,27 @@ private fun UiNode.displayProps(): Map<String, PropValue> {
             fontWeight?.let { out["fontWeight"] = PropValue.EnumVal("FontWeight.${it.name}") }
             textAlign?.let { out["textAlign"] = PropValue.EnumVal("TextAlign.${it.name}") }
             maxLines?.let { out["maxLines"] = PropValue.Num(it.toDouble()) }
+        }
+        is UiNode.Canvas -> {
+            out["declaredWidth"] = PropValue.Num(declaredSize.width)
+            out["declaredHeight"] = PropValue.Num(declaredSize.height)
+            out["commands"] = PropValue.ListVal(commands.map { PropValue.Str(it.render()) })
+        }
+        is UiNode.DatePicker -> {
+            out["selectedDateMillis"] = selectedDateMillis?.let { PropValue.Num(it.toDouble()) } ?: PropValue.Null
+            out["displayedMonthMillis"] = displayedMonthMillis?.let { PropValue.Num(it.toDouble()) } ?: PropValue.Null
+        }
+        is UiNode.DateRangePicker -> {
+            out["selectedStartDateMillis"] =
+                selectedStartDateMillis?.let { PropValue.Num(it.toDouble()) } ?: PropValue.Null
+            out["selectedEndDateMillis"] =
+                selectedEndDateMillis?.let { PropValue.Num(it.toDouble()) } ?: PropValue.Null
+            out["displayedMonthMillis"] = displayedMonthMillis?.let { PropValue.Num(it.toDouble()) } ?: PropValue.Null
+        }
+        is UiNode.TimePicker -> {
+            out["hour"] = hour?.let { PropValue.Num(it.toDouble()) } ?: PropValue.Null
+            out["minute"] = minute?.let { PropValue.Num(it.toDouble()) } ?: PropValue.Null
+            out["is24Hour"] = PropValue.Bool(is24Hour)
         }
         else -> Unit
     }

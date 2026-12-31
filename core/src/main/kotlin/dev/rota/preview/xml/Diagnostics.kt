@@ -60,6 +60,12 @@ public enum class DiagnosticCode {
 
     /** A `<data>` block or `@{...}` expression was skipped (DataBinding). */
     BINDING_EXPRESSION_IGNORED,
+
+    /** A RelativeLayout rule targets an id that is not a sibling. */
+    UNRESOLVED_RELATIVE_TARGET,
+
+    /** RelativeLayout rules form a dependency cycle; it is broken, not hung on. */
+    RELATIVE_LAYOUT_CYCLE,
 }
 
 public data class Diagnostic(

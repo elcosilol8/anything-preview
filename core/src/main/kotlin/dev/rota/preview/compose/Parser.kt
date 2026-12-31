@@ -17,8 +17,12 @@ package dev.rota.preview.compose
  *    templates, list literals in brackets (leniency);
  *  - lambdas with explicit params, implicit `it`, or no params.
  *
- * Rejected with a span: classes/objects/interfaces, generics beyond a
- * skipped `<…>` on calls, destructuring beyond simple names, etc.
+ * Also accepted: `try`/`catch`/`finally`, destructuring declarations
+ * (`val (a, b) = …`, `for ((k, v) in map)`) and local `data class`
+ * declarations (constructor properties only; the body is skipped).
+ *
+ * Rejected with a span: objects/interfaces/enums, generics beyond a
+ * skipped `<…>` on calls, etc.
  */
 public class ComposeParser(private val maxDepth: Int = 200) {
     public fun parse(source: String): Program {
@@ -115,10 +119,12 @@ public class ComposeParser(private val maxDepth: Int = 200) {
 
         private fun parseStatement(): Stmt {
             val annotations = parseAnnotations()
+            val isDataClass = checkIdent("data") && peek(1).isIdent("class")
             skipModifiers()
             val token = peek()
             return when {
                 checkIdent("fun") -> parseFunDecl(annotations)
+                checkIdent("class") -> parseClassDecl(isDataClass)
                 checkIdent("val") || checkIdent("var") -> parseValDecl()
                 checkIdent("for") -> parseFor()
                 checkIdent("while") -> parseWhile(doWhile = false)
@@ -145,8 +151,7 @@ public class ComposeParser(private val maxDepth: Int = 200) {
                     next()
                     ContinueStmt(token.span)
                 }
-                checkIdent("class") ||
-                    checkIdent("object") ||
+                checkIdent("object") ||
                     checkIdent("interface") ||
                     checkIdent("enum") ||
                     checkIdent("typealias") ->
@@ -258,7 +263,29 @@ public class ComposeParser(private val maxDepth: Int = 200) {
             val keyword = next() // val / var
             val mutable = keyword.text == "var"
             if (checkSymbol("(")) {
-                fail("destructuring declarations are not supported in previews", keyword.span)
+                // `val (a, b) = pair` — destructuring declaration.
+                next()
+                val names = ArrayList<String>()
+                while (!checkSymbol(")")) {
+                    names += expectIdent("destructured name").text
+                    if (checkSymbol(":")) {
+                        next()
+                        skipType()
+                    }
+                    if (checkSymbol(",")) next() else break
+                }
+                expectSymbol(")")
+                if (names.isEmpty()) fail("destructuring needs at least one name", keyword.span)
+                if (!checkSymbol("=")) fail("destructuring declaration needs an initializer", keyword.span)
+                next()
+                return ValDeclStmt(
+                    name = names.first(),
+                    mutable = mutable,
+                    delegate = null,
+                    initializer = parseExpression(),
+                    span = keyword.span,
+                    destructured = names,
+                )
             }
             val name = expectIdent("variable name").text
             if (checkSymbol(":")) {
@@ -283,12 +310,76 @@ public class ComposeParser(private val maxDepth: Int = 200) {
         private fun parseFor(): Stmt {
             val token = next() // for
             expectSymbol("(")
-            val variable = expectIdent("loop variable").text
+            var secondVariable: String? = null
+            val variable = if (checkSymbol("(")) {
+                // `for ((key, value) in map)` — destructured entry.
+                next()
+                val first = expectIdent("loop variable").text
+                expectSymbol(",")
+                secondVariable = expectIdent("loop variable").text
+                expectSymbol(")")
+                first
+            } else {
+                expectIdent("loop variable").text
+            }
             if (!checkIdent("in")) fail("expected 'in' in for loop")
             next()
             val iterable = parseExpression()
             expectSymbol(")")
-            return ForStmt(variable, iterable, parseBody(), token.span)
+            return ForStmt(variable, iterable, parseBody(), token.span, secondVariable)
+        }
+
+        /**
+         * `data class Point(val x: Int, val y: Int = 0)` — only the
+         * primary-constructor properties are kept; a class body is
+         * parsed (so spans stay honest) but not modelled.
+         */
+        private fun parseClassDecl(isData: Boolean): Stmt {
+            val token = next() // class
+            val name = expectIdent("class name").text
+            if (checkSymbol("<")) skipBalancedAngles()
+            val properties = ArrayList<FunctionParam>()
+            if (checkSymbol("(")) {
+                next()
+                while (!checkSymbol(")")) {
+                    parseAnnotations()
+                    skipModifiers()
+                    if (checkIdent("val") || checkIdent("var")) next()
+                    val paramToken = expectIdent("constructor property")
+                    if (checkSymbol(":")) {
+                        next()
+                        skipType()
+                    }
+                    val default = if (checkSymbol("=")) {
+                        next()
+                        parseExpression()
+                    } else {
+                        null
+                    }
+                    properties += FunctionParam(paramToken.text, default, paramToken.span)
+                    if (checkSymbol(",")) next() else break
+                }
+                expectSymbol(")")
+            }
+            if (checkSymbol(":")) {
+                // Supertype list: skipped, not resolved.
+                next()
+                skipType()
+                if (checkSymbol("(")) skipBalanced("(", ")")
+                while (checkSymbol(",")) {
+                    next()
+                    skipType()
+                }
+            }
+            val hasBody = if (checkSymbol("{")) {
+                // Body members are not modelled; skip the balanced block
+                // so `companion object` etc. cannot break the parse.
+                skipBalanced("{", "}")
+                true
+            } else {
+                false
+            }
+            return ClassDeclStmt(name, properties, isData, hasBody, token.span)
         }
 
         private fun parseWhile(doWhile: Boolean): Stmt {
@@ -617,6 +708,7 @@ public class ComposeParser(private val maxDepth: Int = 200) {
                 }
                 token.isIdent("if") -> parseIf()
                 token.isIdent("when") -> parseWhen()
+                token.isIdent("try") -> parseTry()
                 token.isSymbol("(") -> {
                     next()
                     if (checkSymbol(")")) {
@@ -777,6 +869,33 @@ public class ComposeParser(private val maxDepth: Int = 200) {
             }
             expectSymbol("}")
             return WhenExpr(subject, branches, token.span)
+        }
+
+        private fun parseTry(): Expr {
+            val token = next() // try
+            val body = parseBody()
+            val catches = ArrayList<CatchClause>()
+            while (checkIdent("catch")) {
+                val catchToken = next()
+                expectSymbol("(")
+                val name = expectIdent("exception name").text
+                if (checkSymbol(":")) {
+                    next()
+                    skipType()
+                }
+                expectSymbol(")")
+                catches += CatchClause(name, parseBody(), catchToken.span)
+            }
+            val finallyBody = if (checkIdent("finally")) {
+                next()
+                parseBody()
+            } else {
+                null
+            }
+            if (catches.isEmpty() && finallyBody == null) {
+                fail("try needs a catch or finally block", token.span)
+            }
+            return TryExpr(body, catches, finallyBody, token.span)
         }
 
         companion object {
