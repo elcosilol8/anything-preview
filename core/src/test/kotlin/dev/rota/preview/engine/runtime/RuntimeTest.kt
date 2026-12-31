@@ -242,6 +242,7 @@ class RuntimeTest {
         val clock = VirtualClock()
         val target = mutableStateOf(0f)
         var animated: State<Float>? = null
+        fun currentAnimated(): State<Float> = animated ?: error("animateFloatAsState not composed")
         val composition = Composition(clock) {
             restartable {
                 animated = animateFloatAsState(
@@ -251,14 +252,14 @@ class RuntimeTest {
             }
         }
         composition.compose()
-        assertEquals(0f, (animated ?: error("animateFloatAsState not composed")).value)
+        assertEquals(0f, currentAnimated().value)
         target.value = 100f
         composition.recompose()
         composition.seekBy(80)
-        val mid = (animated ?: error("animateFloatAsState not composed")).value
+        val mid = currentAnimated().value
         assertTrue(mid in 40f..60f, "mid=$mid")
         composition.seekBy(160)
-        assertEquals(100f, (animated ?: error("animateFloatAsState not composed")).value)
+        assertEquals(100f, currentAnimated().value)
         composition.dispose()
     }
 
