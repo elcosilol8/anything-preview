@@ -1,6 +1,5 @@
 package dev.rotalexdev.anything.preview.unified.frontends
 
-import dev.rotalexdev.anything.preview.compose.ArrangementToken
 import dev.rotalexdev.anything.preview.compose.ColorValue
 import dev.rotalexdev.anything.preview.compose.ModifierSpec
 import dev.rotalexdev.anything.preview.compose.PropValue as ComposePropValue
