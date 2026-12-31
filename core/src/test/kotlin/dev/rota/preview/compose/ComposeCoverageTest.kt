@@ -17,8 +17,7 @@ class ComposeCoverageTest {
         return result as PreviewResult.Success
     }
 
-    private fun texts(root: UiNode): List<String> =
-        root.findAll("Text").map { (it as UiNode.Text).text }
+    private fun texts(root: UiNode): List<String> = root.findAll("Text").map { (it as UiNode.Text).text }
 
     @Test
     fun `every curated reference entry is supported under strict policy`() {
