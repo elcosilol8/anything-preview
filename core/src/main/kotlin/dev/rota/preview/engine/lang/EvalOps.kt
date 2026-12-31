@@ -108,10 +108,8 @@ internal fun Interpreter.containsValue(container: Value, item: Value, env: Env, 
         is VArray -> container.items.any { valuesEqual(it, item) }
         is VMap -> container.entries.keys.any { valuesEqual(it, item) }
         is VString ->
-            item is VString &&
-                item.value in container.value ||
-                item is VChar &&
-                item.value in container.value
+            (item is VString && item.value in container.value) ||
+                (item is VChar && item.value in container.value)
         is VRange -> container.contains(item.asLong())
         is VObject -> memberCallOrNull(
             container,

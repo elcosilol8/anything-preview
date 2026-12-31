@@ -122,7 +122,7 @@ private fun Interpreter.drainIterator(iterator: Value, env: Env, span: LangSpan)
 
 private fun Interpreter.execWhile(stmt: WhileStmt, env: Env): Value {
     var first = true
-    while (stmt.doWhile && first || eval(stmt.condition, env).truthy(stmt.span)) {
+    while ((stmt.doWhile && first) || eval(stmt.condition, env).truthy(stmt.span)) {
         first = false
         try {
             execBlock(stmt.body, env.child())

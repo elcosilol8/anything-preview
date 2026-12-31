@@ -102,11 +102,12 @@ public class Interpreter {
             fn.file === fromFile ||
                 fn.file.packageName == fromFile.packageName ||
                 fromFile.imports.any { import ->
-                    import.star &&
-                        import.path == fn.file.packageName ||
-                        !import.star &&
-                        import.simpleName == name &&
-                        import.path == qualified(fn.file.packageName, name)
+                    (import.star && import.path == fn.file.packageName) ||
+                        (
+                            !import.star &&
+                                import.simpleName == name &&
+                                import.path == qualified(fn.file.packageName, name)
+                            )
                 }
         }
     }
@@ -118,10 +119,8 @@ public class Interpreter {
             fn.file === fromFile ||
                 fn.file.packageName == fromFile.packageName ||
                 fromFile.imports.any { import ->
-                    import.star &&
-                        import.path == fn.file.packageName ||
-                        !import.star &&
-                        import.simpleName == name
+                    (import.star && import.path == fn.file.packageName) ||
+                        (!import.star && import.simpleName == name)
                 }
         }
     }

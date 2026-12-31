@@ -396,7 +396,7 @@ private fun Interpreter.extremeBy(items: List<Value>, args: List<EvaluatedArg>, 
             globalEnv(null),
             span,
         )
-        if (max && comparison > 0 || !max && comparison < 0) candidate else best
+        if ((max && comparison > 0) || (!max && comparison < 0)) candidate else best
     }
 }
 
@@ -411,7 +411,7 @@ private fun Interpreter.extremeOfItems(
     val values = items.map { callLambda(lambda, listOf(it), span) }
     return values.reduce { best, candidate ->
         val comparison = compareOrder(candidate, best, globalEnv(null), span)
-        if (max && comparison > 0 || !max && comparison < 0) candidate else best
+        if ((max && comparison > 0) || (!max && comparison < 0)) candidate else best
     }
 }
 
@@ -419,7 +419,7 @@ private fun Interpreter.extremeItem(items: List<Value>, span: LangSpan, max: Boo
     if (items.isEmpty()) return VNull
     return items.reduce { best, candidate ->
         val comparison = compareOrder(candidate, best, globalEnv(null), span)
-        if (max && comparison > 0 || !max && comparison < 0) candidate else best
+        if ((max && comparison > 0) || (!max && comparison < 0)) candidate else best
     }
 }
 

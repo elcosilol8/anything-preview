@@ -369,7 +369,7 @@ private fun shiftNumber(value: Value, delta: Int): Value = when (value) {
 
 private fun coerce(value: Value, bound: Value, atLeast: Boolean): Value {
     val comparison = value.asDouble().compareTo(bound.asDouble())
-    return if (atLeast && comparison < 0 || !atLeast && comparison > 0) bound else value
+    return if ((atLeast && comparison < 0) || (!atLeast && comparison > 0)) bound else value
 }
 
 private fun coerceIn(value: Value, args: List<EvaluatedArg>): Value {

@@ -1,6 +1,6 @@
 package dev.rota.preview.engine.resources
 
-/**
+/*
  * Drawable intermediate representation: XML drawables parsed into a typed
  * tree a renderer can paint without re-reading XML (proposal 3). This is
  * the ceiling-lifter over "drawable by name": vector paths, selectors,

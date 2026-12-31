@@ -53,10 +53,12 @@ public data class ApiFunction(
     public fun userParameters(): List<ApiParameter> = parameters.filterNot { param ->
         param.typeName.endsWith("runtime.Composer") ||
             (param.name?.startsWith("$") == true) ||
-            param.identity.startsWith("arg") &&
-            param.typeName == "Int" &&
-            parameters.any { it.typeName.endsWith("runtime.Composer") } &&
-            param.index >= parameters.size - SYNTHETIC_TAIL
+            (
+                param.identity.startsWith("arg") &&
+                    param.typeName == "Int" &&
+                    parameters.any { it.typeName.endsWith("runtime.Composer") } &&
+                    param.index >= parameters.size - SYNTHETIC_TAIL
+                )
     }
 
     public fun signature(): String = "$ownerClass#$name(${parameters.joinToString(", ") { it.typeName }}): $returnType"

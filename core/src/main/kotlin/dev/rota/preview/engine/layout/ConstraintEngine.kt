@@ -395,8 +395,6 @@ public class ConstraintEngine(internal val rtl: Boolean = false) {
 
         internal fun chainSize(widget: WidgetSpec, horizontal: Boolean): LinExpr =
             LinExpr.variable(if (horizontal) widthVar(widget.id) else heightVar(widget.id))
-
-        /** Weighted match-constraint chain members share space by weight. */
     }
 }
 

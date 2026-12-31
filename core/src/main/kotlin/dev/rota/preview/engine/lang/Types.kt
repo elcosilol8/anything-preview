@@ -1,6 +1,6 @@
 package dev.rota.preview.engine.lang
 
-/**
+/*
  * The type layer: enough of Kotlin's type system to resolve overloads,
  * answer `is`/`as`, and check null-safety at the boundaries where the
  * interpreter can observe values. Generic type arguments are checked
@@ -43,7 +43,7 @@ private fun Interpreter.functionScore(value: Value, type: TypeRef): Int {
         else -> return -1
     }
     val expected = (type.params?.size ?: 0) + if (type.receiver != null) 0 else 0
-    return if (arity == expected || value is VLambda && value.params == null) 3 else 1
+    return if (arity == expected || (value is VLambda && value.params == null)) 3 else 1
 }
 
 private fun Interpreter.collectionScore(value: Value, type: TypeRef, isList: Boolean): Int {
@@ -88,7 +88,7 @@ private fun Interpreter.objectScore(value: Value, type: TypeRef): Int {
 
 /** True when [klass] is [target] or inherits/implements it transitively. */
 internal fun Interpreter.isSubclass(klass: LangClass, target: LangClass): Boolean {
-    if (klass === target || klass.name == target.name && target.name == "Any") return true
+    if (klass === target || (klass.name == target.name && target.name == "Any")) return true
     val seen = mutableSetOf<String>()
     val queue = ArrayDeque<LangClass>()
     queue += klass

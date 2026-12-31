@@ -102,8 +102,10 @@ public object SurfaceHarvest {
 
     private fun functionEntries(function: ApiFunction, library: LibraryRef): List<SurfaceEntry> {
         val isModifier = function.ownerClass.substringAfterLast('.') == "Modifier" ||
-            function.returnType.substringAfterLast('.') == "Modifier" &&
-            function.parameters.firstOrNull()?.typeName?.substringAfterLast('.') == "Modifier"
+            (
+                function.returnType.substringAfterLast('.') == "Modifier" &&
+                    function.parameters.firstOrNull()?.typeName?.substringAfterLast('.') == "Modifier"
+                )
         val kind = if (isModifier) SurfaceKind.COMPOSE_MODIFIER else SurfaceKind.COMPOSE_FUNCTION
         val entries = mutableListOf(
             SurfaceEntry(

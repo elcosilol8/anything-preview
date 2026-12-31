@@ -161,7 +161,7 @@ private fun extremeOf(interp: Interpreter, args: List<Value>, span: LangSpan, mi
     val items = if (args.size == 1) iterableItems(args[0]) ?: args else args
     return items.reduce { best, candidate ->
         val comparison = interp.compareOrder(candidate, best, interp.globalEnv(null), span)
-        if (min && comparison < 0 || !min && comparison > 0) candidate else best
+        if ((min && comparison < 0) || (!min && comparison > 0)) candidate else best
     }
 }
 

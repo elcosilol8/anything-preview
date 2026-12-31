@@ -1,6 +1,6 @@
 package dev.rota.preview.engine.lang
 
-/**
+/*
  * AST of the bounded Kotlin dialect. Every node carries a [LangSpan] so
  * runtime failures point at the offending source, never at the engine.
  */
