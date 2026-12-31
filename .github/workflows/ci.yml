@@ -1,34 +1,71 @@
 name: CI
+
 on:
   push:
     branches: [main]
   pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
 jobs:
   build:
+    name: Build, test and assemble debug APK
     runs-on: ubuntu-latest
+    timeout-minutes: 30
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-java@v4
+      - name: Checkout
+        uses: actions/checkout@v7
+
+      - name: Set up JDK 21
+        uses: actions/setup-java@v6
         with:
           distribution: temurin
           java-version: '21'
-      - name: Install Kotlin, ktlint, detekt
+
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@v6
+
+      # Compose BOM 2026.12.00 requires compileSdk 37.1; make sure that
+      # platform (and its build tools) exists on the runner image.
+      - name: Install Android SDK platform 37.1
         run: |
-          curl -sL -o /tmp/kotlin.zip https://github.com/JetBrains/kotlin/releases/download/v2.1.0/kotlin-compiler-2.1.0.zip
-          unzip -q /tmp/kotlin.zip -d /tmp
-          curl -sL -o /tmp/ktlint https://github.com/pinterest/ktlint/releases/download/1.5.0/ktlint
-          chmod +x /tmp/ktlint
-          curl -sL -o /tmp/detekt-cli.jar https://github.com/detekt/detekt/releases/download/v1.23.8/detekt-cli-1.23.8-all.jar
-          echo "KOTLINC=/tmp/kotlinc/bin/kotlinc" >> "$GITHUB_ENV"
-          echo "KTLINT=/tmp/ktlint" >> "$GITHUB_ENV"
-          echo "DETEKT_JAR=/tmp/detekt-cli.jar" >> "$GITHUB_ENV"
-          echo "/tmp/kotlinc/bin" >> "$GITHUB_PATH"
-      - name: Build, test, ktlint, detekt
-        run: kotlin build.main.kts all
-      - name: Upload report
-        if: always()
-        uses: actions/upload-artifact@v4
+          yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --licenses > /dev/null || true
+          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" \
+            "platforms;android-37.1" "build-tools;37.0.0"
+
+      - name: ktlint
+        run: ./gradlew ktlintCheck --no-daemon
+
+      - name: detekt
+        run: ./gradlew detekt --no-daemon
+
+      - name: Unit tests (core + androidApp)
+        run: ./gradlew :core:test :androidApp:testDebugUnitTest --no-daemon
+
+      - name: Assemble debug APK
+        run: ./gradlew :androidApp:assembleDebug --no-daemon
+
+      - name: Upload debug APK
+        uses: actions/upload-artifact@v7
         with:
-          name: build-report
-          path: build/report.json
+          name: preview-apis-debug-apk-${{ github.sha }}
+          path: androidApp/build/outputs/apk/debug/*.apk
+          if-no-files-found: error
+          retention-days: 30
+
+      - name: Upload test reports on failure
+        if: failure()
+        uses: actions/upload-artifact@v7
+        with:
+          name: test-reports-${{ github.sha }}
+          path: |
+            core/build/reports/
+            androidApp/build/reports/
           if-no-files-found: ignore
+          retention-days: 7

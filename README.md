@@ -1,8 +1,16 @@
 # preview-apis — APIs propias estilo CodeAssist, sin copiar GPL
 
-Implementación original en Kotlin puro (cero dependencias obligatorias), referencia
-conceptual de CodeAssist (GPL-3.0): ni una línea copiada. La API 1 original
-(BlockMapping) fue descartada por Jessica; la numeración de abajo es la nuestra.
+Implementación original en Kotlin puro (cero dependencias obligatorias en
+`core`), referencia conceptual de CodeAssist (GPL-3.0): ni una línea copiada.
+La API 1 original (BlockMapping) fue descartada por Jessica; la numeración
+de abajo es la nuestra.
+
+## Módulos
+
+| Módulo | Qué es |
+|---|---|
+| `:core` | Librería JVM con las 10 APIs (XML, Compose, incremental, quickfix, extensiones, completion, índice, task graph, VFS, analizadores). Sin dependencias de runtime. |
+| `:androidApp` | App Compose (Material 3) que usa `:core` de verdad: editor de fuente Compose/XML, render del árbol interpretado, dispatch de clicks con `remember` preservado, diagnósticos y dump. |
 
 ## APIs enumeradas
 - `docs/01-xml-layout-interpreter.md` — preview de layout XML Android
@@ -16,11 +24,47 @@ conceptual de CodeAssist (GPL-3.0): ni una línea copiada. La API 1 original
 - `docs/09-vfs.md` — filesystem virtual con eventos
 - `docs/10-analyzer.md` — analizadores con sink de diagnósticos
 
-## Build sin Gradle
-`kotlin build.main.kts all` compila, corre tests, ktlint y detekt locales y
-empaqueta zip. Librerías externas: `deps/serialization-json.main.kts` con
-`@file:DependsOn`, tarea opcional `resolve-deps` (en esta VM el resolver no
-pasa la auth del proxy; en red normal descarga de Maven Central).
+## Build (Gradle)
+
+Versiones fijadas en `gradle/libs.versions.toml` + wrapper:
+
+| Pieza | Versión |
+|---|---|
+| Gradle (wrapper) | 9.9.4 |
+| Kotlin | 2.5.0 (estable) |
+| Android Gradle Plugin | 9.5.3 (Kotlin built-in, sin `kotlin-android`) |
+| Compose BOM | 2026.12.00 (Compose 1.13.1, Material 3 1.5.0) |
+| compileSdk / targetSdk / minSdk | 37.1 / 36 / 26 |
+| JDK | 21 |
+| JUnit | 6.1.3 (solo tests) |
+| ktlint / detekt | 2.0.0 / 2.0.0-alpha.8 |
+
+```bash
+./gradlew ktlintCheck detekt
+./gradlew :core:test :androidApp:testDebugUnitTest
+./gradlew :androidApp:assembleDebug
+# APK: androidApp/build/outputs/apk/debug/androidApp-debug.apk
+```
+
+`:core:test` corre los tests JUnit nuevos **y** las cuatro suites históricas
+`fun main` (Compose, XML, plataforma, lane D) sin renombrarlas, vía las
+tareas `verify*` de `core/build.gradle.kts`.
+
+### Nota de compatibilidad (honesta)
+
+Kotlin 2.5.0 declara soporte completo para Gradle 8.14–9.8.1 y AGP
+8.8.2–9.4.1. Este repo fija el par estable más nuevo Gradle 9.9.4 / AGP
+9.5.3 (AGP 9.5 exige Gradle ≥ 9.6.0), fuera de ese rango declarado: puede
+haber warnings de deprecación y la puerta es la CI verde sobre el SHA
+exacto, no la tabla. detekt 2.0 sigue en alpha (alpha.8 es la primera línea
+compilada contra Kotlin 2.5 / Gradle 9.9.4 / AGP 9.5.3; la 1.23.8 estable
+es anterior a Kotlin 2.5 y al Kotlin built-in de AGP 9).
+
+## CI
+
+GitHub Actions (`.github/workflows/ci.yml`) en cada push a `main` y PR:
+ktlint, detekt, tests de ambos módulos, `assembleDebug` y el APK debug como
+artifact (`preview-apis-debug-apk-<sha>`).
 
 ## Dónde encaja (separado por repo)
 - Lutter: 01/02 preview XML+Compose, 03 edición incremental, 04 fixes del

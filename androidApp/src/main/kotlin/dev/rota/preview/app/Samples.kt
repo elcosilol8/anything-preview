@@ -1,0 +1,110 @@
+package dev.rota.preview.app
+
+/** Editable starting points shown as chips in the studio. */
+public data class Sample(public val title: String, public val source: String)
+
+public object Samples {
+    public val compose: List<Sample> = listOf(
+        Sample(
+            "Contador",
+            """
+            Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                var count by remember { mutableStateOf(0) }
+                Text("Count: " + count, fontSize = 24.sp, fontWeight = FontWeight.Bold)
+                Text("Tocá el botón: la sesión re-evalúa con remember preservado.")
+                Button(onClick = { count = count + 1 }) { Text("Incrementar") }
+            }
+            """.trimIndent(),
+        ),
+        Sample(
+            "Tarjeta",
+            """
+            Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                Card {
+                    Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Text("preview-apis", fontSize = 20.sp, fontWeight = FontWeight.Bold)
+                        Text("Intérprete Compose propio, determinista y sin dependencias.")
+                        HorizontalDivider()
+                        Row(horizontalArrangement = Arrangement.SpaceBetween) {
+                            Text("Kotlin 2.5.0")
+                            Text("AGP 9.5.3")
+                        }
+                    }
+                }
+                OutlinedButton(onClick = {}) { Text("Acción secundaria") }
+            }
+            """.trimIndent(),
+        ),
+        Sample(
+            "Lista",
+            """
+            Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text("APIs", fontSize = 20.sp, fontWeight = FontWeight.Bold)
+                for (name in listOf("XML layout", "Compose", "Incremental", "QuickFix")) {
+                    Surface(color = Color(0xFFE8EEF7)) {
+                        Text(name, Modifier.padding(12.dp))
+                    }
+                }
+            }
+            """.trimIndent(),
+        ),
+    )
+
+    public val xml: List<Sample> = listOf(
+        Sample(
+            "Lineal",
+            """
+            <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:orientation="vertical"
+                android:padding="16dp">
+                <TextView
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:text="preview-apis XML"
+                    android:textSize="20sp"
+                    android:textStyle="bold" />
+                <TextView
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:text="Layout interpretado y renderizado en Compose." />
+                <Button
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:text="Aceptar" />
+            </LinearLayout>
+            """.trimIndent(),
+        ),
+        Sample(
+            "Formulario",
+            """
+            <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:orientation="vertical"
+                android:padding="16dp">
+                <EditText
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:hint="Nombre" />
+                <CheckBox
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:text="Recordarme"
+                    android:checked="true" />
+                <Switch
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:text="Notificaciones" />
+                <ProgressBar
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    style="?android:attr/progressBarStyleHorizontal"
+                    android:progress="60"
+                    android:max="100" />
+            </LinearLayout>
+            """.trimIndent(),
+        ),
+    )
+}
