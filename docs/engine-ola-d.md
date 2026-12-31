@@ -1,6 +1,6 @@
 # Engine Ola D — propuestas 9, 10, 12, 13, 14 y 15
 
-Implementación en `core/src/main/kotlin/dev/rota/preview/engine/`, cero
+Implementación en `modules/engine/src/main/kotlin/dev/rotalexdev/anything/preview/engine/`, cero
 dependencias nuevas, sin tocar intérpretes ni `build.gradle`. Cada paquete
 es autónomo; las dependencias entre ellos son explícitas por import
 (a11y/packs/hotreload usan geometría/color de paint; perf usa hotreload
@@ -121,7 +121,7 @@ medidos contra dispositivo; los benchmarks miden lo que el host les pase.
 
 ## Tests
 
-JUnit Jupiter en `core/src/test/kotlin/dev/rota/preview/engine/`
+JUnit Jupiter en `core/src/test/kotlin/dev/rotalexdev/anything/preview/engine/`
 (subpaquetes espejo): geometría/color/path/gradientes, rasterizador
 (clip, alpha, sombra, blur, texto, imagen, PNG, caché, determinismo),
 TalkBack/simulador/auditoría, versiones/packs/registry/sandbox,

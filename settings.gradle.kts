@@ -1,4 +1,7 @@
 pluginManagement {
+    // Convention plugins (anything.kotlin-library, anything.android-app)
+    // live in the build-logic included build.
+    includeBuild("build-logic")
     repositories {
         google()
         mavenCentral()
@@ -13,4 +16,25 @@ dependencyResolutionManagement {
     }
 }
 rootProject.name = "anything-preview"
-include(":core", ":androidApp")
+include(
+    ":core",
+    ":androidApp",
+    // Unified preview architecture (dev.rotalexdev.anything.preview.unified.*)
+    ":modules:preview-ir",
+    ":modules:preview-spi",
+    ":modules:preview-dsl",
+    ":modules:preview-runtime",
+    ":modules:preview-render",
+    ":modules:preview-coverage",
+    ":modules:preview-frontends",
+    // Legacy interpreters the unified frontends adapt
+    ":modules:frontend-xml",
+    ":modules:frontend-compose",
+    // Engine and platform APIs
+    ":modules:engine",
+    ":modules:platform",
+    ":modules:analysis",
+    ":modules:vfs",
+    ":modules:tasks",
+    ":modules:project-dsl",
+)

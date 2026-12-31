@@ -18,8 +18,11 @@ framework. Cada frontend nuevo habría significado copiar esa pila entera.
 
 ## Arquitectura destino
 
-Todo vive hoy en paquetes dentro de `:core`, bajo
-`dev.rota.preview.unified`:
+Cada paquete es un módulo Gradle (`:modules:preview-ir`,
+`:modules:preview-spi`, …) bajo
+`dev.rotalexdev.anything.preview.unified`, con dependencias `api()`
+entre módulos en la dirección de la tabla de fronteras; `:core` es el
+agregador que los re-exporta y aloja la suite de tests:
 
 ```
 unified/ir        IR único abierto: UiNode (kind + props), PropValue,
@@ -48,7 +51,7 @@ directorios que aún no existen sin pasar en silencio (exige que al menos
 
 | Paquete | Puede depender de |
 |---|---|
-| `ir` | nada de `dev.rota.preview` (solo stdlib) |
+| `ir` | nada de `dev.rotalexdev.anything.preview` (solo stdlib) |
 | `spi` | `ir` |
 | `dsl` | `ir`, `spi` |
 | `runtime` | `ir` |
@@ -201,13 +204,11 @@ val result = preview(registry.require(FrontendId("acme-html"))) {
 
 ## Qué falta (honesto)
 
-- **Módulos Gradle.** Hoy las fronteras son paquetes vigilados por un
-  test, no módulos: `:core` sigue siendo un monolito y nada impide a
-  nivel de compilación que `ir` importe `xml` si alguien borra el test.
-  La separación en módulos (`:preview-ir`, `:preview-spi`, ...) tiene
-  sentido cuando el IR sea la única superficie que consumen la app y los
-  frontends; mover todo de golpe antes de eso es riesgo sin beneficio.
-  Hasta entonces, el test de fronteras es la puerta.
+- **Módulos Gradle.** Hecho: `unified/*`, los intérpretes legacy, el
+  engine y las APIs de plataforma son módulos `:modules:*` con
+  convention plugins en `build-logic`; `:core` quedó como agregador +
+  suite de tests. El test de fronteras sigue corriendo como contrato
+  explícito sobre las fuentes de `modules/preview-*`.
 - **Licencia: Apache-2.0.** Decidida por Jessica el 2026-12-31; el texto
   completo está en `LICENSE` en la raíz del repo. (La referencia
   conceptual a CodeAssist es GPL-3.0 y no se copió código.)
@@ -228,5 +229,5 @@ val result = preview(registry.require(FrontendId("acme-html"))) {
   molesta en la práctica, agregar `UNPROVEN` al enum es un cambio chico
   en `spi`, pero es una decisión de contrato, no un detalle.
 - **Verificación.** La puerta real es CI verde sobre el SHA exacto
-  (ktlint, detekt, tests de ambos módulos, APK). Compilar un carril con
+  (ktlint, detekt, tests de `:core` y `:androidApp`, APK). Compilar un carril con
   kotlinc local prueba ese carril, no la integración.

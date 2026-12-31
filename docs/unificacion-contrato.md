@@ -16,7 +16,7 @@ sealed, DSL con receptores, delegados, extensiones) sin sobreingeniería.
 - Evaluador contaminado de Compose (`VDp/VModifier/VPickerState`).
 - Layout por `when` exhaustivo; monolito `:core` sin fronteras.
 
-## Arquitectura destino (paquete `dev.rota.preview.unified`)
+## Arquitectura destino (paquete `dev.rotalexdev.anything.preview.unified`)
 
 ```
 unified/ir        IR único abierto + resultado/diagnósticos únicos

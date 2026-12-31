@@ -2,6 +2,9 @@
 /build/
 /core/build/
 /androidApp/build/
+/modules/*/build/
+/build-logic/build/
+/build-logic/.gradle/
 local.properties
 .idea/
 *.iml

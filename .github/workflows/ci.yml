@@ -45,7 +45,7 @@ jobs:
       - name: detekt
         run: ./gradlew detekt --no-daemon
 
-      - name: Unit tests (core + androidApp)
+      - name: Unit tests (core suite + androidApp)
         run: ./gradlew :core:test :androidApp:testDebugUnitTest --no-daemon
 
       - name: Assemble debug APK
@@ -66,6 +66,7 @@ jobs:
           name: test-reports-${{ github.sha }}
           path: |
             core/build/reports/
+            modules/*/build/reports/
             androidApp/build/reports/
           if-no-files-found: ignore
           retention-days: 7

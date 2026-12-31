@@ -3,7 +3,7 @@
 Kotlin puro, cero dependencias obligatorias. Solo JDK para el cache en
 disco (`FileTaskCache`), el pool paralelo opcional y el build script.
 
-## API 7 — `dev.rota.preview.tasks` (TaskGraph incremental)
+## API 7 — `dev.rotalexdev.anything.preview.tasks` (TaskGraph incremental)
 
 - `ContentHash` / `Sha256`: SHA-256 puro Kotlin (streaming, vectores FIPS
   verificados en tests), `ofParts` con framing por longitud.
@@ -22,7 +22,7 @@ disco (`FileTaskCache`), el pool paralelo opcional y el build script.
 - DSL: `taskGraph { task("parse") { version = 2; inputs { … };
   dependsOn("…"); action { ctx -> … } } }`.
 
-## API 9 — `dev.rota.preview.vfs` (VirtualFileSystem con eventos)
+## API 9 — `dev.rotalexdev.anything.preview.vfs` (VirtualFileSystem con eventos)
 
 - `VPath` normalizado (`/ui/main.xml`, colapsa `.`/`..`/`//`), glob
   `*` / `**` / `?`.
@@ -35,7 +35,7 @@ disco (`FileTaskCache`), el pool paralelo opcional y el build script.
 - `OverlayVfs`: capa escribible sobre base read-only, whiteouts para
   deletes, `changedPaths()`, `reset()`.
 
-## API 10 — `dev.rota.preview.analysis` (Analyzer / DiagnosticSink)
+## API 10 — `dev.rotalexdev.anything.preview.analysis` (Analyzer / DiagnosticSink)
 
 - `Diagnostic` (code, severity, span offset+línea/columna, related,
   quick fix con `TextEdit`s), `applyQuickFix` con detección de overlap.
@@ -47,7 +47,7 @@ disco (`FileTaskCache`), el pool paralelo opcional y el build script.
 - Builtins: line-length, trailing-whitespace (con quick fix),
   TODO/FIXME, tab-indentation.
 
-## DSL unificado — `dev.rota.preview.dsl`
+## DSL unificado — `dev.rotalexdev.anything.preview.dsl`
 
 `previewProject { files { … }; analyzers { defaults(); analyzer(…) };
 tasks { … } }` — siembra el VFS, registra analyzers y declara el grafo;

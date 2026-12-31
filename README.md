@@ -6,15 +6,38 @@ registrables — la idea es que mañana entre cualquier framework sin tocar
 el core. Antes se llamaba `preview-apis`.
 
 Implementación original en Kotlin puro (cero dependencias obligatorias en
-`core`), referencia conceptual de CodeAssist (GPL-3.0): ni una línea copiada.
+los módulos), referencia conceptual de CodeAssist (GPL-3.0): ni una línea copiada.
 La API 1 original (BlockMapping) fue descartada por Jessica; la numeración
 de abajo es la nuestra.
 
 ## Módulos
 
+Paquetes `dev.rotalexdev.anything.preview.*`, un módulo Gradle por grupo
+de paquetes en `modules/`, con dependencias `api()` entre módulos (los
+tipos públicos no se filtran sin declarar). La configuración común
+(toolchain JDK 21, warnings como errores, JUnit, ktlint, detekt) vive en
+los convention plugins de `build-logic` (included build):
+`anything.kotlin-library` para los módulos JVM y `anything.android-app`
+para la app; las versiones salen del mismo `gradle/libs.versions.toml`.
+
 | Módulo | Qué es |
 |---|---|
-| `:core` | Librería JVM con las 10 APIs (XML, Compose, incremental, quickfix, extensiones, completion, índice, task graph, VFS, analizadores). Sin dependencias de runtime. |
+| `:modules:preview-ir` | IR unificado abierto; no depende de nada nuestro. |
+| `:modules:preview-spi` | SPI de frontend registrable → `preview-ir`. |
+| `:modules:preview-dsl` | DSL `preview {}` unificado → `preview-ir`, `preview-spi`. |
+| `:modules:preview-runtime` | Runtime de lenguaje genérico → `preview-ir`. |
+| `:modules:preview-render` | Render IR → display-list → `preview-ir`. |
+| `:modules:preview-coverage` | Cobertura/oráculo por frontend → `preview-spi` (IR transitivo vía `api`). |
+| `:modules:preview-frontends` | Adaptadores XML/Compose → `preview-ir`, `preview-spi`, `frontend-xml`, `frontend-compose`. |
+| `:modules:frontend-xml` | Intérprete de layout XML Android. |
+| `:modules:frontend-compose` | Intérprete de Compose desde fuente. |
+| `:modules:engine` | Engine de preview → `frontend-xml`, `frontend-compose`. |
+| `:modules:platform` | Parser incremental, quickfix, extensiones, completion, índice. |
+| `:modules:analysis` | Analizadores con sink de diagnósticos. |
+| `:modules:vfs` | Filesystem virtual con eventos. |
+| `:modules:tasks` | Task graph incremental con early cutoff. |
+| `:modules:project-dsl` | DSL de proyecto → `analysis`, `tasks`, `vfs`. |
+| `:core` | Agregador: re-exporta todos los `:modules:*` y aloja la suite de tests centralizada (JUnit + las doce suites `fun main`). |
 | `:androidApp` | App Compose (Material 3) que usa `:core` de verdad: editor de fuente Compose/XML, render del árbol interpretado, dispatch de clicks con `remember` preservado, diagnósticos y dump. |
 
 ## APIs enumeradas
@@ -45,7 +68,7 @@ Versiones fijadas en `gradle/libs.versions.toml` + wrapper:
 | ktlint / detekt | 2.0.0 / 2.0.0-alpha.8 |
 
 ```bash
-./gradlew ktlintCheck detekt
+./gradlew ktlintCheck detekt   # todos los módulos + :core + :androidApp
 ./gradlew :core:test :androidApp:testDebugUnitTest
 ./gradlew :androidApp:assembleDebug
 # APK: androidApp/build/outputs/apk/debug/androidApp-debug.apk
@@ -93,7 +116,7 @@ Detalle completo en `docs/01-xml-layout-interpreter.md` y
 ## Escala
 
 402 archivos Kotlin del paquete de expansión, 250.217 líneas
-producción+tests en `:core` (más la app y tests JUnit). Expansión por
+producción en `:modules:*` + tests en `:core` (más la app y tests JUnit). Expansión por
 lanes: 01+02: 47.006 · 03+04: 46.973 · 05+06: 47.430 · 07+08: 47.236 ·
 09+10: 46.827, sobre la base original de 14.745. DSL Kotlin en todas las
 APIs.
@@ -111,7 +134,8 @@ es anterior a Kotlin 2.5 y al Kotlin built-in de AGP 9).
 ## CI
 
 GitHub Actions (`.github/workflows/ci.yml`) en cada push a `main` y PR:
-ktlint, detekt, tests de ambos módulos, `assembleDebug` y el APK debug como
+ktlint y detekt en todos los módulos, tests de `:core` (suite completa) y
+`:androidApp`, `assembleDebug` y el APK debug como
 artifact (`anything-preview-debug-apk-<sha>`).
 
 ## Dónde encaja (separado por repo)
@@ -125,7 +149,7 @@ artifact (`anything-preview-debug-apk-<sha>`).
 ## Unificación (en curso)
 
 Los dos intérpretes están convergiendo a una sola superficie en
-`dev.rota.preview.unified`: IR único abierto, SPI de frontend registrable
+`dev.rotalexdev.anything.preview.unified`: IR único abierto, SPI de frontend registrable
 (`FrontendId` en vez del enum cerrado `SourceKind`), DSL `preview{}`
 unificado, runtime/render genéricos, adaptadores XML/Compose y cobertura
 por frontend con denominador declarado y evidencia contra oráculo
@@ -133,7 +157,7 @@ por frontend con denominador declarado y evidencia contra oráculo
 paquetes las vigila un test que lee las fuentes.
 
 Arquitectura destino, cómo agregar un frontend nuevo y qué falta todavía
-(módulos Gradle, evidencia real contra oráculo): `docs/unificacion.md`.
+(evidencia real contra oráculo): `docs/unificacion.md`.
 Contrato entre carriles: `docs/unificacion-contrato.md`.
 
 ## Licencia

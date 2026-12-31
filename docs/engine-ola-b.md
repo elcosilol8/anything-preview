@@ -1,7 +1,7 @@
 # Ola B — motor de fidelidad XML (propuestas 3 + 4 + 8)
 
 Implementación en `core`, Kotlin puro, cero dependencias nuevas. Tres
-paquetes nuevos bajo `dev.rota.preview.engine`; el intérprete XML existente
+paquetes nuevos bajo `dev.rotalexdev.anything.preview.engine`; el intérprete XML existente
 no se tocó (solo se reutiliza su `XmlParser`).
 
 ## Propuesta 3 — Recursos reales estilo AAPT2 (`engine/resources`)
@@ -116,7 +116,7 @@ vuelve exacto para esa fuente.
 
 ## Verificación
 
-Tests JUnit Jupiter en `core/src/test/kotlin/dev/rota/preview/engine/`
+Tests JUnit Jupiter en `core/src/test/kotlin/dev/rotalexdev/anything/preview/engine/`
 (espejo resources/layout/text), compilados con kotlinc local `-Werror` y
 corridos con JUnit Platform Console. Ver el reporte de la entrega para
 conteos y resultado exacto.

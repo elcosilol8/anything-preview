@@ -41,7 +41,7 @@ tipado + layout + renderer + test de conformidad
 fragmento no se pueden conocer desde el layout.
 
 La fuente de verdad es `XmlCoverage` en
-`core/src/main/kotlin/dev/rota/preview/xml/Coverage.kt`: los porcentajes se
+`modules/frontend-xml/src/main/kotlin/dev/rotalexdev/anything/preview/xml/Coverage.kt`: los porcentajes se
 calculan desde la lista de referencia (no están escritos a mano en el
 código), el intérprete la consulta para sus diagnósticos y
 `XmlCoverageTest` interpreta cada tag de la referencia y verifica que el

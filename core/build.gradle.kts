@@ -1,30 +1,31 @@
+// :core — aggregator and centralized test suite. The production code
+// lives in :modules:* (one module per package group, wired with api()
+// so public types do not leak); :core re-exports all of them and hosts
+// the tests, including the twelve historical main-runner suites, so the
+// whole surface is exercised from one classpath.
 plugins {
-    alias(libs.plugins.kotlin.jvm)
-    alias(libs.plugins.ktlint)
-    alias(libs.plugins.detekt)
-}
-
-kotlin {
-    jvmToolchain(21)
-    compilerOptions {
-        allWarningsAsErrors.set(true)
-    }
+    id("anything.kotlin-library")
 }
 
 dependencies {
-    // Zero mandatory runtime dependencies: the preview APIs are pure Kotlin.
-    // JUnit is test-only (libraries first: no hand-rolled test framework
-    // for new tests; the pre-existing main-runner suites are kept as-is and
-    // executed by the verifyMainRunners tasks below).
-    testImplementation(libs.junit.jupiter)
-    testRuntimeOnly(libs.junit.platform.launcher)
+    api(project(":modules:preview-ir"))
+    api(project(":modules:preview-spi"))
+    api(project(":modules:preview-dsl"))
+    api(project(":modules:preview-runtime"))
+    api(project(":modules:preview-render"))
+    api(project(":modules:preview-coverage"))
+    api(project(":modules:preview-frontends"))
+    api(project(":modules:frontend-xml"))
+    api(project(":modules:frontend-compose"))
+    api(project(":modules:engine"))
+    api(project(":modules:platform"))
+    api(project(":modules:analysis"))
+    api(project(":modules:vfs"))
+    api(project(":modules:tasks"))
+    api(project(":modules:project-dsl"))
 }
 
 tasks.test {
-    useJUnitPlatform()
-    testLogging {
-        events("passed", "skipped", "failed")
-    }
     dependsOn("verifyMainRunners")
 }
 
@@ -32,18 +33,18 @@ tasks.test {
 // counters. They are not renamed or rewritten; Gradle runs each one in its
 // own JVM and a non-zero exit fails `test`.
 val mainRunners = mapOf(
-    "verifyComposePreview" to "dev.rota.preview.compose.ComposePreviewTestKt",
-    "verifyComposeExpansion" to "dev.rota.preview.compose.expansion.ComposeExpansionTestKt",
-    "verifyXmlPreview" to "dev.rota.preview.xml.PreviewXmlTestKt",
-    "verifyXmlExpansion" to "dev.rota.preview.xml.expansion.XmlExpansionTestKt",
-    "verifyPlatform" to "dev.rota.preview.platform.PlatformTestMainKt",
-    "verifyLaneBParser" to "dev.rota.preview.platform.expansion.laneb.parser.ParserExpansionTestKt",
-    "verifyLaneBQuickFix" to "dev.rota.preview.platform.expansion.laneb.quickfix.QuickFixExpansionTestKt",
-    "verifyLaneC" to "dev.rota.preview.platform.expansion.LaneCTestMainKt",
-    "verifyLaneD" to "dev.rota.preview.laned.LaneDTestsKt",
-    "verifyLaneDExpansion" to "dev.rota.preview.tasks.expansion.ExpansionLaneDTestKt",
-    "verifyLaneEVfs" to "dev.rota.preview.lanee.LaneEVfsTestsKt",
-    "verifyLaneEAnalysis" to "dev.rota.preview.lanee.LaneEAnalysisTestsKt",
+    "verifyComposePreview" to "dev.rotalexdev.anything.preview.compose.ComposePreviewTestKt",
+    "verifyComposeExpansion" to "dev.rotalexdev.anything.preview.compose.expansion.ComposeExpansionTestKt",
+    "verifyXmlPreview" to "dev.rotalexdev.anything.preview.xml.PreviewXmlTestKt",
+    "verifyXmlExpansion" to "dev.rotalexdev.anything.preview.xml.expansion.XmlExpansionTestKt",
+    "verifyPlatform" to "dev.rotalexdev.anything.preview.platform.PlatformTestMainKt",
+    "verifyLaneBParser" to "dev.rotalexdev.anything.preview.platform.expansion.laneb.parser.ParserExpansionTestKt",
+    "verifyLaneBQuickFix" to "dev.rotalexdev.anything.preview.platform.expansion.laneb.quickfix.QuickFixExpansionTestKt",
+    "verifyLaneC" to "dev.rotalexdev.anything.preview.platform.expansion.LaneCTestMainKt",
+    "verifyLaneD" to "dev.rotalexdev.anything.preview.laned.LaneDTestsKt",
+    "verifyLaneDExpansion" to "dev.rotalexdev.anything.preview.tasks.expansion.ExpansionLaneDTestKt",
+    "verifyLaneEVfs" to "dev.rotalexdev.anything.preview.lanee.LaneEVfsTestsKt",
+    "verifyLaneEAnalysis" to "dev.rotalexdev.anything.preview.lanee.LaneEAnalysisTestsKt",
 )
 mainRunners.forEach { (name, mainClass) ->
     tasks.register<JavaExec>(name) {
@@ -58,15 +59,4 @@ tasks.register("verifyMainRunners") {
     group = "verification"
     description = "Runs every main-runner suite."
     dependsOn(mainRunners.keys)
-}
-
-ktlint {
-    version.set("2.0.0")
-    android.set(false)
-}
-
-detekt {
-    buildUponDefaultConfig.set(true)
-    config.setFrom(rootProject.file("detekt.yml"))
-    source.setFrom(files("src/main/kotlin", "src/test/kotlin"))
 }

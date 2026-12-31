@@ -2,7 +2,7 @@
 
 Propuestas 5, 6 y 7 de `propuestas-alta-cobertura.md`, implementadas como
 motor real en tres paquetes nuevos, sin tocar el intérprete existente
-(`dev.rota.preview.compose`) ni agregar dependencias.
+(`dev.rotalexdev.anything.preview.compose`) ni agregar dependencias.
 
 ## Propuesta 5 — `engine/lang` (intérprete Kotlin acotado)
 
