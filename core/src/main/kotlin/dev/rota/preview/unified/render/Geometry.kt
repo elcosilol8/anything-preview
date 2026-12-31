@@ -5,7 +5,7 @@ import dev.rota.preview.unified.ir.PropValue
 import kotlin.math.cos
 import kotlin.math.sin
 
-/**
+/*
  * Render-side geometry in dp (Double), matching the IR's coordinate space:
  * layout and paint never convert units, density only matters when a surface
  * rasterizes the [DisplayList]. [Bounds] and `Insets` come from the IR;

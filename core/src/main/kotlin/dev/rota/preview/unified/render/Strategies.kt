@@ -7,7 +7,7 @@ import kotlin.math.ceil
 import kotlin.math.max
 import kotlin.math.sqrt
 
-/**
+/*
  * Built-in layout strategies: flex (row/column), stack, grid and leaf
  * intrinsic sizing. Each reads the shared prop vocabulary documented in
  * NodeProps.kt; margins are included in the space a child occupies and the

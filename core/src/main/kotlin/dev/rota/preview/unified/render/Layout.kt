@@ -9,7 +9,7 @@ import dev.rota.preview.unified.ir.UiNode
 import dev.rota.preview.unified.ir.Viewport
 import kotlin.math.max
 
-/**
+/*
  * Layout over the unified IR: constraints down, sizes up, offsets down —
  * the same single-pass protocol Compose and Android measure use, expressed
  * as registrable [LayoutStrategy]s instead of a `when` over node classes.

@@ -8,7 +8,7 @@ import dev.rota.preview.unified.ir.UiNode
 import dev.rota.preview.unified.ir.Viewport
 import kotlin.math.min
 
-/**
+/*
  * IR → [DisplayList]: layout (via [LayoutEngine]) then paint, in one pass
  * that also produces the bounds map, so the three artifacts always agree.
  *

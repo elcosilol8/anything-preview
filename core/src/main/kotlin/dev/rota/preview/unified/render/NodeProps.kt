@@ -4,7 +4,7 @@ import dev.rota.preview.unified.ir.Insets
 import dev.rota.preview.unified.ir.PropValue
 import dev.rota.preview.unified.ir.UiNode
 
-/**
+/*
  * The prop vocabulary layout and paint read from IR nodes, in one place.
  *
  * Frontends emit kind-specific attributes as props; render cannot know every
