@@ -1,4 +1,4 @@
-@file:Suppress("ktlint:standard:function-naming") // Compose-style PascalCase API names
+@file:Suppress("ktlint:standard:function-naming", "FunctionNaming") // Compose-style PascalCase API names
 
 package dev.rota.preview.engine.modifier
 

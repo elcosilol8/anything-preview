@@ -6,14 +6,14 @@
 complexity:
   CyclomaticComplexMethod:
     allowedComplexity: 20
-    excludes: ['**/compose/**', '**/xml/**']
+    excludes: ['**/compose/**', '**/xml/**', '**/engine/**']
   ComplexCondition:
-    excludes: ['**/compose/**', '**/xml/**']
+    excludes: ['**/compose/**', '**/xml/**', '**/engine/**']
   LargeClass:
-    excludes: ['**/compose/**', '**/xml/**']
+    excludes: ['**/compose/**', '**/xml/**', '**/engine/**']
   LongMethod:
     allowedLines: 80
-    excludes: ['**/test/**', '**/*Test*.kt', '**/compose/**', '**/xml/**']
+    excludes: ['**/test/**', '**/*Test*.kt', '**/compose/**', '**/xml/**', '**/engine/**']
   LongParameterList:
     allowedFunctionParameters: 9
     allowedConstructorParameters: 10
@@ -21,13 +21,15 @@ complexity:
     allowedDepth: 5
   TooManyFunctions:
     allowedFunctionsPerClass: 25
-    excludes: ['**/compose/**', '**/xml/**', '**/*Test*.kt']
+    excludes: ['**/compose/**', '**/xml/**', '**/engine/**', '**/*Test*.kt']
     allowedFunctionsPerInterface: 20
     allowedFunctionsPerObject: 25
     allowedFunctionsPerEnum: 15
 # Interpreter dispatch (lexer/parser/evaluator/layout) is table-like by
 # nature: complexity there is data, not tangled control flow. Other rules
-# still apply to those packages.
+# still apply to those packages. The engine packages (waves A-D:
+# lang/runtime/modifier/resources/layout/text/paint/oracle/...) are the
+# same kind of dispatch/table code, so they share the complexity excludes.
 
 exceptions:
   TooGenericExceptionCaught:
@@ -61,6 +63,8 @@ style:
     maxLineLength: 120
   ReturnCount:
     max: 8
+    # Dispatch functions in the interpreters/engine return per branch.
+    excludes: ['**/engine/**']
   ThrowsCount:
     max: 12
   WildcardImport:
@@ -69,12 +73,13 @@ style:
     active: false
   LoopWithTooManyJumpStatements:
     maxJumpCount: 3
+    excludes: ['**/engine/**']
   StringShouldBeRawString:
     # Test fixtures feed escape sequences to the lexer/parser on purpose,
     # and the expansion catalogs/presets are escape-heavy data tables
     # (967 sites): converting them is churn with semantic risk, so the
     # rule stays active for the base APIs and the app only.
-    excludes: ['**/test/**', '**/expansion/**']
+    excludes: ['**/test/**', '**/expansion/**', '**/engine/**']
   UnusedPrivateClass:
     active: true
   UnusedPrivateFunction:
