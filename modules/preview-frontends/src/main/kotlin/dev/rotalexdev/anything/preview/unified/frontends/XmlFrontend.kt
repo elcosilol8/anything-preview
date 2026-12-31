@@ -4,6 +4,7 @@ import dev.rotalexdev.anything.preview.unified.ir.Diagnostic
 import dev.rotalexdev.anything.preview.unified.ir.PreviewResult
 import dev.rotalexdev.anything.preview.unified.ir.PropValue
 import dev.rotalexdev.anything.preview.unified.ir.Severity
+import dev.rotalexdev.anything.preview.unified.render.withPromotedBounds
 import dev.rotalexdev.anything.preview.unified.spi.CoverageDescriptor
 import dev.rotalexdev.anything.preview.unified.spi.FrontendId
 import dev.rotalexdev.anything.preview.unified.spi.PreviewFrontend
@@ -25,6 +26,10 @@ public val XmlFrontendId: FrontendId = FrontendId.Xml
  * Android layout XML as a unified [PreviewFrontend]: sessions wrap the
  * existing `preview { }` interpreter and convert its tree — with the
  * layout engine's bounds — to the unified IR (see XmlConversion.kt).
+ * The placed geometry is promoted into the typed `UiNode.bounds` field
+ * (the structured `bounds` prop stays for compatibility); nodes the XML
+ * layout engine never placed, such as children of a GONE container,
+ * keep null bounds instead of invented ones.
  *
  * Per-request knobs: [PreviewRequest.viewport] sizes the layout (its
  * density/fontScale feed the layout math), [PreviewRequest.themeName]
@@ -113,7 +118,7 @@ public class XmlFrontend(
             }
             return when (result) {
                 is XmlResult.Success -> unifiedSuccess(
-                    root = result.value.toUnifiedNode(request.sourceName),
+                    root = result.value.toUnifiedNode(request.sourceName).withPromotedBounds(),
                     diagnostics = diagnostics + result.diagnostics.map { it.toUnified(id) },
                     frontendId = id,
                     steps = 0,

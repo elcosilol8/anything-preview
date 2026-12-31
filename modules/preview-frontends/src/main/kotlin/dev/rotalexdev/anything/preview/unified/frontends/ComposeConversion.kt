@@ -34,7 +34,9 @@ import dev.rotalexdev.anything.preview.unified.ir.UiNode as UnifiedNode
  *
  * Compose nodes carry no source span and no laid-out bounds in the
  * existing IR, so `span` and `bounds` stay null here instead of being
- * invented; geometry is the render lane's job.
+ * invented; the frontend then runs the render lane's bounds pass for
+ * the request viewport (see ComposeFrontend), which is why the style
+ * summary and the promoted arrangement/alignment/gap props matter.
  */
 
 /** Converts one Compose node (and its subtree) to the unified IR. */

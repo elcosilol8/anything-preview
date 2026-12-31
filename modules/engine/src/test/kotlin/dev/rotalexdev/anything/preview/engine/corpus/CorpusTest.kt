@@ -136,7 +136,7 @@ class CorpusTest {
         assertTrue(result.violations.isEmpty(), result.violations.toString())
         val snapshot = registry.snapshot()
         val l1 = snapshot.ratioAt(FidelityLevel.L1_LAYOUT)
-        assertTrue(l1.covered > 0, "expected some L1 evidence, got $l1")
+        assertTrue(l1.covered == 0, "self-reference must not prove L1, got $l1")
         // Self-reference evidence must be labeled as such, never as Android.
         assertTrue(
             registry.allEvidence.all { it.oracleId.startsWith("self-reference") },

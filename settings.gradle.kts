@@ -31,6 +31,8 @@ include(
     // Legacy interpreters the unified frontends adapt
     ":modules:frontend-xml",
     ":modules:frontend-compose",
+    // XAML frontend written directly against the unified IR/SPI
+    ":modules:frontend-xaml",
     // Engine and platform APIs
     ":modules:engine",
     ":modules:platform",

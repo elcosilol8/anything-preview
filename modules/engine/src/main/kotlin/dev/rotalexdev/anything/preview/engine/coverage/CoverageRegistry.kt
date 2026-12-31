@@ -54,16 +54,33 @@ public class CoverageRegistry(public val denominator: SurfaceDenominator) {
             return ClaimResult.Rejected(ClaimRejection.EvidenceForOtherEntry(entryId, evidence.entryId))
         }
         if (!evidence.proves(level)) {
-            return ClaimResult.Rejected(ClaimRejection.NoPassingEvidence(entryId, level))
+            val rejection = if (
+                evidence.passed && evidence.level.subsumes(level) && level.requiresExternalOracle
+            ) {
+                ClaimRejection.OracleNotExternal(level, evidence.oracleKind)
+            } else {
+                ClaimRejection.NoPassingEvidence(entryId, level)
+            }
+            return ClaimResult.Rejected(rejection)
         }
         return register(evidence)
     }
 
     public fun evidenceFor(entryId: String): List<OracleEvidence> = evidenceByEntry[entryId]?.toList() ?: emptyList()
 
-    /** Highest level proven for [entryId], or null when nothing passes. */
+    /**
+     * Highest level proven for [entryId] under the honesty rule (passing,
+     * subsuming, external above L0), or null when nothing is proven.
+     * Passing self-reference evidence at L2 therefore proves at most L0.
+     */
     public fun provenLevel(entryId: String): FidelityLevel? =
-        evidenceFor(entryId).filter { it.passed }.maxByOrNull { it.level.rank }?.level
+        FidelityLevel.provable
+            .filter { level -> evidenceFor(entryId).any { it.proves(level) } }
+            .maxByOrNull { it.rank }
+
+    /** [provenLevel], or [FidelityLevel.UNPROVEN] when nothing is proven. */
+    public fun levelOrUnproven(entryId: String): FidelityLevel =
+        provenLevel(entryId) ?: FidelityLevel.UNPROVEN
 
     public fun isCovered(entryId: String, level: FidelityLevel): Boolean = evidenceFor(entryId).any { it.proves(level) }
 
@@ -107,6 +124,9 @@ public data class EntryCoverage(
     public val weight: Double,
 ) {
     public fun coveredAt(level: FidelityLevel): Boolean = evidence.any { it.proves(level) }
+
+    /** [provenLevel], or [FidelityLevel.UNPROVEN] when nothing is proven. */
+    public val levelOrUnproven: FidelityLevel get() = provenLevel ?: FidelityLevel.UNPROVEN
 
     public val failing: Boolean get() = attempted && provenLevel == null
 }

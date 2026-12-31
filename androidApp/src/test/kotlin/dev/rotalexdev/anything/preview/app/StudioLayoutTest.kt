@@ -26,11 +26,33 @@ class StudioLayoutTest {
     }
 
     @Test
+    fun `xaml is available ir only and legacy stays principal`() {
+        assertTrue(StudioFrontend.Xaml.available)
+        assertEquals("xaml", StudioFrontend.Xaml.frontendId)
+        assertEquals("MainWindow.xaml", StudioFrontend.Xaml.fileName)
+        assertFalse(StudioFrontend.Xaml.hasLegacyRenderer)
+        assertTrue(StudioFrontend.Compose.hasLegacyRenderer)
+        assertTrue(StudioFrontend.Xml.hasLegacyRenderer)
+        assertTrue(Samples.xaml.isNotEmpty())
+        val controller = StudioController()
+        assertEquals(PreviewMode.Legacy, controller.effectivePreviewMode)
+        controller.previewMode = PreviewMode.Ir
+        assertEquals(PreviewMode.Ir, controller.effectivePreviewMode)
+        assertTrue(controller.irOutcome is IrOutcome.Success, controller.dump)
+        assertTrue(controller.dump.contains("displayList"), controller.dump)
+        controller.frontend = StudioFrontend.Xaml
+        assertEquals(PreviewMode.Ir, controller.effectivePreviewMode)
+        assertEquals(Samples.xaml, controller.samples)
+    }
+
+    @Test
     fun `highlighting never changes the source text`() {
         val kotlin = "val count = 1 // hola\nText(\"Count: \" + count)"
         assertEquals(kotlin, highlightCode(kotlin, StudioFrontend.Compose).text)
         val xml = "<TextView android:text=\"Hola\" android:textSize=\"20sp\" />"
         assertEquals(xml, highlightCode(xml, StudioFrontend.Xml).text)
+        val xaml = "<TextBlock Text=\"Hola\" FontSize=\"20\" />"
+        assertEquals(xaml, highlightCode(xaml, StudioFrontend.Xaml).text)
     }
 
     @Test

@@ -28,13 +28,16 @@ class CoverageRegistryTest {
         }
     }
 
+    // Registry-mechanics fixture: explicitly declared external so levels
+    // above L0 can count. Self-reference rejection is tested separately.
     private fun evidence(entryId: String, level: FidelityLevel, passed: Boolean = true): OracleEvidence =
         OracleEvidence(
             entryId = entryId,
             level = level,
             passed = passed,
             testId = "corpus:test",
-            oracleId = "self-reference-xml",
+            oracleId = "external-fixture-oracle",
+            oracleKind = OracleKind.EXTERNAL,
         )
 
     @Test
@@ -206,5 +209,44 @@ class CoverageRegistryTest {
         val json = jsonObject("k" to "a\"b\nç".json()).render()
         val parsed = JsonParser.parse(json).asObject("root")
         assertEquals("a\"b\nç", parsed.required("k").asString("k"))
+    }
+
+    @Test
+    fun `self-reference evidence above L0 is observed, not counted`() {
+        val registry = registry()
+        val self = evidence("xml-tag:LinearLayout", FidelityLevel.L2_PAINT).copy(
+            oracleId = "self-reference-xml",
+            oracleKind = OracleKind.SELF_REFERENCE,
+        )
+        val claim = registry.claim("xml-tag:LinearLayout", FidelityLevel.L1_LAYOUT, self)
+        assertFalse(claim.isAccepted)
+        assertTrue(
+            (claim as ClaimResult.Rejected).rejection is ClaimRejection.OracleNotExternal,
+            claim.rejection.message,
+        )
+        registry.register(self)
+        assertTrue(registry.isCovered("xml-tag:LinearLayout", FidelityLevel.L0_PARSE))
+        assertFalse(registry.isCovered("xml-tag:LinearLayout", FidelityLevel.L1_LAYOUT))
+        assertEquals(FidelityLevel.L0_PARSE, registry.provenLevel("xml-tag:LinearLayout"))
+    }
+
+    @Test
+    fun `undeclared provenance defaults to self-reference and unproven is distinct`() {
+        val registry = registry()
+        assertEquals(FidelityLevel.UNPROVEN, registry.levelOrUnproven("xml-tag:TextView"))
+        assertNull(registry.provenLevel("xml-tag:TextView"))
+        val undeclared = OracleEvidence(
+            entryId = "xml-tag:TextView",
+            level = FidelityLevel.L1_LAYOUT,
+            passed = true,
+            testId = "corpus:test",
+            oracleId = "some-renderer",
+        )
+        assertEquals(OracleKind.SELF_REFERENCE, undeclared.oracleKind)
+        registry.register(undeclared)
+        assertFalse(registry.isCovered("xml-tag:TextView", FidelityLevel.L1_LAYOUT))
+        assertEquals(FidelityLevel.L0_PARSE, registry.levelOrUnproven("xml-tag:TextView"))
+        assertEquals(6, registry.snapshot().byLevel().size)
+        assertFalse(FidelityLevel.UNPROVEN in registry.snapshot().byLevel())
     }
 }

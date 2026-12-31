@@ -222,4 +222,53 @@ public object Samples {
             """.trimIndent(),
         ),
     )
+
+    // XAML samples use the common WPF vocabulary (StackPanel/Grid,
+    // TextBlock/Button/Border); the XAML frontend evaluates them into
+    // the unified IR, so they only render in IR / DisplayList mode.
+    public val xaml: List<Sample> = listOf(
+        Sample(
+            "StackPanel",
+            """
+            <StackPanel xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+                Margin="16">
+                <TextBlock Text="anything-preview XAML" FontSize="20" FontWeight="Bold" />
+                <TextBlock Text="Fuente XAML evaluada al IR único y pintada como DisplayList."
+                    TextWrapping="Wrap" Margin="0,8,0,0" />
+                <Button Content="Aceptar" Margin="0,16,0,0" Padding="12,6" />
+            </StackPanel>
+            """.trimIndent(),
+        ),
+        Sample(
+            "Tarjeta",
+            """
+            <Grid xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+                Margin="16">
+                <Border Background="#FFE8EEF7" CornerRadius="16" Padding="16">
+                    <StackPanel>
+                        <TextBlock Text="Tarjeta XAML" FontSize="18" FontWeight="Bold" />
+                        <TextBlock Text="Border + StackPanel sobre el mismo IR que Compose y XML."
+                            TextWrapping="Wrap" Margin="0,8,0,0" />
+                        <StackPanel Orientation="Horizontal" Margin="0,12,0,0">
+                            <Button Content="Primaria" Padding="12,6" />
+                            <Button Content="Secundaria" Padding="12,6" Margin="8,0,0,0" />
+                        </StackPanel>
+                    </StackPanel>
+                </Border>
+            </Grid>
+            """.trimIndent(),
+        ),
+        Sample(
+            "Formulario",
+            """
+            <StackPanel xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+                Margin="16">
+                <TextBlock Text="Formulario" FontSize="20" FontWeight="Bold" />
+                <TextBox Text="Nombre" Margin="0,12,0,0" Padding="8" />
+                <CheckBox Content="Recordarme" IsChecked="True" Margin="0,12,0,0" />
+                <ProgressBar Value="60" Maximum="100" Height="8" Margin="0,16,0,0" />
+            </StackPanel>
+            """.trimIndent(),
+        ),
+    )
 }

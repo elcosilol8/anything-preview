@@ -27,7 +27,7 @@ public fun highlightCode(source: String, frontend: StudioFrontend): AnnotatedStr
     // inside a literal keeps the literal colour.
     paint(source, NumberPattern, StudioTokens.CodeNumber)
     when (frontend) {
-        StudioFrontend.Xml -> {
+        StudioFrontend.Xml, StudioFrontend.Xaml -> {
             paint(source, XmlTagPattern, StudioTokens.CodeTag)
             paint(source, XmlAttributePattern, StudioTokens.CodeAttribute)
         }

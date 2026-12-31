@@ -87,6 +87,11 @@ ktlint {
 
 dependencies {
     implementation(project(":core"))
+    // XAML frontend (lane B): dev.rotalexdev.anything.preview.frontend.xaml,
+    // id "xaml". It is not re-exported by :core yet, so the app depends on
+    // it directly; :desktopApp shares these UI sources and needs the same
+    // dependency (or an api() re-export from :core) to compile.
+    implementation(project(":modules:frontend-xaml"))
     implementation(platform(libs.androidx.compose.bom))
     implementation(libs.androidx.compose.ui)
     implementation(libs.androidx.compose.material3)

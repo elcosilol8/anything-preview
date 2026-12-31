@@ -31,12 +31,11 @@ import dev.rotalexdev.anything.preview.unified.spi.SimpleCoverageDescriptor
  * the two frontends emit the same IR dialect (same prop keys, same
  * diagnostic code shape) instead of two similar ones.
  *
+ * Bounds: conversion leaves `UiNode.bounds` null; each frontend fills
+ * it before returning (Compose via the render bounds pass for the
+ * request viewport, XML by promoting its placed `bounds` prop).
+ *
  * Declared friction with the contract as landed:
- *  - ir.UiNode has no bounds field ("bounds live beside nodes"), but
- *    PreviewResult carries no bounds map either, so the XML adapter
- *    records laid-out geometry as a structured `bounds` prop
- *    (x/y/width/height in dp) rather than dropping it. A bounds side
- *    table on PreviewResult.Success would be the cleaner home.
  *  - Style.background is Color-only, so drawable/theme backgrounds stay
  *    a `background` Ref prop; only literal colors are promoted.
  */
@@ -158,4 +157,4 @@ internal fun unifiedFailure(diagnostics: List<Diagnostic>): PreviewResult =
  * (the coverage module's rule). Catalogue counts go in the notes.
  */
 internal fun unifiedCoverage(frontendId: FrontendId, notes: String): CoverageDescriptor =
-    SimpleCoverageDescriptor(frontendId = frontendId, level = CoverageLevel.L0, notes = notes)
+    SimpleCoverageDescriptor(frontendId = frontendId, level = CoverageLevel.UNPROVEN, notes = notes)

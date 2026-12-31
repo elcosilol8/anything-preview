@@ -10,6 +10,7 @@ import dev.rotalexdev.anything.preview.unified.ir.Severity
 import dev.rotalexdev.anything.preview.unified.ir.UiNode
 import dev.rotalexdev.anything.preview.unified.spi.PreviewRequest
 import org.junit.jupiter.api.Assertions.assertEquals
+import org.junit.jupiter.api.Assertions.assertNotNull
 import org.junit.jupiter.api.Assertions.assertNull
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
@@ -53,7 +54,8 @@ class FrontendsComposeTest {
         assertEquals(16.0, root.style.padding?.left)
         assertEquals(8.0, root.style.cornerRadius)
         assertEquals("root", root.semantics.testTag)
-        assertNull(root.props.map("bounds"), "compose IR has no laid-out bounds to copy")
+        assertNull(root.props.map("bounds"), "bounds live in the typed field, not a prop")
+        assertNotNull(root.bounds, "bounds pass annotates the tree for the request viewport")
         assertNull(root.span, "compose IR has no node span to copy")
 
         val modifiers = root.props.list("modifiers")

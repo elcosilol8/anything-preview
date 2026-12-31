@@ -1,17 +1,42 @@
 package dev.rotalexdev.anything.preview.app
 
-/** Frontends the studio can preview. Future frontends register here first. */
+/**
+ * Frontends the studio can preview. Future frontends register here first.
+ *
+ * [frontendId] is the unified-IR registry id (`FrontendId` value) the IR
+ * preview mode evaluates through; null while the frontend has no IR
+ * adapter yet. [hasLegacyRenderer] marks the frontends with a direct
+ * Compose renderer of their legacy tree: Compose and XML keep it as the
+ * principal preview, XAML only exists as IR, so its preview is always
+ * the DisplayList mode.
+ */
 public enum class StudioFrontend(
     public val title: String,
     public val fileName: String,
     public val available: Boolean,
     public val note: String,
+    public val frontendId: String?,
+    public val hasLegacyRenderer: Boolean,
 ) {
-    Compose("Compose", "Main.kt", true, "Kotlin · Material 3"),
-    Xml("XML", "layout.xml", true, "Android layout"),
-    SwiftUi("SwiftUI", "ContentView.swift", false, "Pronto"),
-    Html("HTML/CSS", "index.html", false, "Pronto"),
-    Flutter("Flutter", "main.dart", false, "Pronto"),
+    Compose("Compose", "Main.kt", true, "Kotlin · Material 3", "compose", true),
+    Xml("XML", "layout.xml", true, "Android layout", "xml", true),
+    Xaml("XAML", "MainWindow.xaml", true, "XAML · IR único", "xaml", false),
+    SwiftUi("SwiftUI", "ContentView.swift", false, "Pronto", null, false),
+    Html("HTML/CSS", "index.html", false, "Pronto", null, false),
+    Flutter("Flutter", "main.dart", false, "Pronto", null, false),
+}
+
+/**
+ * How the Preview pane renders the active frontend. [Legacy] is the
+ * principal mode (the direct Compose renderers, interactive for
+ * Compose); [Ir] evaluates the same source through the unified
+ * `FrontendRegistry` and paints the resulting `DisplayList` on a
+ * Canvas, which is also the only mode for frontends without a legacy
+ * renderer (XAML).
+ */
+public enum class PreviewMode(public val title: String) {
+    Legacy("Legacy"),
+    Ir("IR / DisplayList"),
 }
 
 /** The three work sections Jessica asked to keep in one screen. */

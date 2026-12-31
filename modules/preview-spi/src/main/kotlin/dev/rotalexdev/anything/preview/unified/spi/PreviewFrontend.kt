@@ -8,14 +8,31 @@ import dev.rotalexdev.anything.preview.unified.ir.PreviewResult
  * not count") are defined by the coverage module; the enum lives in the SPI
  * so a frontend can declare its level without a dependency cycle
  * (`coverage` depends on `spi`, never the reverse).
+ *
+ * [UNPROVEN] is not a level of proof: it is the absence of counted
+ * evidence, kept distinct from [L0] (parse/evaluate proven by evidence)
+ * so a frontend with no evidence cannot be read as proven at L0. Its
+ * [rank] is -1; L0..L5 keep ranks 0..5. Note [UNPROVEN] is declared first,
+ * so ordinals of L0..L5 shifted by one when it was added: persist [rank]
+ * or the entry name, never the ordinal.
  */
-public enum class CoverageLevel {
-    L0,
-    L1,
-    L2,
-    L3,
-    L4,
-    L5,
+public enum class CoverageLevel(public val rank: Int) {
+    UNPROVEN(-1),
+    L0(0),
+    L1(1),
+    L2(2),
+    L3(3),
+    L4(4),
+    L5(5),
+    ;
+
+    /** True for L0..L5; false only for [UNPROVEN]. */
+    public val isProven: Boolean get() = this != UNPROVEN
+
+    public companion object {
+        /** Level with [rank] (-1..5), or null outside that range. */
+        public fun fromRank(rank: Int): CoverageLevel? = entries.firstOrNull { it.rank == rank }
+    }
 }
 
 /**
@@ -34,10 +51,14 @@ public interface CoverageDescriptor {
     public val notes: String? get() = null
 }
 
-/** Minimal [CoverageDescriptor] for frontends without a coverage report yet. */
+/**
+ * Minimal [CoverageDescriptor] for frontends without a coverage report yet.
+ * The default level is [CoverageLevel.UNPROVEN]: declaring a descriptor is
+ * not evidence, so it must not default to a proven level.
+ */
 public data class SimpleCoverageDescriptor(
     override val frontendId: FrontendId,
-    override val level: CoverageLevel = CoverageLevel.L0,
+    override val level: CoverageLevel = CoverageLevel.UNPROVEN,
     override val notes: String? = null,
 ) : CoverageDescriptor
 

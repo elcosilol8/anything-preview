@@ -2,22 +2,67 @@ package dev.rotalexdev.anything.preview.app
 
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateListOf
+import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 
 /**
- * State holder for the studio. Both frontends keep their source, last
- * run and outcome alive across tab switches; every run, sample load and
- * click lands in [logs]. The composables only render this state, which
- * keeps the adaptive layouts free of business logic.
+ * State holder for the studio. Every available frontend keeps its
+ * source, last run and outcome alive across tab switches; every run,
+ * sample load and click lands in [logs]. The composables only render
+ * this state, which keeps the adaptive layouts free of business logic.
+ *
+ * Two preview modes share that state: [PreviewMode.Legacy] renders the
+ * Compose/XML legacy trees directly (principal mode, interactive),
+ * [PreviewMode.Ir] evaluates the active frontend through the unified
+ * registry and paints its DisplayList. Each mode tracks its own
+ * last-run source, so switching modes re-evaluates only when the
+ * source changed since that mode last ran. XAML has no legacy
+ * renderer, so its effective mode is always IR.
  */
 public class StudioController(private val studio: PreviewStudio = PreviewStudio()) {
-    public var frontend: StudioFrontend by mutableStateOf(StudioFrontend.Compose)
+    private var frontendState: StudioFrontend by mutableStateOf(StudioFrontend.Compose)
+
+    public var frontend: StudioFrontend
+        get() = frontendState
+        set(value) {
+            if (value == frontendState) return
+            frontendState = value
+            ensureIrOutcome()
+        }
+
+    private var previewModeState: PreviewMode by mutableStateOf(PreviewMode.Legacy)
+
+    /** Requested mode; [effectivePreviewMode] is what actually renders. */
+    public var previewMode: PreviewMode
+        get() = previewModeState
+        set(value) {
+            if (value == previewModeState) return
+            previewModeState = value
+            ensureIrOutcome()
+        }
+
+    /** IR whenever the frontend has no legacy renderer (XAML), else [previewMode]. */
+    public val effectivePreviewMode: PreviewMode
+        get() = if (frontend.hasLegacyRenderer) previewModeState else PreviewMode.Ir
+
     public var section: StudioSection by mutableStateOf(StudioSection.Preview)
     public var logView: LogView by mutableStateOf(LogView.Entries)
     public var levelFilter: LogLevel? by mutableStateOf(null)
     public var logsOpen: Boolean by mutableStateOf(true)
     public val logs: MutableList<LogEntry> = mutableStateListOf()
+
+    /**
+     * App theme darkness, fed by the shell from settings. Changing it
+     * re-renders the IR outcome (render theme) without touching the
+     * legacy outcomes, which read the Compose theme directly.
+     */
+    public var darkTheme: Boolean = false
+        set(value) {
+            if (value == field) return
+            field = value
+            if (effectivePreviewMode == PreviewMode.Ir) runIr(logResult = false)
+        }
 
     private var composeSource by mutableStateOf(Samples.compose.first().source)
     private var composeRunSource by mutableStateOf(composeSource)
@@ -27,64 +72,109 @@ public class StudioController(private val studio: PreviewStudio = PreviewStudio(
     private var xmlRunSource by mutableStateOf(xmlSource)
     public var xmlOutcome: XmlOutcome by mutableStateOf(studio.evaluateXml(xmlSource))
         private set
+    private var xamlSource by mutableStateOf(Samples.xaml.first().source)
+
+    /** Last IR outcome per frontend; absent until that frontend runs in IR mode. */
+    private val irOutcomes: MutableMap<StudioFrontend, IrOutcome> = mutableStateMapOf()
+    private val irRunSources: MutableMap<StudioFrontend, String> = mutableStateMapOf()
+
+    /** IR outcome of the active frontend, or null before its first IR run. */
+    public val irOutcome: IrOutcome? get() = irOutcomes[frontend]
 
     public val samples: List<Sample>
-        get() = if (frontend == StudioFrontend.Xml) Samples.xml else Samples.compose
-
-    public val source: String
-        get() = if (frontend == StudioFrontend.Xml) xmlSource else composeSource
-
-    public val dirty: Boolean
         get() = when (frontend) {
-            StudioFrontend.Compose -> composeSource != composeRunSource
-            StudioFrontend.Xml -> xmlSource != xmlRunSource
-            else -> false
-        }
-
-    public val ok: Boolean
-        get() = when (frontend) {
-            StudioFrontend.Compose -> composeOutcome is ComposeOutcome.Success
-            StudioFrontend.Xml -> xmlOutcome is XmlOutcome.Success
-            else -> false
-        }
-
-    public val diagnostics: List<String>
-        get() = when (frontend) {
-            StudioFrontend.Compose -> composeOutcome.diagnostics
-            StudioFrontend.Xml -> xmlOutcome.diagnostics
+            StudioFrontend.Compose -> Samples.compose
+            StudioFrontend.Xml -> Samples.xml
+            StudioFrontend.Xaml -> Samples.xaml
             else -> emptyList()
         }
 
-    public val dump: String
+    public val source: String
         get() = when (frontend) {
-            StudioFrontend.Compose -> composeOutcome.dump
-            StudioFrontend.Xml -> xmlOutcome.dump
-            else -> ""
+            StudioFrontend.Xml -> xmlSource
+            StudioFrontend.Xaml -> xamlSource
+            else -> composeSource
+        }
+
+    /** True when the source changed since the effective mode last ran it. */
+    public val dirty: Boolean
+        get() = if (effectivePreviewMode == PreviewMode.Ir) {
+            irRunSources[frontend] != source
+        } else {
+            when (frontend) {
+                StudioFrontend.Compose -> composeSource != composeRunSource
+                StudioFrontend.Xml -> xmlSource != xmlRunSource
+                else -> false
+            }
+        }
+
+    public val ok: Boolean
+        get() = if (effectivePreviewMode == PreviewMode.Ir) {
+            irOutcome is IrOutcome.Success
+        } else {
+            when (frontend) {
+                StudioFrontend.Compose -> composeOutcome is ComposeOutcome.Success
+                StudioFrontend.Xml -> xmlOutcome is XmlOutcome.Success
+                else -> false
+            }
+        }
+
+    public val diagnostics: List<String>
+        get() = if (effectivePreviewMode == PreviewMode.Ir) {
+            irOutcome?.diagnostics ?: emptyList()
+        } else {
+            when (frontend) {
+                StudioFrontend.Compose -> composeOutcome.diagnostics
+                StudioFrontend.Xml -> xmlOutcome.diagnostics
+                else -> emptyList()
+            }
+        }
+
+    public val dump: String
+        get() = if (effectivePreviewMode == PreviewMode.Ir) {
+            irOutcome?.dump ?: ""
+        } else {
+            when (frontend) {
+                StudioFrontend.Compose -> composeOutcome.dump
+                StudioFrontend.Xml -> xmlOutcome.dump
+                else -> ""
+            }
         }
 
     public val stats: String
-        get() = when (frontend) {
-            StudioFrontend.Compose -> composeStats()
-            StudioFrontend.Xml -> xmlStats()
-            else -> ""
+        get() = if (effectivePreviewMode == PreviewMode.Ir) {
+            irStats()
+        } else {
+            when (frontend) {
+                StudioFrontend.Compose -> composeStats()
+                StudioFrontend.Xml -> xmlStats()
+                else -> ""
+            }
         }
 
     public fun onSourceChange(value: String) {
-        if (frontend == StudioFrontend.Xml) xmlSource = value else composeSource = value
+        when (frontend) {
+            StudioFrontend.Xml -> xmlSource = value
+            StudioFrontend.Xaml -> xamlSource = value
+            else -> composeSource = value
+        }
     }
 
     public fun onSample(sample: Sample) {
         log(LogLevel.Info, frontend, "Ejemplo «${sample.title}» cargado")
-        if (frontend == StudioFrontend.Xml) {
-            xmlSource = sample.source
-            runXml()
-        } else {
-            composeSource = sample.source
-            runCompose(reset = true)
+        when (frontend) {
+            StudioFrontend.Xml -> xmlSource = sample.source
+            StudioFrontend.Xaml -> xamlSource = sample.source
+            else -> composeSource = sample.source
         }
+        runCurrent(reset = true)
     }
 
     public fun runCurrent(reset: Boolean) {
+        if (effectivePreviewMode == PreviewMode.Ir) {
+            runIr(logResult = true)
+            return
+        }
         when (frontend) {
             StudioFrontend.Compose -> runCompose(reset)
             StudioFrontend.Xml -> runXml()
@@ -95,7 +185,49 @@ public class StudioController(private val studio: PreviewStudio = PreviewStudio(
     public fun dispatchClick(actionId: String) {
         composeOutcome = studio.dispatchClick(actionId)
         composeRunSource = composeSource
+        // The IR snapshot is one-shot and cannot see this click's
+        // remember state; drop it so the next IR switch re-evaluates
+        // instead of painting a stale tree as current.
+        irOutcomes.remove(StudioFrontend.Compose)
+        irRunSources.remove(StudioFrontend.Compose)
         log(LogLevel.Info, StudioFrontend.Compose, "Click despachado: $actionId")
+    }
+
+    /** Evaluates the IR outcome when IR is effective and missing or stale. */
+    private fun ensureIrOutcome() {
+        if (effectivePreviewMode == PreviewMode.Ir && irRunSources[frontend] != source) {
+            runIr(logResult = true)
+        }
+    }
+
+    private fun runIr(logResult: Boolean) {
+        val outcome = studio.evaluateIr(frontend, source, darkTheme)
+        irOutcomes[frontend] = outcome
+        irRunSources[frontend] = source
+        if (!logResult) return
+        when (outcome) {
+            is IrOutcome.Success -> log(
+                LogLevel.Success,
+                frontend,
+                "IR ${outcome.frontendId}: ${outcome.nodeCount} nodos, " +
+                    "${outcome.commandCount} comandos DisplayList",
+            )
+
+            is IrOutcome.Failure -> log(
+                LogLevel.Error,
+                frontend,
+                "IR ${outcome.frontendId}: sin árbol, revisá los diagnósticos",
+            )
+        }
+        logDiagnostics(frontend, outcome.diagnostics)
+    }
+
+    private fun irStats(): String = when (val outcome = irOutcome) {
+        is IrOutcome.Success ->
+            "IR · ${outcome.frontendId} · ${outcome.nodeCount} nodos · " +
+                "${outcome.commandCount} comandos · viewport 360x640"
+        is IrOutcome.Failure -> "IR · ${outcome.frontendId} · sin árbol: revisá los diagnósticos"
+        null -> "IR · sin ejecutar todavía"
     }
 
     private fun composeStats(): String = when (val outcome = composeOutcome) {

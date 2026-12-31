@@ -1,5 +1,6 @@
 package dev.rotalexdev.anything.preview.app
 
+import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
@@ -148,6 +149,14 @@ private fun StudioScreen(
     onOpenAbout: () -> Unit,
 ) {
     AutoRunEffect(controller, settings.autoRun)
+    // The IR renderer paints with its own theme colours; feed it the
+    // same darkness the Compose theme resolved to.
+    val darkTheme = when (settings.themeMode) {
+        ThemeMode.System -> isSystemInDarkTheme()
+        ThemeMode.Light -> false
+        ThemeMode.Dark -> true
+    }
+    LaunchedEffect(darkTheme) { controller.darkTheme = darkTheme }
     BoxWithConstraints(Modifier.fillMaxSize()) {
         val mode = StudioLayoutMode.forWidthDp(maxWidth.value.toInt())
         Scaffold(
@@ -188,6 +197,20 @@ private fun StudioScreen(
 
 @Composable
 private fun PreviewContent(controller: StudioController) {
+    if (controller.effectivePreviewMode == PreviewMode.Ir) {
+        when (val outcome = controller.irOutcome) {
+            is IrOutcome.Success -> RenderDisplayList(outcome.displayList)
+            is IrOutcome.Failure -> Text(
+                "El IR no se pudo evaluar. Revisá los diagnósticos en Logs.",
+                color = MaterialTheme.colorScheme.error,
+            )
+            null -> Text(
+                "Sin ejecutar todavía: tocá Ejecutar para evaluar el IR.",
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+        return
+    }
     when (controller.frontend) {
         StudioFrontend.Compose -> when (val outcome = controller.composeOutcome) {
             is ComposeOutcome.Success -> RenderComposeNode(outcome.root) { actionId ->
@@ -217,6 +240,9 @@ private fun ControllerPreviewPane(controller: StudioController, modifier: Modifi
         ok = controller.ok,
         dirty = controller.dirty,
         modifier = modifier,
+        previewMode = controller.effectivePreviewMode,
+        legacyAvailable = controller.frontend.hasLegacyRenderer,
+        onPreviewMode = { controller.previewMode = it },
     ) {
         PreviewContent(controller)
     }

@@ -66,11 +66,10 @@ public data class CoverageEntry(
  *
  * A descriptor by itself claims nothing. Entries only count when
  * [OracleEvidence] proves them; see [CoverageReport]. That is why the
- * [level] this descriptor reports through the SPI contract is always the
- * weakest one: the SPI interface lives in `spi` (so `PreviewFrontend`
- * can return it without a dependency cycle) and forces a level, but a
- * bare denominator has no evidence behind any level. The level a
- * frontend may actually claim comes from [CoverageReport.toSpiDescriptor].
+ * [level] this descriptor reports through the SPI contract is always
+ * UNPROVEN: a bare denominator has no evidence behind any level, not even
+ * L0. The level a frontend may actually claim comes from
+ * [CoverageReport.toSpiDescriptor].
  *
  * Build descriptors with the [coverage] DSL, which encapsulates the
  * category/entry repetition, instead of assembling lists by hand.
@@ -81,8 +80,8 @@ public data class CoverageDescriptor(
     public val entries: List<CoverageEntry>,
 ) : SpiCoverageDescriptor {
 
-    /** Always L0: a denominator without evidence proves nothing. */
-    override val level: SpiCoverageLevel get() = SpiCoverageLevel.L0
+    /** Always UNPROVEN: a denominator without evidence proves nothing, not even L0. */
+    override val level: SpiCoverageLevel get() = SpiCoverageLevel.UNPROVEN
 
     override val notes: String
         get() = "Denominator: $total entries (${denominator.kind.name.lowercase()}), " +

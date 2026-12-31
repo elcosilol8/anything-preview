@@ -8,6 +8,8 @@ import dev.rotalexdev.anything.preview.compose.PreviewResult as ComposeResult
 import dev.rotalexdev.anything.preview.compose.SourceSpan as ComposeSpan
 import dev.rotalexdev.anything.preview.unified.ir.PreviewResult
 import dev.rotalexdev.anything.preview.unified.ir.Severity
+import dev.rotalexdev.anything.preview.unified.ir.Viewport
+import dev.rotalexdev.anything.preview.unified.render.BoundsLayout
 import dev.rotalexdev.anything.preview.unified.spi.CoverageDescriptor
 import dev.rotalexdev.anything.preview.unified.spi.FrontendId
 import dev.rotalexdev.anything.preview.unified.spi.PreviewFrontend
@@ -27,14 +29,21 @@ public val ComposeFrontendId: FrontendId = FrontendId.Compose
  * Per-request knobs: the step budget is the smaller of the frontend
  * [config] budget and [PreviewRequest.maxSteps], and
  * [PreviewRequest.inputs] are passed through as entry-function
- * parameter values. Viewport and theme name have no meaning for the
- * Compose interpreter yet and are ignored rather than faked.
- * Evaluation is deterministic: same source, config and inputs, same
- * tree, steps and action ids.
+ * parameter values. The Compose interpreter itself is viewport-free, so
+ * [PreviewRequest.viewport] is applied afterwards by the deterministic
+ * bounds pass ([BoundsLayout]): every returned tree carries
+ * `UiNode.bounds` laid out for that viewport from the style/props the
+ * conversion promoted (padding, size, fillMax*, weight, arrangement,
+ * alignment, gap). Dispatch reuses the last evaluated viewport, so a
+ * state change does not silently resize the preview. Theme name has no
+ * meaning for the Compose interpreter yet and is ignored rather than
+ * faked. Evaluation is deterministic: same source, config, inputs and
+ * viewport, same tree, bounds, steps and action ids.
  */
 public class ComposeFrontend(
     private val config: PreviewConfig = PreviewConfig(),
     private val hooks: PreviewHooks = PreviewHooks.NONE,
+    private val boundsLayout: BoundsLayout = BoundsLayout(),
 ) : PreviewFrontend {
     override val id: FrontendId = ComposeFrontendId
     override val displayName: String = "Jetpack Compose"
@@ -54,6 +63,7 @@ public class ComposeFrontend(
         override val frontendId: FrontendId = id
         private var delegate: ComposePreviewSession? = null
         private var delegateConfig: PreviewConfig? = null
+        private var lastViewport: Viewport = Viewport.DEFAULT
         private var closed = false
 
         override fun evaluate(request: PreviewRequest): PreviewResult {
@@ -75,7 +85,8 @@ public class ComposeFrontend(
                     delegate = it
                     delegateConfig = effective
                 }
-            return session.evaluate(request.source).toUnified(session)
+            lastViewport = request.viewport
+            return session.evaluate(request.source).toUnified(session, request.viewport)
         }
 
         override fun dispatch(actionId: String): PreviewResult {
@@ -91,7 +102,7 @@ public class ComposeFrontend(
                     ),
                 ),
             )
-            return session.dispatchClick(actionId).toUnified(session)
+            return session.dispatchClick(actionId).toUnified(session, lastViewport)
         }
 
         override fun close() {
@@ -101,51 +112,52 @@ public class ComposeFrontend(
             delegateConfig = null
         }
 
-        private fun ComposeResult.toUnified(session: ComposePreviewSession): PreviewResult = when (this) {
-            is ComposeResult.Success -> unifiedSuccess(
-                root = root.toUnifiedNode(),
-                diagnostics = diagnostics.map { message ->
-                    unifiedDiagnostic(
-                        Severity.WARNING,
-                        "compose.diagnostic",
-                        message,
-                        span = null,
-                        frontendId = id,
-                    )
-                },
-                frontendId = id,
-                steps = stepsUsed,
-                // Tree action ids first (stable order), then any extra
-                // handler the session registered (selectable/toggleable
-                // chains the tree walk already covers, kept as a union
-                // so nothing dispatchable is hidden from the caller).
-                actionIds = (actionIds + session.actionIds()).distinct(),
-            )
-            is ComposeResult.Failure -> unifiedFailure(
-                listOf(
-                    unifiedDiagnostic(
-                        Severity.ERROR,
-                        if (error.message.startsWith("no click handler")) {
-                            "spi.unknown-action"
-                        } else {
-                            "compose." + error.kind.name.toCodeSegment()
-                        },
-                        error.message,
-                        span = error.span.takeIf { it != ComposeSpan.NONE }?.let {
-                            unifiedSpan(it.line, it.column, it.offset, it.offset)
-                        },
-                        frontendId = id,
-                    ),
-                ) + diagnostics.map { message ->
-                    unifiedDiagnostic(
-                        Severity.WARNING,
-                        "compose.diagnostic",
-                        message,
-                        span = null,
-                        frontendId = id,
-                    )
-                },
-            )
-        }
+        private fun ComposeResult.toUnified(session: ComposePreviewSession, viewport: Viewport): PreviewResult =
+            when (this) {
+                is ComposeResult.Success -> unifiedSuccess(
+                    root = boundsLayout.annotate(root.toUnifiedNode(), viewport),
+                    diagnostics = diagnostics.map { message ->
+                        unifiedDiagnostic(
+                            Severity.WARNING,
+                            "compose.diagnostic",
+                            message,
+                            span = null,
+                            frontendId = id,
+                        )
+                    },
+                    frontendId = id,
+                    steps = stepsUsed,
+                    // Tree action ids first (stable order), then any extra
+                    // handler the session registered (selectable/toggleable
+                    // chains the tree walk already covers, kept as a union
+                    // so nothing dispatchable is hidden from the caller).
+                    actionIds = (actionIds + session.actionIds()).distinct(),
+                )
+                is ComposeResult.Failure -> unifiedFailure(
+                    listOf(
+                        unifiedDiagnostic(
+                            Severity.ERROR,
+                            if (error.message.startsWith("no click handler")) {
+                                "spi.unknown-action"
+                            } else {
+                                "compose." + error.kind.name.toCodeSegment()
+                            },
+                            error.message,
+                            span = error.span.takeIf { it != ComposeSpan.NONE }?.let {
+                                unifiedSpan(it.line, it.column, it.offset, it.offset)
+                            },
+                            frontendId = id,
+                        ),
+                    ) + diagnostics.map { message ->
+                        unifiedDiagnostic(
+                            Severity.WARNING,
+                            "compose.diagnostic",
+                            message,
+                            span = null,
+                            frontendId = id,
+                        )
+                    },
+                )
+            }
     }
 }

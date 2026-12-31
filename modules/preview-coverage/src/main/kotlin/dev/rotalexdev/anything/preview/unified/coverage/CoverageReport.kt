@@ -54,6 +54,9 @@ public data class EntryResult(
 ) {
     public fun isProvenAt(level: CoverageLevel): Boolean = level in provenLevels
 
+    /** [highestProven], or [CoverageLevel.UNPROVEN] when nothing is proven. */
+    public val levelOrUnproven: CoverageLevel get() = highestProven ?: CoverageLevel.UNPROVEN
+
     /** Highest-rank proven level, or null when nothing is proven. Note a
      * proven L3 does not imply L1/L2; read [provenLevels] for the truth. */
     public val highestProven: CoverageLevel? get() = provenLevels.maxByOrNull { it.rank }
@@ -95,6 +98,9 @@ public class CoverageReport private constructor(
 
     /** Whether [entryId] may be claimed as covered at [level], and if not, why. */
     public fun claim(entryId: String, level: CoverageLevel): ClaimResult {
+        if (!level.isProven) {
+            return ClaimResult.Rejected("UNPROVEN is not a claim: it is the absence of counted evidence")
+        }
         val result = resultFor(entryId)
             ?: return ClaimResult.Rejected("entry '$entryId' is not in the declared denominator")
         if (result.isProvenAt(level)) return ClaimResult.Accepted
@@ -114,18 +120,18 @@ public class CoverageReport private constructor(
      * `PreviewFrontend.coverage()` given this report: the strongest level
      * at which **every** denominator entry is proven, with the per-level
      * percentages in the notes so the single level cannot be read as more
-     * than it is. When not even L0 is fully proven the level is still L0
-     * (the SPI enum has no "unproven" value) and the notes say so.
+     * than it is. When not even L0 is fully proven the level is UNPROVEN,
+     * distinct from a fully proven L0.
      */
     public fun toSpiDescriptor(): SpiCoverageDescriptor {
-        val fullyProven = CoverageLevel.entries.filter { provenCountAt(it) == total }
-        val claimed = fullyProven.maxByOrNull { it.rank } ?: CoverageLevel.L0_PARSE
-        val percents = CoverageLevel.entries.joinToString(", ") { level ->
+        val fullyProven = CoverageLevel.provable.filter { provenCountAt(it) == total }
+        val claimed = fullyProven.maxByOrNull { it.rank } ?: CoverageLevel.UNPROVEN
+        val percents = CoverageLevel.provable.joinToString(", ") { level ->
             "${level.code} ${provenCountAt(level)}/$total"
         }
         return SimpleCoverageDescriptor(
             frontendId = frontendId,
-            level = SpiCoverageLevel.entries[claimed.rank],
+            level = SpiCoverageLevel.fromRank(claimed.rank) ?: SpiCoverageLevel.UNPROVEN,
             notes = "Proven against external-oracle evidence: $percents. " +
                 "Denominator: ${descriptor.denominator.source}. Scope: ${descriptor.denominator.scopeNote}",
         )
@@ -150,7 +156,7 @@ public class CoverageReport private constructor(
             }
             val results = descriptor.entries.map { entry ->
                 val own = counted[entry.id].orEmpty()
-                val proven = CoverageLevel.entries
+                val proven = CoverageLevel.provable
                     .filter { level -> own.any { it.proves(level) } }
                     .toSet()
                 EntryResult(entry, proven, own)

@@ -46,8 +46,15 @@ internal fun UiNode.mainArrangement(): MainArrangement = when (propEnum("arrange
     else -> MainArrangement.Start
 }
 
-internal fun UiNode.crossAlignment(): CrossAlignment = when (propEnum("alignment") ?: propEnum("alignItems")) {
-    "center" -> CrossAlignment.Center
+internal fun UiNode.crossAlignment(): CrossAlignment = crossAlignmentOf(propEnum("alignment") ?: propEnum("alignItems"))
+
+/**
+ * Cross-axis alignment from a normalized prop value, including the Compose
+ * spellings (`CenterHorizontally` in a column, `CenterVertically` in a
+ * row). Unknown/absent values align at the start, the flex default.
+ */
+internal fun crossAlignmentOf(value: String?): CrossAlignment = when (value) {
+    "center", "centerhorizontally", "centervertically" -> CrossAlignment.Center
     "end", "bottom", "right" -> CrossAlignment.End
     "stretch", "fill" -> CrossAlignment.Stretch
     else -> CrossAlignment.Start
@@ -195,7 +202,13 @@ public class FlexLayout(public val horizontal: Boolean) : LayoutStrategy {
             }
             val lineCrossExtent = lineCross[lineIndex]
             for (item in line) {
-                val crossOffset = when (alignment) {
+                // A child's own alignSelf (Compose Modifier.align) wins over
+                // the container alignment on the cross axis. Stretch is a
+                // sizing decision made while measuring the line, so a
+                // per-child stretch only positions at the start here.
+                val itemAlignment = item.node.propEnum("alignSelf")
+                    ?.let { crossAlignmentOf(it) } ?: alignment
+                val crossOffset = when (itemAlignment) {
                     CrossAlignment.Start, CrossAlignment.Stretch -> 0.0
                     CrossAlignment.Center -> (lineCrossExtent - item.crossExtent) / 2
                     CrossAlignment.End -> lineCrossExtent - item.crossExtent
@@ -369,6 +382,8 @@ public object StackLayout : LayoutStrategy {
         }
         return when (alignment) {
             "center" -> CrossAlignment.Center to CrossAlignment.Center
+            "centerhorizontally" -> CrossAlignment.Center to CrossAlignment.Start
+            "centervertically" -> CrossAlignment.Start to CrossAlignment.Center
             "end", "right" -> CrossAlignment.End to CrossAlignment.Start
             "bottom" -> CrossAlignment.Start to CrossAlignment.End
             else -> CrossAlignment.Start to CrossAlignment.Start

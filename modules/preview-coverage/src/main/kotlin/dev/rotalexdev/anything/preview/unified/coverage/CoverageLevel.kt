@@ -11,14 +11,17 @@ package dev.rotalexdev.anything.preview.unified.coverage
  * paint (L2) is still wrong. [subsumes] encodes which proofs actually imply
  * which other proofs; reports must derive "at least Lx" only through it.
  *
- * These levels intentionally mirror `engine.coverage.FidelityLevel`, the
- * vocabulary the disconnected engine already uses, so migrating that code
- * onto the unified packages is a rename, not a redefinition. The unified
- * package does not import the engine (package boundary, see
- * `docs/unificacion.md`); once the engine is migrated, its copy should be
- * deleted in favour of this one.
+ * [UNPROVEN] (rank -1) is not a level of proof: it is the absence of
+ * counted evidence, kept distinct from [L0_PARSE] so "never tested" and
+ * "proven to parse" cannot be conflated in a report. Nothing subsumes it
+ * and it subsumes nothing, not even itself; [provable] is the L0..L5 list
+ * reports iterate.
+ *
+ * This is the single definition of the levels: `engine.coverage` exposes
+ * it as the typealias `FidelityLevel` instead of keeping its own copy.
  */
 public enum class CoverageLevel(public val rank: Int, public val title: String, public val criterion: String) {
+    UNPROVEN(-1, "unproven", "No counted evidence: never tested, or only rejected evidence."),
     L0_PARSE(0, "parse", "Parses / evaluates without error and produces a node."),
     L1_LAYOUT(1, "layout", "Bounds match the oracle within +/-1 px on every edge."),
     L2_PAINT(2, "paint", "Pixels match the oracle within the declared SSIM / pixel threshold."),
@@ -27,8 +30,11 @@ public enum class CoverageLevel(public val rank: Int, public val title: String, 
     L5_SEMANTICS(5, "semantics", "Accessibility / semantics tree is equivalent to the oracle's."),
     ;
 
-    /** Short code used in reports, e.g. `L2`. */
-    public val code: String get() = "L$rank"
+    /** Short code used in reports, e.g. `L2`; `UNPROVEN` for rank -1. */
+    public val code: String get() = if (this == UNPROVEN) "UNPROVEN" else "L$rank"
+
+    /** True for L0..L5; false only for [UNPROVEN]. */
+    public val isProven: Boolean get() = this != UNPROVEN
 
     /**
      * Whether proof at this level only counts against an external oracle.
@@ -52,16 +58,21 @@ public enum class CoverageLevel(public val rank: Int, public val title: String, 
      * clickable and badly painted, and claiming L2 from an L3 test would be
      * exactly the kind of inflated number this package exists to prevent.
      */
-    public fun subsumes(other: CoverageLevel): Boolean = when (this) {
-        L0_PARSE -> other == L0_PARSE
-        L1_LAYOUT -> other.rank <= L1_LAYOUT.rank
-        L2_PAINT -> other.rank <= L2_PAINT.rank
-        L3_INTERACTION -> other == L0_PARSE || other == L3_INTERACTION
-        L4_TIME -> other.rank <= L2_PAINT.rank || other == L4_TIME
-        L5_SEMANTICS -> other == L0_PARSE || other == L5_SEMANTICS
+    public fun subsumes(other: CoverageLevel): Boolean = when {
+        this == UNPROVEN || other == UNPROVEN -> false
+        this == L0_PARSE -> other == L0_PARSE
+        this == L1_LAYOUT -> other.rank <= L1_LAYOUT.rank
+        this == L2_PAINT -> other.rank <= L2_PAINT.rank
+        this == L3_INTERACTION -> other == L0_PARSE || other == L3_INTERACTION
+        this == L4_TIME -> other.rank <= L2_PAINT.rank || other == L4_TIME
+        this == L5_SEMANTICS -> other == L0_PARSE || other == L5_SEMANTICS
+        else -> false
     }
 
     public companion object {
+        /** The levels evidence can prove, L0..L5 (everything but [UNPROVEN]). */
+        public val provable: List<CoverageLevel> = entries.filter { it.isProven }
+
         public fun fromRank(rank: Int): CoverageLevel? = entries.firstOrNull { it.rank == rank }
 
         public fun parse(code: String): CoverageLevel? =

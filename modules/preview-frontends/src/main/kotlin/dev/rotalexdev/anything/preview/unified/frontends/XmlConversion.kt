@@ -56,9 +56,9 @@ import dev.rotalexdev.anything.preview.xml.ViewNode
  * layout engine's PlacedNode tree, walked in parallel with the node
  * tree: a placed child only contributes bounds when it is the same node
  * instance, because the engine prunes the placed children of GONE
- * containers. Bounds are recorded as a structured `bounds` prop because
- * ir.UiNode deliberately has no bounds field and PreviewResult has no
- * side table for them yet.
+ * containers. Bounds are recorded as a structured `bounds` prop and
+ * promoted into the typed `UiNode.bounds` field by the frontend (see
+ * XmlFrontend); the prop stays for consumers that already read it.
  *
  * Everything the interpreter typed is carried over: common props go to
  * style/semantics, layout params and node-specific fields go to props

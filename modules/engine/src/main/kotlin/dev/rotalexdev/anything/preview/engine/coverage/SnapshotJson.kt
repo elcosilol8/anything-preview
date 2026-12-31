@@ -78,6 +78,7 @@ public object SnapshotJson {
         "passed" to evidence.passed.json(),
         "testId" to evidence.testId.json(),
         "oracleId" to evidence.oracleId.json(),
+        "oracleKind" to evidence.oracleKind.name.json(),
         "runId" to evidence.runId.json(),
         "note" to evidence.note.json(),
         "metrics" to jsonObject(
@@ -90,6 +91,16 @@ public object SnapshotJson {
         val levelCode = obj.required("level").asString("level")
         val level = FidelityLevel.parse(levelCode)
             ?: throw IllegalArgumentException("unknown fidelity level '$levelCode'")
+        // Snapshots written before oracleKind existed carry undeclared
+        // provenance: decode as SELF_REFERENCE so they cannot count above
+        // L0 until re-measured against a declared external oracle.
+        val oracleKindName = obj.fields["oracleKind"]?.asString("oracleKind")
+        val oracleKind = if (oracleKindName == null) {
+            OracleKind.SELF_REFERENCE
+        } else {
+            OracleKind.entries.firstOrNull { it.name == oracleKindName }
+                ?: throw IllegalArgumentException("unknown oracle kind '$oracleKindName'")
+        }
         val metrics = (obj.fields["metrics"] as? JsonValue.Obj)?.fields
             ?.mapValues { (key, metric) -> metric.asDouble("metrics.$key") }
             ?: emptyMap()
@@ -99,6 +110,7 @@ public object SnapshotJson {
             passed = obj.required("passed").asBool("passed"),
             testId = obj.required("testId").asString("testId"),
             oracleId = obj.required("oracleId").asString("oracleId"),
+            oracleKind = oracleKind,
             metrics = metrics,
             runId = obj.fields["runId"]?.asString("runId") ?: "",
             note = obj.fields["note"]?.asString("note") ?: "",

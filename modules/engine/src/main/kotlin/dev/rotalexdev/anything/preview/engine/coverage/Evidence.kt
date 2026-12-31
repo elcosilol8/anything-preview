@@ -11,6 +11,10 @@ package dev.rotalexdev.anything.preview.engine.coverage
  * in-repo reference renderer), and [metrics] carries the measured numbers
  * behind the verdict (max bounds delta in px, SSIM, differing-pixel ratio…)
  * so a report reader can see how close the pass was.
+ *
+ * [oracleKind] defaults to [OracleKind.SELF_REFERENCE]: undeclared
+ * provenance must not count above L0. Callers with a real external oracle
+ * declare [OracleKind.EXTERNAL] explicitly.
  */
 public data class OracleEvidence(
     public val entryId: String,
@@ -20,6 +24,7 @@ public data class OracleEvidence(
     public val testId: String,
     /** Renderer treated as truth for this comparison. */
     public val oracleId: String,
+    public val oracleKind: OracleKind = OracleKind.SELF_REFERENCE,
     /** Measured values behind [passed]; keys are metric names, values raw. */
     public val metrics: Map<String, Double> = emptyMap(),
     /** CI run / commit identifier, so stale evidence is visible as stale. */
@@ -27,13 +32,20 @@ public data class OracleEvidence(
     public val note: String = "",
 ) {
     init {
+        require(level.isProven) { "evidence level must be L0..L5: UNPROVEN is absence of evidence" }
         require(entryId.isNotBlank()) { "evidence entryId must not be blank" }
         require(testId.isNotBlank()) { "evidence testId must not be blank: unnamed tests prove nothing" }
         require(oracleId.isNotBlank()) { "evidence oracleId must not be blank: no oracle, no claim" }
     }
 
-    /** Whether this evidence proves [target] (passing, and level subsumes it). */
-    public fun proves(target: FidelityLevel): Boolean = passed && level.subsumes(target)
+    /**
+     * Whether this evidence proves [target]: passing, level subsumes it,
+     * and — above L0 — the oracle was external. Self-reference or golden
+     * evidence above L0 is recorded, never counted.
+     */
+    public fun proves(target: FidelityLevel): Boolean = passed &&
+        level.subsumes(target) &&
+        (!target.requiresExternalOracle || oracleKind == OracleKind.EXTERNAL)
 }
 
 /** Why a claim was rejected; returned as a value, never thrown, for user data. */
@@ -49,6 +61,15 @@ public sealed interface ClaimRejection {
     public data class NoPassingEvidence(public val entryId: String, public val level: FidelityLevel) : ClaimRejection {
         override val message: String
             get() = "no passing oracle evidence proves ${level.code} for '$entryId'"
+    }
+
+    /** Passing evidence, but against a non-external oracle above L0. */
+    public data class OracleNotExternal(
+        public val level: FidelityLevel,
+        public val oracleKind: OracleKind,
+    ) : ClaimRejection {
+        override val message: String
+            get() = "${level.code} requires an external oracle; $oracleKind evidence is observed, not counted"
     }
 
     public data class EvidenceForOtherEntry(public val claimedId: String, public val evidenceId: String) :

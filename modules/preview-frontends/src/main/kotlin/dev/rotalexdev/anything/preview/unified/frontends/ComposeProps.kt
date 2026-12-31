@@ -12,25 +12,38 @@ import dev.rotalexdev.anything.preview.unified.ir.PropValue
  * Compose typed props and the ordered modifier chain as IR props; the
  * entry point, kind/semantics mapping and style summary live in
  * ComposeConversion.
+ *
+ * Container arrangement/alignment are recorded twice: under their Compose
+ * names (`verticalArrangement`, `horizontalAlignment`, …) for fidelity and
+ * under the render lane's shared vocabulary (`arrangement`, `alignment`,
+ * `gap` for `Arrangement.spacedBy`, `alignSelf` for `Modifier.align`) so
+ * the layout strategies and the bounds pass consume them without knowing
+ * Compose spellings. Only values the source declared are promoted; the
+ * Compose defaults (start/top) stay absent, as everywhere else here.
  */
 
 /** Typed fields of the sealed Compose node types, over the generic props. */
 internal fun ComposeNode.typedPropsInto(bag: PropBag) {
+    // Modifier.align(...) is this node's alignment inside its parent.
+    bag.alignSelfFrom(modifiers)
     when (this) {
         is ComposeNode.Fragment -> bag.enum("layout", "stack")
         is ComposeNode.Column -> {
             bag.enum("layout", "column")
-            verticalArrangement?.let { bag.put("verticalArrangement", it.toPropValue()) }
+            bag.arrangementProps("verticalArrangement", verticalArrangement)
             bag.enum("horizontalAlignment", horizontalAlignment?.name)
+            bag.enum("alignment", horizontalAlignment?.name)
         }
         is ComposeNode.Row -> {
             bag.enum("layout", "row")
-            horizontalArrangement?.let { bag.put("horizontalArrangement", it.toPropValue()) }
+            bag.arrangementProps("horizontalArrangement", horizontalArrangement)
             bag.enum("verticalAlignment", verticalAlignment?.name)
+            bag.enum("alignment", verticalAlignment?.name)
         }
         is ComposeNode.Box -> {
             bag.enum("layout", "stack")
             bag.enum("contentAlignment", contentAlignment?.name)
+            bag.enum("alignment", contentAlignment?.name)
         }
         is ComposeNode.Text -> {
             bag.str("text", text)
@@ -70,6 +83,31 @@ internal fun ComposeNode.typedPropsInto(bag: PropBag) {
             bag.bool("is24Hour", is24Hour)
         }
         is ComposeNode.Generic -> Unit
+    }
+}
+
+/** Records [arrangement] under its Compose [key] and in the render vocabulary. */
+private fun PropBag.arrangementProps(key: String, arrangement: ArrangementToken?) {
+    if (arrangement == null) return
+    put(key, arrangement.toPropValue())
+    arrangement.promoteInto(this)
+}
+
+/** Promotes the first `Modifier.align(...)` in the chain to `alignSelf`. */
+private fun PropBag.alignSelfFrom(modifiers: List<ModifierSpec>) {
+    val align = modifiers.filterIsInstance<ModifierSpec.Align>().firstOrNull() ?: return
+    enum("alignSelf", align.alignment.name)
+}
+
+/**
+ * This arrangement in the render vocabulary: `spacedBy` is a flex `gap`
+ * with start arrangement, every other token is the `arrangement` itself.
+ */
+private fun ArrangementToken.promoteInto(bag: PropBag) {
+    when (this) {
+        is ArrangementToken.SpacedBy -> bag.dim("gap", space.value, DimUnit.DP)
+        is ArrangementToken.Named -> bag.enum("arrangement", name, type = "Arrangement")
+        else -> bag.enum("arrangement", this::class.simpleName, type = "Arrangement")
     }
 }
 

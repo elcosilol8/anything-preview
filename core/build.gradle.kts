@@ -19,6 +19,7 @@ dependencies {
     api(project(":modules:preview-frontends"))
     api(project(":modules:frontend-xml"))
     api(project(":modules:frontend-compose"))
+    api(project(":modules:frontend-xaml"))
     api(project(":modules:engine"))
     api(project(":modules:platform"))
     api(project(":modules:analysis"))
@@ -46,6 +47,7 @@ tasks.test {
     dependsOn(
         ":modules:frontend-xml:test",
         ":modules:frontend-compose:test",
+        ":modules:frontend-xaml:test",
         ":modules:platform:test",
         ":modules:engine:test",
         ":modules:preview-frontends:test",

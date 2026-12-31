@@ -22,6 +22,7 @@ public annotation class CoverageDslMarker
  *         level = FidelityLevel.L1_LAYOUT,
  *         testId = "corpus:compose-button",
  *         oracleId = "paparazzi-layoutlib",
+ *         oracleKind = OracleKind.EXTERNAL,
  *         passed = true,
  *     )
  * }
@@ -52,10 +53,20 @@ public class CoverageRegistryBuilder {
         testId: String,
         oracleId: String,
         passed: Boolean,
+        oracleKind: OracleKind = OracleKind.SELF_REFERENCE,
         metrics: Map<String, Double> = emptyMap(),
         runId: String = "",
     ) {
-        pendingEvidence += OracleEvidence(entryId, level, passed, testId, oracleId, metrics, runId)
+        pendingEvidence += OracleEvidence(
+            entryId = entryId,
+            level = level,
+            passed = passed,
+            testId = testId,
+            oracleId = oracleId,
+            oracleKind = oracleKind,
+            metrics = metrics,
+            runId = runId,
+        )
     }
 
     public fun build(): CoverageRegistry {

@@ -30,7 +30,7 @@ public fun CoverageReport.toMarkdown(): String {
     out.appendLine()
     out.appendLine("| Level | Criterion | Proven | % of denominator |")
     out.appendLine("|---|---|---:|---:|")
-    for (level in CoverageLevel.entries) {
+    for (level in CoverageLevel.provable) {
         out.appendLine(
             "| ${level.code} ${level.title} | ${markdownCell(level.criterion)} " +
                 "| ${provenCountAt(level)}/$total | ${percentText(percentAt(level))}% |",
@@ -82,18 +82,18 @@ public fun CoverageSummary.toMarkdown(): String {
     out.appendLine()
     out.appendLine(
         "| Frontend | Denominator | " +
-            CoverageLevel.entries.joinToString(" | ") { it.code } + " |",
+            CoverageLevel.provable.joinToString(" | ") { it.code } + " |",
     )
-    out.appendLine("|---|---:|" + CoverageLevel.entries.joinToString("") { "---:|" })
+    out.appendLine("|---|---:|" + CoverageLevel.provable.joinToString("") { "---:|" })
     for (report in reports) {
         out.appendLine(
             "| `${report.frontendId.value}` | ${report.total} | " +
-                CoverageLevel.entries.joinToString(" | ") { "${percentText(report.percentAt(it))}%" } + " |",
+                CoverageLevel.provable.joinToString(" | ") { "${percentText(report.percentAt(it))}%" } + " |",
         )
     }
     out.appendLine(
         "| **All (weighted)** | **$total** | " +
-            CoverageLevel.entries.joinToString(" | ") { "**${percentText(percentAt(it))}%**" } + " |",
+            CoverageLevel.provable.joinToString(" | ") { "**${percentText(percentAt(it))}%**" } + " |",
     )
     out.appendLine()
     out.appendLine(
@@ -144,8 +144,8 @@ public fun CoverageReport.toJson(): String {
     out.appendLine("    \"total\": $total")
     out.appendLine("  },")
     out.appendLine("  \"levels\": [")
-    CoverageLevel.entries.forEachIndexed { index, level ->
-        val comma = if (index == CoverageLevel.entries.lastIndex) "" else ","
+    CoverageLevel.provable.forEachIndexed { index, level ->
+        val comma = if (index == CoverageLevel.provable.lastIndex) "" else ","
         out.appendLine(
             """    {"level": """ +
                 """${jsonString(level.code)}, "title": """ +
@@ -193,8 +193,8 @@ public fun CoverageSummary.toJson(): String {
     out.appendLine("{")
     out.appendLine("  \"total\": $total,")
     out.appendLine("  \"levels\": [")
-    CoverageLevel.entries.forEachIndexed { index, level ->
-        val comma = if (index == CoverageLevel.entries.lastIndex) "" else ","
+    CoverageLevel.provable.forEachIndexed { index, level ->
+        val comma = if (index == CoverageLevel.provable.lastIndex) "" else ","
         out.appendLine(
             """    {"level": """ +
                 """${jsonString(level.code)}, "proven": """ +

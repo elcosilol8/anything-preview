@@ -38,6 +38,31 @@ class PreviewStudioTest {
     }
 
     @Test
+    fun `ir mode evaluates compose and xml through the registry`() {
+        val studio = PreviewStudio()
+        assertEquals(listOf("xml", "compose", "xaml"), studio.irFrontendIds)
+        val compose = studio.evaluateIr(StudioFrontend.Compose, Samples.compose[1].source)
+        assertTrue(compose is IrOutcome.Success, compose.dump)
+        compose as IrOutcome.Success
+        assertEquals("compose", compose.frontendId)
+        assertTrue(compose.nodeCount >= 3, compose.dump)
+        assertTrue(compose.commandCount > 0, compose.dump)
+        assertTrue(compose.dump.contains("displayList viewport=360.0x640.0"), compose.dump)
+        val xml = studio.evaluateIr(StudioFrontend.Xml, Samples.xml.first().source)
+        assertTrue(xml is IrOutcome.Success, xml.dump)
+        assertEquals("xml", (xml as IrOutcome.Success).frontendId)
+        assertTrue(xml.commandCount > 0, xml.dump)
+    }
+
+    @Test
+    fun `ir mode reports broken sources as failure outcome`() {
+        val studio = PreviewStudio()
+        val xml = studio.evaluateIr(StudioFrontend.Xml, "<LinearLayout>")
+        assertTrue(xml is IrOutcome.Failure, xml.dump)
+        assertTrue(xml.diagnostics.isNotEmpty(), xml.dump)
+    }
+
+    @Test
     fun `broken sources report diagnostics instead of throwing`() {
         val studio = PreviewStudio()
         assertTrue(studio.evaluateCompose("Column {") is ComposeOutcome.Failure)

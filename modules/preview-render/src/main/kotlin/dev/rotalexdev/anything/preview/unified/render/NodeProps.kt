@@ -35,6 +35,8 @@ import dev.rotalexdev.anything.preview.unified.ir.UiNode
  * | `alignSelf` | EnumVal/Str | per-child stack/flex alignment override |
  * | `clip` | Bool | clip children to node bounds |
  * | `width`/`height` props | Num/Dim | intrinsic size hint for leaves |
+ * | `visibility` | EnumVal/Str | `gone` subtree was never placed: bounds stay null |
+ * | `bounds` | MapVal | frontend-placed x/y/width/height in dp, promoted by the bounds pass |
  *
  * Sizes that both frontends share (padding, margin, background, corner,
  * alpha, border, width/height spec, weight) live in `Style`, not props.

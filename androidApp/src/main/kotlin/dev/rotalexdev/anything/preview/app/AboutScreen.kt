@@ -79,9 +79,11 @@ private fun AboutHeader() {
             StatusPill(text = "Versión 0.1.0", ok = true)
         }
         Text(
-            "Preview de cualquier UI desde su fuente: pegás código Compose o un layout XML " +
-                "y el studio lo interpreta y lo dibuja al instante, sin compilar el proyecto " +
-                "de origen. La misma interfaz corre en Android y en desktop.",
+            "Preview de cualquier UI desde su fuente: pegás código Compose, un layout XML " +
+                "o XAML y el studio lo interpreta y lo dibuja al instante, sin compilar el " +
+                "proyecto de origen. Compose y XML tienen render legacy directo; todos los " +
+                "frontends comparten además el modo IR / DisplayList sobre el IR único. " +
+                "La misma interfaz corre en Android y en desktop.",
             style = MaterialTheme.typography.bodyLarge,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )

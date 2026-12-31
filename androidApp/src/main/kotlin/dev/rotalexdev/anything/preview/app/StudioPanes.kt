@@ -84,13 +84,22 @@ public fun StatusPill(text: String, ok: Boolean, warn: Boolean = false) {
     }
 }
 
-/** Preview section: interpreted tree on a plain surface, stats above it. */
+/**
+ * Preview section: interpreted tree on a plain surface, stats above it.
+ * The mode chips switch between the legacy renderer (principal) and
+ * the unified IR / DisplayList surface; frontends without a legacy
+ * renderer (XAML) keep the Legacy chip visible but disabled, so the
+ * reason the IR surface is showing is never a mystery.
+ */
 @Composable
 public fun PreviewPane(
     stats: String,
     ok: Boolean,
     dirty: Boolean,
     modifier: Modifier = Modifier,
+    previewMode: PreviewMode = PreviewMode.Legacy,
+    legacyAvailable: Boolean = true,
+    onPreviewMode: (PreviewMode) -> Unit = {},
     content: @Composable () -> Unit,
 ) {
     StudioPane(
@@ -109,6 +118,29 @@ public fun PreviewPane(
         },
     ) {
         Column(Modifier.fillMaxSize()) {
+            Row(
+                Modifier.fillMaxWidth().horizontalScroll(rememberScrollState())
+                    .padding(horizontal = 14.dp, vertical = 8.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                PreviewMode.entries.forEach { mode ->
+                    FilterChip(
+                        selected = previewMode == mode,
+                        onClick = { onPreviewMode(mode) },
+                        enabled = mode == PreviewMode.Ir || legacyAvailable,
+                        label = { Text(mode.title) },
+                    )
+                }
+                if (!legacyAvailable) {
+                    Text(
+                        "Sin render legacy: este frontend vive en el IR.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+            }
+            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
             Text(
                 stats,
                 modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp),

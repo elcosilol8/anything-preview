@@ -34,7 +34,7 @@ public class CoverageSnapshot(
     }
 
     /** One ratio per fidelity level, L0..L5. The headline is this table. */
-    public fun byLevel(): Map<FidelityLevel, CoverageRatio> = FidelityLevel.entries.associateWith { ratioAt(it) }
+    public fun byLevel(): Map<FidelityLevel, CoverageRatio> = FidelityLevel.provable.associateWith { ratioAt(it) }
 
     public fun byKind(level: FidelityLevel): Map<SurfaceKind, CoverageRatio> =
         denominator.kinds().associateWith { ratioAt(level, it) }

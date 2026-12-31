@@ -50,6 +50,7 @@ public data class OracleEvidence(
     public val note: String = "",
 ) {
     init {
+        require(level.isProven) { "evidence level must be L0..L5: UNPROVEN is absence of evidence, not evidence" }
         require(entryId.isNotBlank()) { "evidence entryId must not be blank" }
         require(testId.isNotBlank()) { "evidence testId must not be blank: unnamed tests prove nothing" }
         require(oracleId.isNotBlank()) { "evidence oracleId must not be blank: no oracle, no claim" }

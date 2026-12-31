@@ -217,14 +217,14 @@ class CoverageBoundaryRulesTest {
     }
 
     @Test
-    fun `bare descriptor claims only L0 through the SPI and report claims what is proven`() {
+    fun `bare descriptor claims only UNPROVEN through the SPI and report claims what is proven`() {
         // The rich descriptor implements the SPI contract, but without
         // evidence it must not claim more than the weakest level.
-        assertEquals(dev.rotalexdev.anything.preview.unified.spi.CoverageLevel.L0, xml.level)
+        assertEquals(dev.rotalexdev.anything.preview.unified.spi.CoverageLevel.UNPROVEN, xml.level)
         assertTrue("Denominator: 4 entries" in xml.notes, xml.notes)
 
         val partial = CoverageReport.build(xml, emptyList()).toSpiDescriptor()
-        assertEquals(dev.rotalexdev.anything.preview.unified.spi.CoverageLevel.L0, partial.level)
+        assertEquals(dev.rotalexdev.anything.preview.unified.spi.CoverageLevel.UNPROVEN, partial.level)
         assertTrue("L0 0/4" in partial.notes!!, partial.notes)
 
         val full = CoverageReport.build(
