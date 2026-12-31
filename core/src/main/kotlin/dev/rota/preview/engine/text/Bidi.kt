@@ -12,11 +12,7 @@ package dev.rota.preview.engine.text
  */
 public enum class BidiClass { L, R, AL, EN, AN, ES, CS, ET, ON, WS, B, S, NSM }
 
-public data class BidiRun(
-    public val start: Int,
-    public val end: Int,
-    public val level: Int,
-) {
+public data class BidiRun(public val start: Int, public val end: Int, public val level: Int) {
     public val isRtl: Boolean get() = level % 2 == 1
 }
 
@@ -32,8 +28,10 @@ public object Bidi {
         codePoint in setOf(','.code, '.'.code, '/'.code, ':'.code) -> BidiClass.CS
         codePoint in setOf('#'.code, '$'.code, '%'.code, 0x20AC) -> BidiClass.ET
         codePoint in 0x0590..0x05FF -> hebrewClass(codePoint)
-        codePoint in 0x0600..0x06FF || codePoint in 0x0750..0x077F ||
-            codePoint in 0x08A0..0x08FF || codePoint in 0xFB50..0xFDFF ||
+        codePoint in 0x0600..0x06FF ||
+            codePoint in 0x0750..0x077F ||
+            codePoint in 0x08A0..0x08FF ||
+            codePoint in 0xFB50..0xFDFF ||
             codePoint in 0xFE70..0xFEFF -> arabicClass(codePoint)
         ProportionalMetrics.isCombining(codePoint) -> BidiClass.NSM
         Character.isLetter(codePoint) -> BidiClass.L
@@ -67,14 +65,13 @@ public object Bidi {
         return null
     }
 
-    public fun isRtlParagraph(text: CharSequence, direction: TextDirection): Boolean =
-        when (direction) {
-            TextDirection.LTR -> false
-            TextDirection.RTL -> true
-            TextDirection.CONTENT -> firstStrongDirection(text) == TextDirection.RTL
-            TextDirection.CONTENT_OR_LTR -> firstStrongDirection(text) == TextDirection.RTL
-            TextDirection.CONTENT_OR_RTL -> firstStrongDirection(text) != TextDirection.LTR
-        }
+    public fun isRtlParagraph(text: CharSequence, direction: TextDirection): Boolean = when (direction) {
+        TextDirection.LTR -> false
+        TextDirection.RTL -> true
+        TextDirection.CONTENT -> firstStrongDirection(text) == TextDirection.RTL
+        TextDirection.CONTENT_OR_LTR -> firstStrongDirection(text) == TextDirection.RTL
+        TextDirection.CONTENT_OR_RTL -> firstStrongDirection(text) != TextDirection.LTR
+    }
 
     /**
      * Resolved embedding level per UTF-16 index. [paragraphLevel] is 0 for
@@ -170,10 +167,7 @@ public object Bidi {
         return classes
     }
 
-    private fun resolveWeakAndNeutral(
-        input: MutableList<BidiClass>,
-        paragraphLevel: Int,
-    ): List<BidiClass> {
+    private fun resolveWeakAndNeutral(input: MutableList<BidiClass>, paragraphLevel: Int): List<BidiClass> {
         val classes = input.toMutableList()
         // W1: NSM takes the previous type.
         for (i in classes.indices) {
@@ -201,7 +195,8 @@ public object Bidi {
         // W4: single ES/CS between numbers joins them.
         for (i in 1 until classes.size - 1) {
             val isSeparator = classes[i] == BidiClass.ES || classes[i] == BidiClass.CS
-            if (isSeparator && classes[i - 1] == classes[i + 1] &&
+            if (isSeparator &&
+                classes[i - 1] == classes[i + 1] &&
                 (classes[i - 1] == BidiClass.EN || classes[i - 1] == BidiClass.AN)
             ) {
                 classes[i] = classes[i - 1]
@@ -260,41 +255,32 @@ public object Bidi {
         else -> bidiClass
     }
 
-    private fun strongBefore(
-        classes: List<BidiClass>,
-        index: Int,
-        embedding: BidiClass,
-    ): BidiClass {
+    private fun strongBefore(classes: List<BidiClass>, index: Int, embedding: BidiClass): BidiClass {
         for (i in index - 1 downTo 0) {
             if (!isNeutral(classes[i])) return strongDirection(classes[i])
         }
         return embedding
     }
 
-    private fun strongAfter(
-        classes: List<BidiClass>,
-        index: Int,
-        embedding: BidiClass,
-    ): BidiClass {
+    private fun strongAfter(classes: List<BidiClass>, index: Int, embedding: BidiClass): BidiClass {
         for (i in index until classes.size) {
             if (!isNeutral(classes[i])) return strongDirection(classes[i])
         }
         return embedding
     }
 
-    private fun implicitLevel(bidiClass: BidiClass, paragraphLevel: Int): Int =
-        if (paragraphLevel % 2 == 0) {
-            when (bidiClass) {
-                BidiClass.L -> paragraphLevel
-                BidiClass.R -> paragraphLevel + 1
-                BidiClass.EN, BidiClass.AN -> paragraphLevel + 2
-                else -> paragraphLevel
-            }
-        } else {
-            when (bidiClass) {
-                BidiClass.R -> paragraphLevel
-                BidiClass.L, BidiClass.EN, BidiClass.AN -> paragraphLevel + 1
-                else -> paragraphLevel
-            }
+    private fun implicitLevel(bidiClass: BidiClass, paragraphLevel: Int): Int = if (paragraphLevel % 2 == 0) {
+        when (bidiClass) {
+            BidiClass.L -> paragraphLevel
+            BidiClass.R -> paragraphLevel + 1
+            BidiClass.EN, BidiClass.AN -> paragraphLevel + 2
+            else -> paragraphLevel
         }
+    } else {
+        when (bidiClass) {
+            BidiClass.R -> paragraphLevel
+            BidiClass.L, BidiClass.EN, BidiClass.AN -> paragraphLevel + 1
+            else -> paragraphLevel
+        }
+    }
 }

@@ -46,18 +46,13 @@ public sealed interface ClaimRejection {
                 "coverage over a hand-curated set is exactly what proposal 0 forbids"
     }
 
-    public data class NoPassingEvidence(
-        public val entryId: String,
-        public val level: FidelityLevel,
-    ) : ClaimRejection {
+    public data class NoPassingEvidence(public val entryId: String, public val level: FidelityLevel) : ClaimRejection {
         override val message: String
             get() = "no passing oracle evidence proves ${level.code} for '$entryId'"
     }
 
-    public data class EvidenceForOtherEntry(
-        public val claimedId: String,
-        public val evidenceId: String,
-    ) : ClaimRejection {
+    public data class EvidenceForOtherEntry(public val claimedId: String, public val evidenceId: String) :
+        ClaimRejection {
         override val message: String
             get() = "evidence is for '$evidenceId', not for claimed entry '$claimedId'"
     }

@@ -1,3 +1,5 @@
+@file:Suppress("ktlint:standard:function-naming") // Compose-style PascalCase API names
+
 package dev.rota.preview.engine.runtime
 
 /**
@@ -41,10 +43,7 @@ public class DisposeScope internal constructor() {
  * Runs [block] after composition; restarts (cancelling the previous
  * run) whenever [keys] change, and cancels when leaving composition.
  */
-public fun Composer.LaunchedEffect(
-    vararg keys: Any?,
-    block: suspend EffectScope.() -> Unit,
-) {
+public fun Composer.LaunchedEffect(vararg keys: Any?, block: suspend EffectScope.() -> Unit) {
     val slot = effectSlot { LaunchedEffectSlot() }
     val keysList = keys.toList()
     if (slot.keys != keysList) {
@@ -59,10 +58,7 @@ public fun Composer.LaunchedEffect(
 }
 
 /** Runs [effect] after composition; [DisposeScope.onDispose] on restart/exit. */
-public fun Composer.DisposableEffect(
-    vararg keys: Any?,
-    effect: DisposeScope.() -> Unit,
-) {
+public fun Composer.DisposableEffect(vararg keys: Any?, effect: DisposeScope.() -> Unit) {
     val slot = effectSlot { DisposableEffectSlot() }
     val keysList = keys.toList()
     if (slot.keys != keysList) {
@@ -89,10 +85,7 @@ public fun <T> Composer.rememberUpdatedState(value: T): State<T> {
 }
 
 /** Like [Composer.remember] but survives disposal via the saved registry. */
-public fun <T> Composer.rememberSaveable(
-    key: String,
-    init: () -> T,
-): MutableState<T> {
+public fun <T> Composer.rememberSaveable(key: String, init: () -> T): MutableState<T> {
     val state = remember(key) {
         @Suppress("UNCHECKED_CAST")
         val saved = composition.savedValues[key] as? T
@@ -114,5 +107,4 @@ public fun Composer.rememberCoroutineScope(): EffectScope {
 }
 
 /** Derived state memoized in composition, as in Compose. */
-public fun <T> Composer.rememberDerivedState(calculation: () -> T): State<T> =
-    remember { derivedStateOf(calculation) }
+public fun <T> Composer.rememberDerivedState(calculation: () -> T): State<T> = remember { derivedStateOf(calculation) }

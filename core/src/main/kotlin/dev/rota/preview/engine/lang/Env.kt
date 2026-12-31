@@ -15,9 +15,7 @@ public class Slot(
     public val propertyName: String = "",
 )
 
-public class Env(
-    public val parent: Env? = null,
-) {
+public class Env(public val parent: Env? = null) {
     internal val slots: MutableMap<String, Slot> = mutableMapOf()
 
     /** The implicit receiver (`this`) visible in this scope, if any. */
@@ -54,13 +52,7 @@ public class Env(
         return slot
     }
 
-    public fun defineDelegated(
-        name: String,
-        delegate: Value,
-        mutable: Boolean,
-        type: TypeRef?,
-        owner: Value?,
-    ): Slot {
+    public fun defineDelegated(name: String, delegate: Value, mutable: Boolean, type: TypeRef?, owner: Value?): Slot {
         val slot = Slot(VUnit, mutable, type, delegate, owner, name)
         slots[name] = slot
         return slot

@@ -62,12 +62,7 @@ public sealed interface AnimationSpec<T> {
     public val durationMillis: Long
 
     /** Interpolated value [elapsedMillis] into an animation start→target. */
-    public fun valueAt(
-        start: T,
-        target: T,
-        elapsedMillis: Long,
-        lerp: (T, T, Float) -> T,
-    ): T
+    public fun valueAt(start: T, target: T, elapsedMillis: Long, lerp: (T, T, Float) -> T): T
 
     public fun isFinished(elapsedMillis: Long): Boolean = elapsedMillis >= durationMillis
 }
@@ -77,12 +72,7 @@ public class TweenSpec<T>(
     public val delayMillis: Long = 0L,
     public val easing: Easing = FastOutSlowInEasing,
 ) : AnimationSpec<T> {
-    override fun valueAt(
-        start: T,
-        target: T,
-        elapsedMillis: Long,
-        lerp: (T, T, Float) -> T,
-    ): T {
+    override fun valueAt(start: T, target: T, elapsedMillis: Long, lerp: (T, T, Float) -> T): T {
         val effective = elapsedMillis - delayMillis
         if (effective <= 0L) return start
         if (effective >= durationMillis) return target
@@ -90,8 +80,7 @@ public class TweenSpec<T>(
         return lerp(start, target, fraction)
     }
 
-    override fun isFinished(elapsedMillis: Long): Boolean =
-        elapsedMillis >= delayMillis + durationMillis
+    override fun isFinished(elapsedMillis: Long): Boolean = elapsedMillis >= delayMillis + durationMillis
 
     public companion object {
         public const val DEFAULT_DURATION_MILLIS: Long = 300L
@@ -117,12 +106,7 @@ public class SpringSpec<T>(
         get() = (SETTLE_FACTOR / (dampingRatio.coerceAtLeast(MIN_DAMPING) * sqrt(stiffness)) * 1000f)
             .toLong().coerceIn(MIN_DURATION_MILLIS, MAX_DURATION_MILLIS)
 
-    override fun valueAt(
-        start: T,
-        target: T,
-        elapsedMillis: Long,
-        lerp: (T, T, Float) -> T,
-    ): T {
+    override fun valueAt(start: T, target: T, elapsedMillis: Long, lerp: (T, T, Float) -> T): T {
         if (elapsedMillis <= 0L) return start
         if (isFinished(elapsedMillis)) return target
         return lerp(start, target, springFraction(elapsedMillis / 1000f))
@@ -175,12 +159,7 @@ public class KeyframesSpec<T>(
     private val keyframes: List<Pair<Long, T>>,
     private val easing: Easing = LinearEasing,
 ) : AnimationSpec<T> {
-    override fun valueAt(
-        start: T,
-        target: T,
-        elapsedMillis: Long,
-        lerp: (T, T, Float) -> T,
-    ): T {
+    override fun valueAt(start: T, target: T, elapsedMillis: Long, lerp: (T, T, Float) -> T): T {
         if (keyframes.isEmpty()) return target
         if (elapsedMillis <= keyframes.first().first) return keyframes.first().second
         if (elapsedMillis >= durationMillis) return target
@@ -198,9 +177,7 @@ public class KeyframesSpec<T>(
     }
 }
 
-public class KeyframesBuilder<T> internal constructor(
-    public val durationMillis: Long,
-) {
+public class KeyframesBuilder<T> internal constructor(public val durationMillis: Long) {
     internal val frames: MutableList<Pair<Long, T>> = mutableListOf()
 
     public infix fun T.at(timeMillis: Long) {
@@ -208,10 +185,7 @@ public class KeyframesBuilder<T> internal constructor(
     }
 }
 
-public fun <T> keyframes(
-    durationMillis: Long,
-    build: KeyframesBuilder<T>.() -> Unit,
-): KeyframesSpec<T> {
+public fun <T> keyframes(durationMillis: Long, build: KeyframesBuilder<T>.() -> Unit): KeyframesSpec<T> {
     val builder = KeyframesBuilder<T>(durationMillis)
     builder.build()
     return KeyframesSpec(durationMillis, builder.frames.sortedBy { it.first })
@@ -225,15 +199,13 @@ public class RepeatableSpec<T>(
     public val repeatMode: RepeatMode = RepeatMode.RESTART,
 ) : AnimationSpec<T> {
     override val durationMillis: Long
-        get() = if (iterations == INFINITE) Long.MAX_VALUE / 2
-        else animation.durationMillis * iterations
+        get() = if (iterations == INFINITE) {
+            Long.MAX_VALUE / 2
+        } else {
+            animation.durationMillis * iterations
+        }
 
-    override fun valueAt(
-        start: T,
-        target: T,
-        elapsedMillis: Long,
-        lerp: (T, T, Float) -> T,
-    ): T {
+    override fun valueAt(start: T, target: T, elapsedMillis: Long, lerp: (T, T, Float) -> T): T {
         val single = animation.durationMillis.coerceAtLeast(1L)
         val iteration = (elapsedMillis / single).toInt()
         if (iterations != INFINITE && iteration >= iterations) {
@@ -248,8 +220,7 @@ public class RepeatableSpec<T>(
         }
     }
 
-    override fun isFinished(elapsedMillis: Long): Boolean =
-        iterations != INFINITE && elapsedMillis >= durationMillis
+    override fun isFinished(elapsedMillis: Long): Boolean = iterations != INFINITE && elapsedMillis >= durationMillis
 
     public companion object {
         public const val INFINITE: Int = -1
@@ -270,12 +241,8 @@ public fun <T> infiniteRepeatable(
 public class SnapSpec<T>(public val delayMillis: Long = 0L) : AnimationSpec<T> {
     override val durationMillis: Long get() = delayMillis
 
-    override fun valueAt(
-        start: T,
-        target: T,
-        elapsedMillis: Long,
-        lerp: (T, T, Float) -> T,
-    ): T = if (elapsedMillis >= delayMillis) target else start
+    override fun valueAt(start: T, target: T, elapsedMillis: Long, lerp: (T, T, Float) -> T): T =
+        if (elapsedMillis >= delayMillis) target else start
 }
 
 public fun <T> snap(delayMillis: Long = 0L): SnapSpec<T> = SnapSpec(delayMillis)
@@ -285,10 +252,7 @@ public fun <T> snap(delayMillis: Long = 0L): SnapSpec<T> = SnapSpec(delayMillis)
  * boundaries of the virtual clock; [valueAt] answers the same animation
  * purely, without advancing time.
  */
-public class Animatable<T>(
-    initialValue: T,
-    private val lerp: (T, T, Float) -> T,
-) {
+public class Animatable<T>(initialValue: T, private val lerp: (T, T, Float) -> T) {
     private val state: MutableState<T> = mutableStateOf(initialValue)
     private var animationStart: T = initialValue
     private var animationTarget: T = initialValue
@@ -320,11 +284,7 @@ public class Animatable<T>(
         running = false
     }
 
-    public suspend fun animateTo(
-        target: T,
-        spec: AnimationSpec<T>,
-        scope: EffectScope,
-    ) {
+    public suspend fun animateTo(target: T, spec: AnimationSpec<T>, scope: EffectScope) {
         animationStart = state.value
         animationTarget = target
         animationSpec = spec
@@ -344,20 +304,15 @@ public class Animatable<T>(
     }
 }
 
-public fun floatAnimatable(initial: Float): Animatable<Float> =
-    Animatable(initial) { a, b, f -> lerp(a, b, f) }
+public fun floatAnimatable(initial: Float): Animatable<Float> = Animatable(initial) { a, b, f -> lerp(a, b, f) }
 
-public fun intAnimatable(initial: Int): Animatable<Int> =
-    Animatable(initial) { a, b, f -> lerp(a, b, f) }
+public fun intAnimatable(initial: Int): Animatable<Int> = Animatable(initial) { a, b, f -> lerp(a, b, f) }
 
-public fun colorAnimatable(initial: Color): Animatable<Color> =
-    Animatable(initial) { a, b, f -> lerp(a, b, f) }
+public fun colorAnimatable(initial: Color): Animatable<Color> = Animatable(initial) { a, b, f -> lerp(a, b, f) }
 
-public fun offsetAnimatable(initial: Offset): Animatable<Offset> =
-    Animatable(initial) { a, b, f -> lerp(a, b, f) }
+public fun offsetAnimatable(initial: Offset): Animatable<Offset> = Animatable(initial) { a, b, f -> lerp(a, b, f) }
 
-public fun dpAnimatable(initial: Dp): Animatable<Dp> =
-    Animatable(initial) { a, b, f -> Dp(lerp(a.value, b.value, f)) }
+public fun dpAnimatable(initial: Dp): Animatable<Dp> = Animatable(initial) { a, b, f -> Dp(lerp(a.value, b.value, f)) }
 
 /** `animate*AsState`: retargets whenever [targetValue] changes. */
 public fun Composer.animateFloatAsState(
@@ -442,10 +397,7 @@ public fun Composer.rememberInfiniteTransition(label: String = "InfiniteTransiti
     remember(label) { InfiniteTransition(clock, clock.currentTimeMillis) }
 
 /** State-driven transition between discrete states (updateTransition). */
-public class Transition<S> internal constructor(
-    initialState: S,
-    private val composer: Composer,
-) {
+public class Transition<S> internal constructor(initialState: S, private val composer: Composer) {
     private val currentStateHolder: MutableState<S> = mutableStateOf(initialState)
     public var targetState: S = initialState
         internal set
@@ -478,10 +430,7 @@ public class Transition<S> internal constructor(
     )
 }
 
-public fun <S> Composer.updateTransition(
-    targetState: S,
-    label: String = "Transition",
-): Transition<S> {
+public fun <S> Composer.updateTransition(targetState: S, label: String = "Transition"): Transition<S> {
     val transition = remember(label) { Transition(targetState, this) }
     if (transition.targetState != targetState) transition.updateTo(targetState)
     return transition
@@ -492,15 +441,9 @@ internal fun decayFraction(elapsedMillis: Long, decayRate: Float): Float {
     return (1f - exp(-decayRate * seconds)).coerceIn(0f, 1f)
 }
 
-internal fun flingDistance(velocity: Float, decayRate: Float): Float =
-    velocity / decayRate
+internal fun flingDistance(velocity: Float, decayRate: Float): Float = velocity / decayRate
 
-internal fun flingPositionAt(
-    start: Float,
-    velocity: Float,
-    decayRate: Float,
-    elapsedMillis: Long,
-): Float {
+internal fun flingPositionAt(start: Float, velocity: Float, decayRate: Float, elapsedMillis: Long): Float {
     val seconds = elapsedMillis / 1000f
     return start + velocity / decayRate * (1f - exp(-decayRate * seconds))
 }
@@ -509,4 +452,3 @@ internal fun flingVelocityAt(velocity: Float, decayRate: Float, elapsedMillis: L
     val seconds = elapsedMillis / 1000f
     return velocity * exp(-decayRate * seconds)
 }
-

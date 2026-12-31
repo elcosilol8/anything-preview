@@ -46,30 +46,21 @@ public data object VUnit : Value {
     override val typeName: String get() = "Unit"
 }
 
-public class VList(
-    public val items: MutableList<Value>,
-    public val mutable: Boolean = true,
-) : Value {
+public class VList(public val items: MutableList<Value>, public val mutable: Boolean = true) : Value {
     override val typeName: String get() = if (mutable) "MutableList" else "List"
     override fun equals(other: Any?): Boolean = other is VList && items == other.items
     override fun hashCode(): Int = items.hashCode()
     override fun toString(): String = renderValue(this)
 }
 
-public class VSet(
-    public val items: MutableSet<Value>,
-    public val mutable: Boolean = true,
-) : Value {
+public class VSet(public val items: MutableSet<Value>, public val mutable: Boolean = true) : Value {
     override val typeName: String get() = if (mutable) "MutableSet" else "Set"
     override fun equals(other: Any?): Boolean = other is VSet && items == other.items
     override fun hashCode(): Int = items.hashCode()
     override fun toString(): String = renderValue(this)
 }
 
-public class VMap(
-    public val entries: MutableMap<Value, Value>,
-    public val mutable: Boolean = true,
-) : Value {
+public class VMap(public val entries: MutableMap<Value, Value>, public val mutable: Boolean = true) : Value {
     override val typeName: String get() = if (mutable) "MutableMap" else "Map"
     override fun equals(other: Any?): Boolean = other is VMap && entries == other.entries
     override fun hashCode(): Int = entries.hashCode()
@@ -121,10 +112,8 @@ public data class VRange(
 }
 
 /** An instance of a user class (or an anonymous object). */
-public class VObject(
-    public val klass: LangClass,
-    public val fields: MutableMap<String, Value> = mutableMapOf(),
-) : Value {
+public class VObject(public val klass: LangClass, public val fields: MutableMap<String, Value> = mutableMapOf()) :
+    Value {
     override val typeName: String get() = klass.name
     override fun toString(): String = renderValue(this)
 }
@@ -170,18 +159,14 @@ public class VNative(
 }
 
 /** Wraps an arbitrary host object exposed to interpreted code. */
-public class VHost(
-    public val host: Any,
-    public val hostTypeName: String,
-) : Value {
+public class VHost(public val host: Any, public val hostTypeName: String) : Value {
     override val typeName: String get() = hostTypeName
     override fun equals(other: Any?): Boolean = other is VHost && host == other.host
     override fun hashCode(): Int = host.hashCode()
     override fun toString(): String = host.toString()
 }
 
-public fun Value.isNumber(): Boolean =
-    this is VInt || this is VLong || this is VDouble || this is VFloat
+public fun Value.isNumber(): Boolean = this is VInt || this is VLong || this is VDouble || this is VFloat
 
 public fun Value.asDouble(): Double = when (this) {
     is VInt -> value.toDouble()

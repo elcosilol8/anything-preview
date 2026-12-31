@@ -30,9 +30,7 @@ public data class PaparazziConfig(
     ),
 )
 
-public class PaparazziOracleAdapter(
-    public val config: PaparazziConfig = PaparazziConfig(),
-) : OracleRenderer {
+public class PaparazziOracleAdapter(public val config: PaparazziConfig = PaparazziConfig()) : OracleRenderer {
     override val rendererId: String = ID
 
     override val supportedLevels: Set<FidelityLevel> = setOf(
@@ -45,16 +43,14 @@ public class PaparazziOracleAdapter(
     /** False until the Paparazzi dependency is added to the build. */
     public val isAvailable: Boolean = false
 
-    override fun render(request: RenderRequest): RenderedFrame {
-        throw OracleUnavailableException(
-            ID,
-            "Paparazzi/LayoutLib is not a dependency of :core yet; " +
-                "add it in the build and implement inflation of ${request.kind} " +
-                "source into a LayoutLib view hierarchy, then map measured " +
-                "bounds, the rendered bitmap and the semantics tree into " +
-                "RenderedFrame. Until then no evidence may claim this oracle.",
-        )
-    }
+    override fun render(request: RenderRequest): RenderedFrame = throw OracleUnavailableException(
+        ID,
+        "Paparazzi/LayoutLib is not a dependency of :core yet; " +
+            "add it in the build and implement inflation of ${request.kind} " +
+            "source into a LayoutLib view hierarchy, then map measured " +
+            "bounds, the rendered bitmap and the semantics tree into " +
+            "RenderedFrame. Until then no evidence may claim this oracle.",
+    )
 
     public companion object {
         public const val ID: String = "paparazzi-layoutlib"
@@ -68,9 +64,7 @@ public data class RoborazziConfig(
     public val captureAfterEachAction: Boolean = true,
 )
 
-public class RoborazziOracleAdapter(
-    public val config: RoborazziConfig = RoborazziConfig(),
-) : OracleRenderer {
+public class RoborazziOracleAdapter(public val config: RoborazziConfig = RoborazziConfig()) : OracleRenderer {
     override val rendererId: String = ID
 
     override val supportedLevels: Set<FidelityLevel> = setOf(
@@ -84,15 +78,13 @@ public class RoborazziOracleAdapter(
     /** False until the Roborazzi/Robolectric dependency is added. */
     public val isAvailable: Boolean = false
 
-    override fun render(request: RenderRequest): RenderedFrame {
-        throw OracleUnavailableException(
-            ID,
-            "Roborazzi/Robolectric is not a dependency of :core yet; " +
-                "add it in the build and implement setContent/inflation plus " +
-                "Robolectric Native Graphics capture into RenderedFrame. " +
-                "Until then no evidence may claim this oracle.",
-        )
-    }
+    override fun render(request: RenderRequest): RenderedFrame = throw OracleUnavailableException(
+        ID,
+        "Roborazzi/Robolectric is not a dependency of :core yet; " +
+            "add it in the build and implement setContent/inflation plus " +
+            "Robolectric Native Graphics capture into RenderedFrame. " +
+            "Until then no evidence may claim this oracle.",
+    )
 
     public companion object {
         public const val ID: String = "roborazzi-rng"

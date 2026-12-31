@@ -25,10 +25,7 @@ public enum class SnapshotMutationPolicy {
     NEVER_EQUAL,
 }
 
-internal class SnapshotState<T>(
-    initial: T,
-    private val policy: SnapshotMutationPolicy,
-) : MutableState<T> {
+internal class SnapshotState<T>(initial: T, private val policy: SnapshotMutationPolicy) : MutableState<T> {
     private var current: T = initial
 
     override var value: T
@@ -136,9 +133,7 @@ public object Snapshot {
  * calculation changes, and only notifies downstream when its own value
  * actually changes. Calculation is lazy (on first read after dirty).
  */
-internal class DerivedState<T>(
-    private val calculation: () -> T,
-) : State<T> {
+internal class DerivedState<T>(private val calculation: () -> T) : State<T> {
     private var cached: T? = null
     private var dirty: Boolean = true
     private var dependencies: Set<State<*>> = emptySet()
@@ -194,9 +189,7 @@ internal class UpdatedState<T>(initial: T) : State<T> {
 }
 
 /** Snapshot-aware list: mutations notify readers of the version state. */
-public class SnapshotStateList<T>(
-    initial: Collection<T> = emptyList(),
-) : MutableList<T> {
+public class SnapshotStateList<T>(initial: Collection<T> = emptyList()) : MutableList<T> {
     private val backing: MutableList<T> = ArrayList(initial)
     private val version: MutableState<Int> = mutableStateOf(0)
 
@@ -328,8 +321,7 @@ public class SnapshotStateList<T>(
     override fun toString(): String = backing.toString()
 }
 
-public fun <T> mutableStateListOf(vararg elements: T): SnapshotStateList<T> =
-    SnapshotStateList(elements.toList())
+public fun <T> mutableStateListOf(vararg elements: T): SnapshotStateList<T> = SnapshotStateList(elements.toList())
 
 /** Snapshot-aware map with the same read/write tracking as the list. */
 public class SnapshotStateMap<K, V> : MutableMap<K, V> {

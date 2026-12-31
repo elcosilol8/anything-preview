@@ -28,17 +28,14 @@ class CoverageRegistryTest {
         }
     }
 
-    private fun evidence(
-        entryId: String,
-        level: FidelityLevel,
-        passed: Boolean = true,
-    ): OracleEvidence = OracleEvidence(
-        entryId = entryId,
-        level = level,
-        passed = passed,
-        testId = "corpus:test",
-        oracleId = "self-reference-xml",
-    )
+    private fun evidence(entryId: String, level: FidelityLevel, passed: Boolean = true): OracleEvidence =
+        OracleEvidence(
+            entryId = entryId,
+            level = level,
+            passed = passed,
+            testId = "corpus:test",
+            oracleId = "self-reference-xml",
+        )
 
     @Test
     fun `denominator counts every declared entry`() {

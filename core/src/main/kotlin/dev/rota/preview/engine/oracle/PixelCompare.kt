@@ -73,11 +73,7 @@ public object PixelCompare {
         val diffBounds: IntRect?,
     )
 
-    private fun channelStats(
-        expected: ArgbBuffer,
-        actual: ArgbBuffer,
-        channelThreshold: Int,
-    ): ChannelStats {
+    private fun channelStats(expected: ArgbBuffer, actual: ArgbBuffer, channelThreshold: Int): ChannelStats {
         var differing = 0
         var maxDelta = 0
         var totalDelta = 0L
@@ -113,10 +109,9 @@ public object PixelCompare {
         )
     }
 
-    private fun channelDeltaSum(a: Int, b: Int): Int =
-        kotlin.math.abs(ArgbBuffer.redOf(a) - ArgbBuffer.redOf(b)) +
-            kotlin.math.abs(ArgbBuffer.greenOf(a) - ArgbBuffer.greenOf(b)) +
-            kotlin.math.abs(ArgbBuffer.blueOf(a) - ArgbBuffer.blueOf(b))
+    private fun channelDeltaSum(a: Int, b: Int): Int = kotlin.math.abs(ArgbBuffer.redOf(a) - ArgbBuffer.redOf(b)) +
+        kotlin.math.abs(ArgbBuffer.greenOf(a) - ArgbBuffer.greenOf(b)) +
+        kotlin.math.abs(ArgbBuffer.blueOf(a) - ArgbBuffer.blueOf(b))
 
     private fun maxChannelDelta(a: Int, b: Int): Int = maxOf(
         kotlin.math.abs(ArgbBuffer.alphaOf(a) - ArgbBuffer.alphaOf(b)),
@@ -132,9 +127,11 @@ public object PixelCompare {
             square(ArgbBuffer.blueOf(a) - ArgbBuffer.blueOf(b))
     }
 
-    private fun psnr(meanSquaredError: Double): Double =
-        if (meanSquaredError <= 0.0) Double.POSITIVE_INFINITY
-        else 20.0 * log10(255.0 / sqrt(meanSquaredError))
+    private fun psnr(meanSquaredError: Double): Double = if (meanSquaredError <= 0.0) {
+        Double.POSITIVE_INFINITY
+    } else {
+        20.0 * log10(255.0 / sqrt(meanSquaredError))
+    }
 
     /** Windowed SSIM over luminance; 1.0 = identical structure. */
     public fun ssim(expected: ArgbBuffer, actual: ArgbBuffer): Double {

@@ -84,7 +84,10 @@ class RasterizerTest {
             roundRect(
                 Rect(20f, 20f, 80f, 80f),
                 CornerRadii.all(8f),
-                Paint(Brush.Solid(ArgbColor.BLUE), shadow = Shadow(ArgbColor.argb(160, 0, 0, 0), offsetY = 6f, blurRadius = 6f)),
+                Paint(
+                    Brush.Solid(ArgbColor.BLUE),
+                    shadow = Shadow(ArgbColor.argb(160, 0, 0, 0), offsetY = 6f, blurRadius = 6f),
+                ),
             )
         }
         val buffer = rasterizer.render(list)

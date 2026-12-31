@@ -39,10 +39,7 @@ public data class CorpusCase(
     public fun withSource(newSource: String): CorpusCase = copy(source = newSource)
 }
 
-public class Corpus(
-    public val version: String,
-    cases: List<CorpusCase>,
-) {
+public class Corpus(public val version: String, cases: List<CorpusCase>) {
     public val cases: List<CorpusCase> = cases.toList()
 
     init {
@@ -58,8 +55,7 @@ public class Corpus(
     public operator fun get(id: String): CorpusCase? = cases.firstOrNull { it.id == id }
 
     /** Cases exercising [entryId]; empty means the entry has no corpus proof path. */
-    public fun casesFor(entryId: String): List<CorpusCase> =
-        cases.filter { entryId in it.entryIds }
+    public fun casesFor(entryId: String): List<CorpusCase> = cases.filter { entryId in it.entryIds }
 
     public fun entryIds(): Set<String> = cases.flatMap { it.entryIds }.toSet()
 

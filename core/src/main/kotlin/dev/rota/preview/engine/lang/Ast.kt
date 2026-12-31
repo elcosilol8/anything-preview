@@ -71,10 +71,7 @@ public sealed interface TemplateSegment {
     public data class Embedded(public val expr: Expr) : TemplateSegment
 }
 
-public data class StringTemplate(
-    public val segments: List<TemplateSegment>,
-    override val span: LangSpan,
-) : Expr
+public data class StringTemplate(public val segments: List<TemplateSegment>, override val span: LangSpan) : Expr
 
 public data class NameExpr(public val name: String, override val span: LangSpan) : Expr
 
@@ -89,17 +86,10 @@ public data class MemberExpr(
     override val span: LangSpan,
 ) : Expr
 
-public data class IndexExpr(
-    public val receiver: Expr,
-    public val indices: List<Expr>,
-    override val span: LangSpan,
-) : Expr
+public data class IndexExpr(public val receiver: Expr, public val indices: List<Expr>, override val span: LangSpan) :
+    Expr
 
-public data class CallArg(
-    public val name: String?,
-    public val expr: Expr,
-    public val spread: Boolean = false,
-)
+public data class CallArg(public val name: String?, public val expr: Expr, public val spread: Boolean = false)
 
 public data class CallExpr(
     public val callee: Expr,
@@ -115,16 +105,34 @@ public data class LambdaExpr(
     override val span: LangSpan,
 ) : Expr
 
-public data class CallableRefExpr(
-    public val receiver: Expr?,
-    public val name: String,
-    override val span: LangSpan,
-) : Expr
+public data class CallableRefExpr(public val receiver: Expr?, public val name: String, override val span: LangSpan) :
+    Expr
 
 public enum class BinaryOp {
-    PLUS, MINUS, TIMES, DIV, REM, EQ, NEQ, REF_EQ, REF_NEQ,
-    LT, GT, LE, GE, AND, OR, ELVIS, RANGE, RANGE_UNTIL, IN, NOT_IN,
-    IS, NOT_IS, AS, AS_SAFE,
+    PLUS,
+    MINUS,
+    TIMES,
+    DIV,
+    REM,
+    EQ,
+    NEQ,
+    REF_EQ,
+    REF_NEQ,
+    LT,
+    GT,
+    LE,
+    GE,
+    AND,
+    OR,
+    ELVIS,
+    RANGE,
+    RANGE_UNTIL,
+    IN,
+    NOT_IN,
+    IS,
+    NOT_IS,
+    AS,
+    AS_SAFE,
 }
 
 public data class BinaryExpr(
@@ -137,11 +145,7 @@ public data class BinaryExpr(
 
 public enum class UnaryOp { NEG, POS, NOT, PRE_INC, PRE_DEC, POST_INC, POST_DEC, NOT_NULL }
 
-public data class UnaryExpr(
-    public val op: UnaryOp,
-    public val operand: Expr,
-    override val span: LangSpan,
-) : Expr
+public data class UnaryExpr(public val op: UnaryOp, public val operand: Expr, override val span: LangSpan) : Expr
 
 public data class IfExpr(
     public val condition: Expr,
@@ -156,10 +160,7 @@ public sealed interface WhenCondition {
     public data class Is(public val type: TypeRef, public val negated: Boolean) : WhenCondition
 }
 
-public data class WhenBranch(
-    public val conditions: List<WhenCondition>?,
-    public val body: List<Stmt>,
-)
+public data class WhenBranch(public val conditions: List<WhenCondition>?, public val body: List<Stmt>)
 
 public data class WhenExpr(
     public val subject: Expr?,
@@ -168,11 +169,7 @@ public data class WhenExpr(
     override val span: LangSpan,
 ) : Expr
 
-public data class CatchClause(
-    public val name: String,
-    public val type: TypeRef?,
-    public val body: List<Stmt>,
-)
+public data class CatchClause(public val name: String, public val type: TypeRef?, public val body: List<Stmt>)
 
 public data class TryExpr(
     public val body: List<Stmt>,
@@ -183,11 +180,7 @@ public data class TryExpr(
 
 public data class ThrowExpr(public val value: Expr, override val span: LangSpan) : Expr
 
-public data class ReturnExpr(
-    public val label: String?,
-    public val value: Expr?,
-    override val span: LangSpan,
-) : Expr
+public data class ReturnExpr(public val label: String?, public val value: Expr?, override val span: LangSpan) : Expr
 
 public data class BreakExpr(public val label: String?, override val span: LangSpan) : Expr
 
@@ -289,11 +282,7 @@ public data class SecondaryCtor(
     override val span: LangSpan,
 ) : MemberDecl
 
-public data class SuperType(
-    public val type: TypeRef,
-    public val ctorArgs: List<CallArg>?,
-    public val delegate: Expr?,
-)
+public data class SuperType(public val type: TypeRef, public val ctorArgs: List<CallArg>?, public val delegate: Expr?)
 
 public enum class ClassKind { CLASS, DATA, INTERFACE, OBJECT, ENUM, SEALED, VALUE, ANNOTATION }
 
@@ -315,15 +304,13 @@ public data class ClassDecl(
     override val span: LangSpan,
 ) : MemberDecl {
     public val isOpen: Boolean
-        get() = "open" in modifiers || "abstract" in modifiers ||
-            kind == ClassKind.INTERFACE || kind == ClassKind.SEALED
+        get() = "open" in modifiers ||
+            "abstract" in modifiers ||
+            kind == ClassKind.INTERFACE ||
+            kind == ClassKind.SEALED
 }
 
-public data class ImportDecl(
-    public val path: String,
-    public val alias: String?,
-    public val star: Boolean,
-) {
+public data class ImportDecl(public val path: String, public val alias: String?, public val star: Boolean) {
     public val simpleName: String get() = alias ?: path.substringAfterLast('.')
 }
 

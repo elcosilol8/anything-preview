@@ -27,8 +27,7 @@ public enum class AttrFormat(public val xmlName: String) {
     ;
 
     public companion object {
-        public fun parse(xmlName: String): AttrFormat? =
-            entries.firstOrNull { it.xmlName == xmlName.trim() }
+        public fun parse(xmlName: String): AttrFormat? = entries.firstOrNull { it.xmlName == xmlName.trim() }
 
         /** Parses an AAPT `format="reference|color"` attribute value. */
         public fun parseList(raw: String?): Set<AttrFormat> =
@@ -37,11 +36,7 @@ public enum class AttrFormat(public val xmlName: String) {
 }
 
 /** One `<enum name="vertical" value="1"/>` or `<flag .../>` child. */
-public data class AttrValueDef(
-    public val name: String,
-    public val value: Long?,
-    public val isFlag: Boolean,
-)
+public data class AttrValueDef(public val name: String, public val value: Long?, public val isFlag: Boolean)
 
 /** One `<attr>` declaration, top-level or inline inside a styleable. */
 public data class AttrDef(
@@ -81,10 +76,7 @@ public data class AttrDef(
 }
 
 /** One `<declare-styleable name="LinearLayout">` with its attribute refs. */
-public data class StyleableDef(
-    public val name: String,
-    public val attributes: List<AttrDef>,
-)
+public data class StyleableDef(public val name: String, public val attributes: List<AttrDef>)
 
 /** A whole parsed attrs.xml, with non-fatal problems kept as diagnostics. */
 public data class AttrsDocument(
@@ -100,10 +92,6 @@ public data class AttrsDocument(
 }
 
 /** A harvest problem that did not stop the harvest (bad line, unknown format…). */
-public data class HarvestDiagnostic(
-    public val source: String,
-    public val line: Int,
-    public val message: String,
-) {
+public data class HarvestDiagnostic(public val source: String, public val line: Int, public val message: String) {
     override fun toString(): String = "$source:$line: $message"
 }

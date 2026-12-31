@@ -262,11 +262,7 @@ public class ScrollState(initial: Int = 0) {
     public fun canScrollForward(): Boolean = state.value < maxValue
     public fun canScrollBackward(): Boolean = state.value > 0
 
-    public suspend fun animateScrollTo(
-        target: Int,
-        spec: AnimationSpec<Float>,
-        scope: EffectScope,
-    ) {
+    public suspend fun animateScrollTo(target: Int, spec: AnimationSpec<Float>, scope: EffectScope) {
         val animatable = floatAnimatable(state.value.toFloat())
         val job = scope.launch {
             animatable.animateTo(target.toFloat(), spec, this)
@@ -309,8 +305,7 @@ public class ScrollState(initial: Int = 0) {
     }
 }
 
-public fun Composer.rememberScrollState(initial: Int = 0): ScrollState =
-    remember { ScrollState(initial) }
+public fun Composer.rememberScrollState(initial: Int = 0): ScrollState = remember { ScrollState(initial) }
 
 /** Pinch/rotate/pan transform detector over two pointers. */
 public class TransformDetector(
@@ -337,6 +332,5 @@ public class TransformDetector(
         return sum / changes.size.toFloat()
     }
 
-    private fun spanOf(changes: List<PointerChange>): Float =
-        (changes[0].position - changes[1].position).getDistance()
+    private fun spanOf(changes: List<PointerChange>): Float = (changes[0].position - changes[1].position).getDistance()
 }

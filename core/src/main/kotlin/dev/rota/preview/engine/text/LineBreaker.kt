@@ -48,15 +48,20 @@ public object BreakOpportunities {
         return false
     }
 
-    private fun isSpace(codePoint: Int): Boolean =
-        codePoint == ' '.code || codePoint == '\t'.code
+    private fun isSpace(codePoint: Int): Boolean = codePoint == ' '.code || codePoint == '\t'.code
 
     private val NO_BREAK_BEFORE = setOf(
         '.'.code, ','.code, '!'.code, '?'.code, ';'.code, ':'.code,
         ')'.code, ']'.code, '}'.code, '%'.code, 0x201D, 0x2019,
     )
     private val NO_BREAK_AFTER = setOf(
-        '('.code, '['.code, '{'.code, 0x201C, 0x2018, '$'.code, 0x20AC,
+        '('.code,
+        '['.code,
+        '{'.code,
+        0x201C,
+        0x2018,
+        '$'.code,
+        0x20AC,
     )
     private val NO_BREAK_BEFORE_CJK = setOf(
         0x3001, 0x3002, 0xFF01, 0xFF1F, 0xFF09, 0x3011, 0x300D, 0x30FC,

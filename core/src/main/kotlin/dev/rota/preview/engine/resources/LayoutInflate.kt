@@ -67,9 +67,7 @@ public data class InflateResult(
     public val focusRequestId: String? = null,
 )
 
-public class LayoutInflaterEngine(
-    private val layoutSource: (String) -> String?,
-) {
+public class LayoutInflaterEngine(private val layoutSource: (String) -> String?) {
     public fun inflate(xml: String): InflateResult {
         val document = when (val result = XmlParser.parse(xml)) {
             is PreviewResult.Success -> result.value
@@ -107,19 +105,16 @@ public class LayoutInflaterEngine(
         private var lastSeenId: String? = null
 
         /** Expands one element into 0..n nodes (merge/include splice). */
-        fun expand(
-            element: XmlElement,
-            includedFrom: String?,
-            visiting: Set<String>,
-        ): List<InflatedNode> = when (element.localName) {
-            "merge" -> element.children.flatMap { expand(it, includedFrom, visiting) }
-            "include" -> expandInclude(element, visiting)
-            "requestFocus" -> {
-                focusRequestId = lastSeenId
-                emptyList()
+        fun expand(element: XmlElement, includedFrom: String?, visiting: Set<String>): List<InflatedNode> =
+            when (element.localName) {
+                "merge" -> element.children.flatMap { expand(it, includedFrom, visiting) }
+                "include" -> expandInclude(element, visiting)
+                "requestFocus" -> {
+                    focusRequestId = lastSeenId
+                    emptyList()
+                }
+                else -> listOf(expandView(element, includedFrom, visiting))
             }
-            else -> listOf(expandView(element, includedFrom, visiting))
-        }
 
         private fun expandInclude(element: XmlElement, visiting: Set<String>): List<InflatedNode> {
             val layoutRef = element.attributeValue("layout")
@@ -168,10 +163,7 @@ public class LayoutInflaterEngine(
          * visibility on `<include>` replace the included root's values;
          * every other include attribute is ignored.
          */
-        private fun applyIncludeOverrides(
-            root: InflatedNode,
-            include: XmlElement,
-        ): InflatedNode {
+        private fun applyIncludeOverrides(root: InflatedNode, include: XmlElement): InflatedNode {
             val attributes = root.attributes.toMutableMap()
             var id = root.id
             for (attribute in include.attributes) {
@@ -185,11 +177,7 @@ public class LayoutInflaterEngine(
             return root.copy(id = id, attributes = attributes)
         }
 
-        private fun expandView(
-            element: XmlElement,
-            includedFrom: String?,
-            visiting: Set<String>,
-        ): InflatedNode {
+        private fun expandView(element: XmlElement, includedFrom: String?, visiting: Set<String>): InflatedNode {
             val tag = if (element.localName == "view") {
                 element.attributeValue("class") ?: "View"
             } else {

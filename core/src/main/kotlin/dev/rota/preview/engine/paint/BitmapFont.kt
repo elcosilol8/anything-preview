@@ -18,8 +18,7 @@ public object BitmapFont {
     public fun scaleFor(fontSize: Float): Float = fontSize / GLYPH_HEIGHT
 
     /** Advance width of one character in px, including letter spacing. */
-    public fun charAdvance(style: TextStyle): Float =
-        ADVANCE_UNITS * scaleFor(style.fontSize) + style.letterSpacing
+    public fun charAdvance(style: TextStyle): Float = ADVANCE_UNITS * scaleFor(style.fontSize) + style.letterSpacing
 
     /** Width of a single line (no wrapping) in px. */
     public fun lineWidth(text: String, style: TextStyle): Float {

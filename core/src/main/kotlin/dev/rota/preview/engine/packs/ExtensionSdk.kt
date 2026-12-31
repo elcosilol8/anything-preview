@@ -53,10 +53,8 @@ public interface CustomComponent {
 }
 
 /** Adapter so a classic custom-view style class can join a pack. */
-public abstract class CustomViewAdapter(
-    override val name: String,
-    override val props: List<PropSpec> = emptyList(),
-) : CustomComponent {
+public abstract class CustomViewAdapter(override val name: String, override val props: List<PropSpec> = emptyList()) :
+    CustomComponent {
     protected abstract fun onMeasure(props: Props, constraints: Constraints): Size
     protected abstract fun onDraw(props: Props, bounds: Rect, canvas: DisplayListBuilder)
 
@@ -95,10 +93,7 @@ public class ExtensionSdk(
     private val clock: MillisClock = MillisClock.SYSTEM,
     private val defaultBudget: SandboxBudget = SandboxBudget(),
 ) {
-    private class Entry(
-        val component: CustomComponent,
-        val budget: SandboxBudget,
-    ) {
+    private class Entry(val component: CustomComponent, val budget: SandboxBudget) {
         var calls = 0L
         var failures = 0L
         var budgetViolations = 0L
@@ -111,10 +106,7 @@ public class ExtensionSdk(
 
     private val entries = LinkedHashMap<String, Entry>()
 
-    public fun register(
-        component: CustomComponent,
-        budget: SandboxBudget = defaultBudget,
-    ): ExtensionSdk {
+    public fun register(component: CustomComponent, budget: SandboxBudget = defaultBudget): ExtensionSdk {
         require(component.name.isNotBlank()) { "custom component name must not be blank" }
         require(component.name !in entries) { "custom component '${component.name}' already registered" }
         entries[component.name] = Entry(component, budget)
@@ -180,20 +172,13 @@ public class ExtensionSdk(
         }
     }
 
-    public fun measure(
-        name: String,
-        values: Map<String, PropValue>,
-        constraints: Constraints,
-    ): SandboxedResult<Size> = guarded(name) { component, _ ->
-        val spec = specFor(component)
-        constraints.constrain(component.measure(spec.resolve(values), constraints))
-    }
+    public fun measure(name: String, values: Map<String, PropValue>, constraints: Constraints): SandboxedResult<Size> =
+        guarded(name) { component, _ ->
+            val spec = specFor(component)
+            constraints.constrain(component.measure(spec.resolve(values), constraints))
+        }
 
-    public fun paint(
-        name: String,
-        values: Map<String, PropValue>,
-        bounds: Rect,
-    ): SandboxedResult<List<DrawOp>> {
+    public fun paint(name: String, values: Map<String, PropValue>, bounds: Rect): SandboxedResult<List<DrawOp>> {
         val result = guarded(name) { component, budget ->
             val builder = DisplayListBuilder()
             component.paint(specFor(component).resolve(values), bounds, builder)

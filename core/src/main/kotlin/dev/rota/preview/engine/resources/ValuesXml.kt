@@ -18,11 +18,7 @@ public object ValuesXmlParser {
         public val diagnostics: List<LinkDiagnostic>,
     )
 
-    public fun parse(
-        xml: String,
-        qualifiers: QualifierSet = QualifierSet.DEFAULT,
-        source: String = "",
-    ): Parsed {
+    public fun parse(xml: String, qualifiers: QualifierSet = QualifierSet.DEFAULT, source: String = ""): Parsed {
         val document = when (val result = XmlParser.parse(xml)) {
             is PreviewResult.Success -> result.value
             is PreviewResult.Failure -> return Parsed(
@@ -67,10 +63,7 @@ public object ValuesXmlParser {
         return ColorStateList(items, default)
     }
 
-    private class Collector(
-        private val qualifiers: QualifierSet,
-        private val source: String,
-    ) {
+    private class Collector(private val qualifiers: QualifierSet, private val source: String) {
         private val entries = mutableListOf<ResourceEntry>()
         private val attrDefs = mutableListOf<AttrDef>()
         private val styleables = mutableListOf<StyleableDef>()

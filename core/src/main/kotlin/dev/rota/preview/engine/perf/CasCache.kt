@@ -29,8 +29,7 @@ public object ContentHash {
     }
 
     /** Cache key for a source rendered under a config hash. */
-    public fun keyFor(source: String, configHash: Long): String =
-        sha256(source, configHash.toString())
+    public fun keyFor(source: String, configHash: Long): String = sha256(source, configHash.toString())
 }
 
 public data class CasStats(
@@ -44,9 +43,8 @@ public data class CasStats(
     public val hitRate: Float
         get() = if (hits + misses == 0L) 0f else hits.toFloat() / (hits + misses)
 
-    public fun render(): String =
-        "cas entries=$entries bytes=$bytes/$maxBytes hits=$hits misses=$misses " +
-            "hitRate=${(hitRate * 100).toInt()}% evictions=$evictions"
+    public fun render(): String = "cas entries=$entries bytes=$bytes/$maxBytes hits=$hits misses=$misses " +
+        "hitRate=${(hitRate * 100).toInt()}% evictions=$evictions"
 }
 
 public class CasCache(public val maxBytes: Long = 64L * 1024 * 1024) {
@@ -120,8 +118,7 @@ public class CasCache(public val maxBytes: Long = 64L * 1024 * 1024) {
     )
 
     /** Snapshot for persistence: key -> bytes (copies). */
-    public fun exportEntries(): Map<String, ByteArray> =
-        entries.mapValues { it.value.copyOf() }
+    public fun exportEntries(): Map<String, ByteArray> = entries.mapValues { it.value.copyOf() }
 
     public fun importEntries(snapshot: Map<String, ByteArray>) {
         for ((key, value) in snapshot) put(key, value)

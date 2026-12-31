@@ -24,9 +24,8 @@ import kotlin.math.roundToInt
  * day Paparazzi lands, the same frames get compared against LayoutLib
  * instead with no framework change.
  */
-public class XmlSubjectRenderer(
-    private val interpreter: XmlLayoutInterpreter = XmlLayoutInterpreter(),
-) : OracleRenderer {
+public class XmlSubjectRenderer(private val interpreter: XmlLayoutInterpreter = XmlLayoutInterpreter()) :
+    OracleRenderer {
     override val rendererId: String = ID
 
     override val supportedLevels: Set<FidelityLevel> = setOf(
@@ -171,13 +170,7 @@ public class XmlSubjectRenderer(
      * character count. Moves when layout moves, identical when it does not —
      * exactly what a regression rasterizer needs, nothing more.
      */
-    private fun drawTextBars(
-        pixels: ArgbBuffer,
-        rect: IntRect,
-        text: String,
-        textSizeSp: Float,
-        density: Double,
-    ) {
+    private fun drawTextBars(pixels: ArgbBuffer, rect: IntRect, text: String, textSizeSp: Float, density: Double) {
         if (text.isEmpty() || rect.isEmpty) return
         val lineHeight = maxOf(2, (textSizeSp * density * LINE_HEIGHT_FACTOR).roundToInt())
         val barHeight = maxOf(1, lineHeight / 2)

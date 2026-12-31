@@ -34,8 +34,7 @@ public class CoverageSnapshot(
     }
 
     /** One ratio per fidelity level, L0..L5. The headline is this table. */
-    public fun byLevel(): Map<FidelityLevel, CoverageRatio> =
-        FidelityLevel.entries.associateWith { ratioAt(it) }
+    public fun byLevel(): Map<FidelityLevel, CoverageRatio> = FidelityLevel.entries.associateWith { ratioAt(it) }
 
     public fun byKind(level: FidelityLevel): Map<SurfaceKind, CoverageRatio> =
         denominator.kinds().associateWith { ratioAt(level, it) }
@@ -48,26 +47,23 @@ public class CoverageSnapshot(
      * work queue. Implementing the top of this list buys the most weighted
      * coverage per unit of work, which is the whole point of axis 3.
      */
-    public fun gaps(level: FidelityLevel, limit: Int = Int.MAX_VALUE): List<EntryCoverage> =
-        perEntry.values
-            .filter { !it.coveredAt(level) }
-            .sortedWith(compareByDescending<EntryCoverage> { it.weight }.thenBy { it.entry.id })
-            .take(limit)
+    public fun gaps(level: FidelityLevel, limit: Int = Int.MAX_VALUE): List<EntryCoverage> = perEntry.values
+        .filter { !it.coveredAt(level) }
+        .sortedWith(compareByDescending<EntryCoverage> { it.weight }.thenBy { it.entry.id })
+        .take(limit)
 
     /** Entries attempted against an oracle and failing at [level]. */
-    public fun failures(level: FidelityLevel): List<EntryCoverage> =
-        perEntry.values.filter { entry ->
-            entry.attempted && !entry.coveredAt(level) &&
-                entry.evidence.any { it.level.subsumes(level) && !it.passed }
-        }.sortedBy { it.entry.id }
+    public fun failures(level: FidelityLevel): List<EntryCoverage> = perEntry.values.filter { entry ->
+        entry.attempted &&
+            !entry.coveredAt(level) &&
+            entry.evidence.any { it.level.subsumes(level) && !it.passed }
+    }.sortedBy { it.entry.id }
 
     /** Entries never exercised against any oracle. */
-    public fun unattempted(): List<EntryCoverage> =
-        perEntry.values.filter { !it.attempted }.sortedBy { it.entry.id }
+    public fun unattempted(): List<EntryCoverage> = perEntry.values.filter { !it.attempted }.sortedBy { it.entry.id }
 
     /** Distribution of best proven level, including `null` = nothing proven. */
-    public fun levelHistogram(): Map<FidelityLevel?, Int> =
-        perEntry.values.groupingBy { it.provenLevel }.eachCount()
+    public fun levelHistogram(): Map<FidelityLevel?, Int> = perEntry.values.groupingBy { it.provenLevel }.eachCount()
 
     /**
      * Regression diff against an older snapshot: entries that lost a level,

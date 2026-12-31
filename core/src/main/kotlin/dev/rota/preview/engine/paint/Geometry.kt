@@ -116,10 +116,9 @@ public data class Rect(
     public fun translate(offset: Point): Rect = translate(offset.x, offset.y)
 
     /** Grows (or shrinks, with negative values) every edge by [amount]. */
-    public fun inflate(amount: Float): Rect =
-        Rect(left - amount, top - amount, right + amount, bottom + amount)
-            .takeIf { it.right >= it.left && it.bottom >= it.top }
-            ?: Rect(center.x, center.y, center.x, center.y)
+    public fun inflate(amount: Float): Rect = Rect(left - amount, top - amount, right + amount, bottom + amount)
+        .takeIf { it.right >= it.left && it.bottom >= it.top }
+        ?: Rect(center.x, center.y, center.x, center.y)
 
     public fun inset(insets: Insets): Rect {
         val l = left + insets.left
@@ -221,10 +220,22 @@ public data class CornerRadii(
         var te = topEnd
         var be = bottomEnd
         var bs = bottomStart
-        clampPair(ts, te, size.width).let { ts = it.first; te = it.second }
-        clampPair(bs, be, size.width).let { bs = it.first; be = it.second }
-        clampPair(ts, bs, size.height).let { ts = it.first; bs = it.second }
-        clampPair(te, be, size.height).let { te = it.first; be = it.second }
+        clampPair(ts, te, size.width).let {
+            ts = it.first
+            te = it.second
+        }
+        clampPair(bs, be, size.width).let {
+            bs = it.first
+            be = it.second
+        }
+        clampPair(ts, bs, size.height).let {
+            ts = it.first
+            bs = it.second
+        }
+        clampPair(te, be, size.height).let {
+            te = it.first
+            be = it.second
+        }
         return CornerRadii(ts, te, be, bs)
     }
 

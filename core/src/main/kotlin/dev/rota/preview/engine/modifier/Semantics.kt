@@ -143,13 +143,12 @@ public fun Modifier.semantics(
     properties: SemanticsPropertyReceiver.() -> Unit,
 ): Modifier = this then SemanticsLambdaModifier(mergeDescendants, clearAndSet = false, properties)
 
-public fun Modifier.clearAndSetSemantics(
-    properties: SemanticsPropertyReceiver.() -> Unit,
-): Modifier = this then SemanticsLambdaModifier(
-    mergeDescendants = true,
-    clearAndSet = true,
-    properties = properties,
-)
+public fun Modifier.clearAndSetSemantics(properties: SemanticsPropertyReceiver.() -> Unit): Modifier =
+    this then SemanticsLambdaModifier(
+        mergeDescendants = true,
+        clearAndSet = true,
+        properties = properties,
+    )
 
 internal class SemanticsLambdaModifier(
     override val mergeDescendants: Boolean,
@@ -161,8 +160,7 @@ internal class SemanticsLambdaModifier(
     }
 }
 
-public fun Modifier.contentDescription(description: String): Modifier =
-    semantics { contentDescription = description }
+public fun Modifier.contentDescription(description: String): Modifier = semantics { contentDescription = description }
 
 public fun Modifier.testTag(tag: String): Modifier = semantics { testTag = tag }
 

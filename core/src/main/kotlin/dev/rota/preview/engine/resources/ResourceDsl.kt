@@ -120,12 +120,7 @@ public object ResTreeLoader {
         }
     }
 
-    private fun loadValues(
-        builder: ResourceTable.Builder,
-        folder: String,
-        qualifiers: QualifierSet,
-        content: String,
-    ) {
+    private fun loadValues(builder: ResourceTable.Builder, folder: String, qualifiers: QualifierSet, content: String) {
         val parsed = ValuesXmlParser.parse(content, qualifiers, folder)
         builder.addAll(parsed.entries)
         parsed.attrDefs.forEach { builder.attr(it) }

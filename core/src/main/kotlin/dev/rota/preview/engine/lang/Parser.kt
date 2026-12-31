@@ -7,10 +7,7 @@ package dev.rota.preview.engine.lang
  * brackets); that rule is implemented by [skipNewlines] call sites rather
  * than a separate semicolon-inference pass.
  */
-public class LangParser(
-    internal val tokens: List<Token>,
-    internal val file: String,
-) {
+public class LangParser(internal val tokens: List<Token>, internal val file: String) {
     internal var index: Int = 0
 
     public fun parseFile(): LangFile {

@@ -44,8 +44,7 @@ public class Rasterizer(public val supersample: Int = 2) {
     }
 
     /** Renders only [ops] over a transparent [viewport]; used by caches. */
-    public fun renderOps(ops: List<DrawOp>, viewport: Size): ArgbBuffer =
-        render(DisplayList(ops, viewport))
+    public fun renderOps(ops: List<DrawOp>, viewport: Size): ArgbBuffer = render(DisplayList(ops, viewport))
 }
 
 private class ClipShape(val subpaths: List<List<Point>>, val rule: FillRule) {
@@ -73,15 +72,10 @@ private class ClipShape(val subpaths: List<List<Point>>, val rule: FillRule) {
         }
     }
 
-    private fun isLeft(a: Point, b: Point, p: Point): Float =
-        (b.x - a.x) * (p.y - a.y) - (p.x - a.x) * (b.y - a.y)
+    private fun isLeft(a: Point, b: Point, p: Point): Float = (b.x - a.x) * (p.y - a.y) - (p.x - a.x) * (b.y - a.y)
 }
 
-private data class CanvasState(
-    val transform: Affine,
-    val alpha: Float,
-    val clips: List<ClipShape>,
-)
+private data class CanvasState(val transform: Affine, val alpha: Float, val clips: List<ClipShape>)
 
 private class Canvas(val buffer: ArgbBuffer) {
     private val stack = mutableListOf<CanvasState>()
@@ -207,8 +201,12 @@ private class Canvas(val buffer: ArgbBuffer) {
             var distance = 0f
             var run = mutableListOf<Point>()
             fun flushRun() {
-                if (run.size >= 2) result += Path(listOf(PathSegment.MoveTo(run.first())) +
-                    run.drop(1).map { PathSegment.LineTo(it) })
+                if (run.size >= 2) {
+                    result += Path(
+                        listOf(PathSegment.MoveTo(run.first())) +
+                            run.drop(1).map { PathSegment.LineTo(it) },
+                    )
+                }
                 run = mutableListOf()
             }
             for (i in 1 until subpath.size) {
@@ -283,13 +281,7 @@ private class Canvas(val buffer: ArgbBuffer) {
         }
     }
 
-    private fun fillScanline(
-        y: Int,
-        crossings: List<Pair<Float, Int>>,
-        paint: Paint,
-        alpha: Float,
-        inverse: Affine?,
-    ) {
+    private fun fillScanline(y: Int, crossings: List<Pair<Float, Int>>, paint: Paint, alpha: Float, inverse: Affine?) {
         var winding = 0
         var parity = false
         for (i in 0 until crossings.size - 1) {

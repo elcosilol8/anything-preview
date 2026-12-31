@@ -23,8 +23,7 @@ public class PackRegistry {
 
     public fun packIds(): List<String> = packs.map { it.id }.distinct().sorted()
 
-    public fun versionsOf(packId: String): List<SemVer> =
-        packs.filter { it.id == packId }.map { it.version }.sorted()
+    public fun versionsOf(packId: String): List<SemVer> = packs.filter { it.id == packId }.map { it.version }.sorted()
 
     /** Highest registered version of [packId] inside [range], or null. */
     public fun resolvePack(packId: String, range: VersionRange = VersionRange.AnyVersion): Pack? =
@@ -32,17 +31,11 @@ public class PackRegistry {
             .maxByOrNull { it.version }
 
     public sealed interface Resolution {
-        public data class Found(
-            public val pack: Pack,
-            public val component: ComponentSpec,
-        ) : Resolution
+        public data class Found(public val pack: Pack, public val component: ComponentSpec) : Resolution
 
         public data class NotFound(public val componentName: String) : Resolution
 
-        public data class Ambiguous(
-            public val componentName: String,
-            public val packIds: List<String>,
-        ) : Resolution
+        public data class Ambiguous(public val componentName: String, public val packIds: List<String>) : Resolution
     }
 
     /** Resolves [componentName] inside one pack at a version range. */

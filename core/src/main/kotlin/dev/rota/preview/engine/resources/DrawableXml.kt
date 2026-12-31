@@ -192,8 +192,7 @@ public class DrawableXmlParser(
 
     private fun parseInset(element: XmlElement): InsetDrawable? {
         val drawable = childDrawable(element) ?: return null
-        fun fraction(name: String): Float? =
-            element.attributeValue(name)?.removeSuffix("%")?.toFloatOrNull()?.div(100f)
+        fun fraction(name: String): Float? = element.attributeValue(name)?.removeSuffix("%")?.toFloatOrNull()?.div(100f)
         val fractions = listOf(
             fraction("insetLeft"),
             fraction("insetTop"),
@@ -252,7 +251,6 @@ public class DrawableXmlParser(
         )
     }
 
-
     private fun parseBitmap(element: XmlElement): BitmapDrawable = BitmapDrawable(
         source = element.attributeValue("src").orEmpty(),
         tileMode = when (element.attributeValue("tileMode")) {
@@ -270,17 +268,14 @@ public class DrawableXmlParser(
         mipMap = boolAttr(element, "mipMap"),
     )
 
-
-
-    private fun tintModeAttr(element: XmlElement): TintMode =
-        when (element.attributeValue("tintMode")) {
-            "src_over" -> TintMode.SRC_OVER
-            "src_atop" -> TintMode.SRC_ATOP
-            "multiply" -> TintMode.MULTIPLY
-            "screen" -> TintMode.SCREEN
-            "add" -> TintMode.ADD
-            else -> TintMode.SRC_IN
-        }
+    private fun tintModeAttr(element: XmlElement): TintMode = when (element.attributeValue("tintMode")) {
+        "src_over" -> TintMode.SRC_OVER
+        "src_atop" -> TintMode.SRC_ATOP
+        "multiply" -> TintMode.MULTIPLY
+        "screen" -> TintMode.SCREEN
+        "add" -> TintMode.ADD
+        else -> TintMode.SRC_IN
+    }
 
     internal fun colorAttr(element: XmlElement, name: String): Int? =
         element.attributeValue(name)?.let { resolveColor(it) }
@@ -288,8 +283,7 @@ public class DrawableXmlParser(
     internal fun dimenAttr(element: XmlElement, name: String): Float? =
         element.attributeValue(name)?.let { resolveDimenDp(it) }
 
-    internal fun floatAttr(element: XmlElement, name: String): Float? =
-        element.attributeValue(name)?.toFloatOrNull()
+    internal fun floatAttr(element: XmlElement, name: String): Float? = element.attributeValue(name)?.toFloatOrNull()
 
     internal fun fractionAttr(element: XmlElement, name: String): Float? {
         val raw = element.attributeValue(name) ?: return null
@@ -383,18 +377,14 @@ public object DrawableResolver {
         item to FloatRect(left, top, left + itemWidth, top + itemHeight)
     }
 
-    private fun gravityOffset(
-        horizontal: Gravity.Horizontal,
-        available: Float,
-        size: Float,
-        rtl: Boolean,
-    ): Float = when (horizontal) {
-        Gravity.Horizontal.LEFT, Gravity.Horizontal.FILL -> 0f
-        Gravity.Horizontal.RIGHT -> available - size
-        Gravity.Horizontal.CENTER -> (available - size) / 2f
-        Gravity.Horizontal.START -> if (rtl) available - size else 0f
-        Gravity.Horizontal.END -> if (rtl) 0f else available - size
-    }
+    private fun gravityOffset(horizontal: Gravity.Horizontal, available: Float, size: Float, rtl: Boolean): Float =
+        when (horizontal) {
+            Gravity.Horizontal.LEFT, Gravity.Horizontal.FILL -> 0f
+            Gravity.Horizontal.RIGHT -> available - size
+            Gravity.Horizontal.CENTER -> (available - size) / 2f
+            Gravity.Horizontal.START -> if (rtl) available - size else 0f
+            Gravity.Horizontal.END -> if (rtl) 0f else available - size
+        }
 
     /** Applies a tint color to vector paths that have no explicit fill. */
     public fun applyTint(vector: VectorDrawable, tint: Int): VectorDrawable {
@@ -414,10 +404,7 @@ public object DrawableResolver {
     }
 
     /** Animated-vector property values at [timeMs], keyed by target name. */
-    public fun animatedValues(
-        animated: AnimatedVectorDrawable,
-        timeMs: Long,
-    ): Map<String, Map<String, Float>> {
+    public fun animatedValues(animated: AnimatedVectorDrawable, timeMs: Long): Map<String, Map<String, Float>> {
         val result = linkedMapOf<String, MutableMap<String, Float>>()
         for (target in animated.targets) {
             val byProperty = result.getOrPut(target.name) { linkedMapOf() }
@@ -478,8 +465,7 @@ public data class FloatRect(
         bottom - insets.bottom,
     )
 
-    public fun contains(x: Float, y: Float): Boolean =
-        x >= left && x < right && y >= top && y < bottom
+    public fun contains(x: Float, y: Float): Boolean = x >= left && x < right && y >= top && y < bottom
 }
 
 private fun DrawableXmlParser.parseShape(element: XmlElement): ShapeDrawable {

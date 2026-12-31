@@ -8,10 +8,7 @@ package dev.rota.preview.engine.a11y
  * grouped by vertical overlap, left-to-right inside a row (mirrored for
  * RTL). Only important nodes with a name or an action are stops.
  */
-public class TalkBackOrder(
-    root: SemanticsNode,
-    public val rtl: Boolean = false,
-) {
+public class TalkBackOrder(root: SemanticsNode, public val rtl: Boolean = false) {
     /** Stops in traversal order. */
     public val stops: List<SemanticsNode> = computeStops(root)
 
@@ -32,12 +29,13 @@ public class TalkBackOrder(
         val rows = mutableListOf<MutableList<SemanticsNode>>()
         for (node in sorted) {
             val row = rows.lastOrNull()
-            val overlapsRow = row != null && row.any { other ->
-                val overlap = minOf(other.bounds.bottom, node.bounds.bottom) -
-                    maxOf(other.bounds.top, node.bounds.top)
-                val minHeight = minOf(other.bounds.height, node.bounds.height)
-                minHeight > 0f && overlap > minHeight * 0.5f
-            }
+            val overlapsRow = row != null &&
+                row.any { other ->
+                    val overlap = minOf(other.bounds.bottom, node.bounds.bottom) -
+                        maxOf(other.bounds.top, node.bounds.top)
+                    val minHeight = minOf(other.bounds.height, node.bounds.height)
+                    minHeight > 0f && overlap > minHeight * 0.5f
+                }
             if (overlapsRow) {
                 row += node
             } else {
@@ -77,12 +75,10 @@ public class TalkBackOrder(
     }
 
     /** Headings in traversal order (TalkBack heading navigation). */
-    public fun headings(): List<SemanticsNode> =
-        stops.filter { it.heading || it.role == Role.HEADING }
+    public fun headings(): List<SemanticsNode> = stops.filter { it.heading || it.role == Role.HEADING }
 
     /** Focusable stops only (keyboard / switch access order). */
-    public fun focusOrder(): List<SemanticsNode> =
-        stops.filter { it.focusable && it.state.enabled }
+    public fun focusOrder(): List<SemanticsNode> = stops.filter { it.focusable && it.state.enabled }
 
     /** The announcement TalkBack would speak for [node]. */
     public fun announcement(node: SemanticsNode): String {

@@ -63,11 +63,8 @@ public interface FontMetrics {
 }
 
 /** Exact metrics for monospace faces: every glyph 0.6em by default. */
-public class MonospaceMetrics(
-    private val advanceEm: Float = 0.6f,
-) : FontMetrics {
-    override fun advance(codePoint: Int, style: TextStyle): Float =
-        style.fontSizePx * advanceEm + style.letterSpacingPx
+public class MonospaceMetrics(private val advanceEm: Float = 0.6f) : FontMetrics {
+    override fun advance(codePoint: Int, style: TextStyle): Float = style.fontSizePx * advanceEm + style.letterSpacingPx
 
     override fun values(style: TextStyle): FontMetricsValues = FontMetricsValues(
         ascentPx = -0.8f * style.fontSizePx,
@@ -153,20 +150,25 @@ public class ProportionalMetrics : FontMetrics {
             "f." to -0.02f,
         )
 
-        public fun isCombining(codePoint: Int): Boolean =
-            codePoint in 0x0300..0x036F || codePoint in 0x0483..0x0489 ||
-                codePoint in 0x0591..0x05BD || codePoint in 0x0610..0x061A ||
-                codePoint in 0x064B..0x065F || codePoint in 0x20D0..0x20F0 ||
-                codePoint in 0xFE20..0xFE2F
+        public fun isCombining(codePoint: Int): Boolean = codePoint in 0x0300..0x036F ||
+            codePoint in 0x0483..0x0489 ||
+            codePoint in 0x0591..0x05BD ||
+            codePoint in 0x0610..0x061A ||
+            codePoint in 0x064B..0x065F ||
+            codePoint in 0x20D0..0x20F0 ||
+            codePoint in 0xFE20..0xFE2F
 
-        public fun isCjk(codePoint: Int): Boolean =
-            codePoint in 0x4E00..0x9FFF || codePoint in 0x3400..0x4DBF ||
-                codePoint in 0x3040..0x30FF || codePoint in 0xAC00..0xD7AF ||
-                codePoint in 0xF900..0xFAFF || codePoint in 0xFF00..0xFF60
+        public fun isCjk(codePoint: Int): Boolean = codePoint in 0x4E00..0x9FFF ||
+            codePoint in 0x3400..0x4DBF ||
+            codePoint in 0x3040..0x30FF ||
+            codePoint in 0xAC00..0xD7AF ||
+            codePoint in 0xF900..0xFAFF ||
+            codePoint in 0xFF00..0xFF60
 
-        public fun isEmoji(codePoint: Int): Boolean =
-            codePoint in 0x1F300..0x1FAFF || codePoint in 0x2600..0x27BF ||
-                codePoint == 0xFE0F || codePoint == 0x200D
+        public fun isEmoji(codePoint: Int): Boolean = codePoint in 0x1F300..0x1FAFF ||
+            codePoint in 0x2600..0x27BF ||
+            codePoint == 0xFE0F ||
+            codePoint == 0x200D
     }
 }
 
@@ -178,8 +180,7 @@ public class FallbackMetrics(
     private val chain: List<Pair<(Int) -> Boolean, FontMetrics>>,
     private val default: FontMetrics = ProportionalMetrics(),
 ) : FontMetrics {
-    override fun advance(codePoint: Int, style: TextStyle): Float =
-        metricsFor(codePoint).advance(codePoint, style)
+    override fun advance(codePoint: Int, style: TextStyle): Float = metricsFor(codePoint).advance(codePoint, style)
 
     override fun kerning(first: Int, second: Int, style: TextStyle): Float =
         metricsFor(first).kerning(first, second, style)
@@ -201,10 +202,7 @@ public class FallbackMetrics(
 }
 
 /** Caching wrapper: measurement is the hot path of text layout. */
-public class CachingMetrics(
-    private val delegate: FontMetrics,
-    private val maxEntries: Int = 4096,
-) : FontMetrics {
+public class CachingMetrics(private val delegate: FontMetrics, private val maxEntries: Int = 4096) : FontMetrics {
     private val cache = LinkedHashMap<Long, Float>(256, 0.75f, true)
 
     override fun advance(codePoint: Int, style: TextStyle): Float {
@@ -222,13 +220,11 @@ public class CachingMetrics(
         return value
     }
 
-    override fun kerning(first: Int, second: Int, style: TextStyle): Float =
-        delegate.kerning(first, second, style)
+    override fun kerning(first: Int, second: Int, style: TextStyle): Float = delegate.kerning(first, second, style)
 
     override fun values(style: TextStyle): FontMetricsValues = delegate.values(style)
 
-    override fun measure(text: CharSequence, style: TextStyle): Float =
-        delegate.measure(text, style)
+    override fun measure(text: CharSequence, style: TextStyle): Float = delegate.measure(text, style)
 
     private fun cacheKey(codePoint: Int, style: TextStyle): Long {
         var key = codePoint.toLong()

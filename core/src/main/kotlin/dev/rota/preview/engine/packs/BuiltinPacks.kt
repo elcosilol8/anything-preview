@@ -264,8 +264,10 @@ public object BuiltinPacks {
                 ),
                 DrawOp.Text(
                     props.text("confirmText"),
-                    Point(bounds.right - 24f - ComponentTemplates.textWidth(props.text("confirmText"), 14f),
-                        bounds.bottom - 40f),
+                    Point(
+                        bounds.right - 24f - ComponentTemplates.textWidth(props.text("confirmText"), 14f),
+                        bounds.bottom - 40f,
+                    ),
                     TextStyle(fontSize = 14f, color = primary),
                 ),
             )
@@ -286,8 +288,7 @@ public object BuiltinPacks {
         },
     )
 
-    private fun searchBar(): ComponentSpec =
-        ComponentTemplates.textField("SearchBar", outline)
+    private fun searchBar(): ComponentSpec = ComponentTemplates.textField("SearchBar", outline)
 
     public fun navigation(version: SemVer = SemVer(2, 8, 0)): Pack {
         val t = ComponentTemplates
@@ -389,8 +390,10 @@ public object BuiltinPacks {
         paintFn = { _, bounds ->
             listOf(
                 DrawOp.RoundRect(bounds, CornerRadii.all(8f), Paint.solid(surfaceVariant)),
-                DrawOp.Oval(bounds.inset(dev.rota.preview.engine.paint.Insets.all(bounds.width * 0.25f)),
-                    Paint.solid(outline)),
+                DrawOp.Oval(
+                    bounds.inset(dev.rota.preview.engine.paint.Insets.all(bounds.width * 0.25f)),
+                    Paint.solid(outline),
+                ),
             )
         },
     )

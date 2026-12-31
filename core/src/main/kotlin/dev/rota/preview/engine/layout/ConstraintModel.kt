@@ -50,8 +50,7 @@ public data class WidgetSpec(
 ) {
     public val isGone: Boolean get() = visibility == Visibility.GONE
 
-    public fun connection(anchor: Anchor): Connection? =
-        connections.firstOrNull { it.anchor == anchor }
+    public fun connection(anchor: Anchor): Connection? = connections.firstOrNull { it.anchor == anchor }
 
     public companion object {
         /** Parses `16:9`, `1.5`, `W,16:9` and `H,4:3` ratio strings. */

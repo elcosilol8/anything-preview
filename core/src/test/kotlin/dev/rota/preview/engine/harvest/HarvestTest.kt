@@ -111,7 +111,7 @@ class HarvestTest {
         	public static final field ${'$'}stable I
         	public final fun getPrimary ()J
         }
-    """.trimIndent()
+        """.trimIndent()
 
     @Test
     fun `bcv parser reads classes functions and fields`() {

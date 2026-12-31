@@ -31,12 +31,7 @@ internal fun Interpreter.evalBinary(expr: BinaryExpr, env: Env): Value {
     return binaryValues(expr.op, left, right, env, expr.span)
 }
 
-private fun Interpreter.castValue(
-    value: Value,
-    type: TypeRef?,
-    safe: Boolean,
-    span: LangSpan,
-): Value {
+private fun Interpreter.castValue(value: Value, type: TypeRef?, safe: Boolean, span: LangSpan): Value {
     if (type == null) return value
     if (value is VNull) {
         if (type.nullable || safe) return VNull
@@ -70,33 +65,23 @@ private fun numericCast(value: Value, target: String): Value? {
     }
 }
 
-internal fun Interpreter.binaryValues(
-    op: BinaryOp,
-    left: Value,
-    right: Value,
-    env: Env,
-    span: LangSpan,
-): Value = when (op) {
-    BinaryOp.EQ -> VBool(equalsWithOverride(left, right, env, span))
-    BinaryOp.NEQ -> VBool(!equalsWithOverride(left, right, env, span))
-    BinaryOp.REF_EQ -> VBool(left === right)
-    BinaryOp.REF_NEQ -> VBool(left !== right)
-    BinaryOp.IN -> VBool(containsValue(right, left, env, span))
-    BinaryOp.NOT_IN -> VBool(!containsValue(right, left, env, span))
-    BinaryOp.RANGE -> makeRange(left, right, inclusive = true, span)
-    BinaryOp.RANGE_UNTIL -> makeRange(left, right, inclusive = false, span)
-    BinaryOp.LT, BinaryOp.GT, BinaryOp.LE, BinaryOp.GE -> compareValues(op, left, right, env, span)
-    BinaryOp.PLUS, BinaryOp.MINUS, BinaryOp.TIMES, BinaryOp.DIV, BinaryOp.REM ->
-        arithmetic(op, left, right, env, span)
-    else -> throw LangRuntimeException("operator $op is not a value operator", span)
-}
+internal fun Interpreter.binaryValues(op: BinaryOp, left: Value, right: Value, env: Env, span: LangSpan): Value =
+    when (op) {
+        BinaryOp.EQ -> VBool(equalsWithOverride(left, right, env, span))
+        BinaryOp.NEQ -> VBool(!equalsWithOverride(left, right, env, span))
+        BinaryOp.REF_EQ -> VBool(left === right)
+        BinaryOp.REF_NEQ -> VBool(left !== right)
+        BinaryOp.IN -> VBool(containsValue(right, left, env, span))
+        BinaryOp.NOT_IN -> VBool(!containsValue(right, left, env, span))
+        BinaryOp.RANGE -> makeRange(left, right, inclusive = true, span)
+        BinaryOp.RANGE_UNTIL -> makeRange(left, right, inclusive = false, span)
+        BinaryOp.LT, BinaryOp.GT, BinaryOp.LE, BinaryOp.GE -> compareValues(op, left, right, env, span)
+        BinaryOp.PLUS, BinaryOp.MINUS, BinaryOp.TIMES, BinaryOp.DIV, BinaryOp.REM ->
+            arithmetic(op, left, right, env, span)
+        else -> throw LangRuntimeException("operator $op is not a value operator", span)
+    }
 
-private fun Interpreter.equalsWithOverride(
-    left: Value,
-    right: Value,
-    env: Env,
-    span: LangSpan,
-): Boolean {
+private fun Interpreter.equalsWithOverride(left: Value, right: Value, env: Env, span: LangSpan): Boolean {
     if (left is VObject && left.klass.kind != ClassKind.DATA) {
         val equals = hierarchy(left.klass).flatMap { it.ownFunctions("equals") }
             .firstOrNull { it.params.size == 1 }
@@ -116,28 +101,27 @@ private fun Interpreter.equalsWithOverride(
     return valuesEqual(left, right)
 }
 
-internal fun Interpreter.containsValue(
-    container: Value,
-    item: Value,
-    env: Env,
-    span: LangSpan,
-): Boolean = when (container) {
-    is VList -> container.items.any { valuesEqual(it, item) }
-    is VSet -> container.items.any { valuesEqual(it, item) }
-    is VArray -> container.items.any { valuesEqual(it, item) }
-    is VMap -> container.entries.keys.any { valuesEqual(it, item) }
-    is VString -> item is VString && item.value in container.value ||
-        item is VChar && item.value in container.value
-    is VRange -> container.contains(item.asLong())
-    is VObject -> memberCallOrNull(
-        container,
-        "contains",
-        listOf(EvaluatedArg(null, item, false)),
-        env,
-        span,
-    )?.truthy(span) ?: throw LangRuntimeException("no contains on ${container.typeName}", span)
-    else -> throw LangRuntimeException("'in' on ${container.typeName} is not supported", span)
-}
+internal fun Interpreter.containsValue(container: Value, item: Value, env: Env, span: LangSpan): Boolean =
+    when (container) {
+        is VList -> container.items.any { valuesEqual(it, item) }
+        is VSet -> container.items.any { valuesEqual(it, item) }
+        is VArray -> container.items.any { valuesEqual(it, item) }
+        is VMap -> container.entries.keys.any { valuesEqual(it, item) }
+        is VString ->
+            item is VString &&
+                item.value in container.value ||
+                item is VChar &&
+                item.value in container.value
+        is VRange -> container.contains(item.asLong())
+        is VObject -> memberCallOrNull(
+            container,
+            "contains",
+            listOf(EvaluatedArg(null, item, false)),
+            env,
+            span,
+        )?.truthy(span) ?: throw LangRuntimeException("no contains on ${container.typeName}", span)
+        else -> throw LangRuntimeException("'in' on ${container.typeName} is not supported", span)
+    }
 
 private fun makeRange(left: Value, right: Value, inclusive: Boolean, span: LangSpan): Value {
     val charRange = left is VChar || right is VChar
@@ -145,13 +129,7 @@ private fun makeRange(left: Value, right: Value, inclusive: Boolean, span: LangS
     return VRange(left.asLong(), end, charRange = charRange)
 }
 
-private fun Interpreter.compareValues(
-    op: BinaryOp,
-    left: Value,
-    right: Value,
-    env: Env,
-    span: LangSpan,
-): Value {
+private fun Interpreter.compareValues(op: BinaryOp, left: Value, right: Value, env: Env, span: LangSpan): Value {
     val comparison = compareOrder(left, right, env, span)
     return VBool(
         when (op) {
@@ -163,12 +141,7 @@ private fun Interpreter.compareValues(
     )
 }
 
-internal fun Interpreter.compareOrder(
-    left: Value,
-    right: Value,
-    env: Env,
-    span: LangSpan,
-): Int {
+internal fun Interpreter.compareOrder(left: Value, right: Value, env: Env, span: LangSpan): Int {
     if (left is VObject) {
         memberCallOrNull(
             left,
@@ -190,13 +163,7 @@ internal fun Interpreter.compareOrder(
     }
 }
 
-private fun Interpreter.arithmetic(
-    op: BinaryOp,
-    left: Value,
-    right: Value,
-    env: Env,
-    span: LangSpan,
-): Value {
+private fun Interpreter.arithmetic(op: BinaryOp, left: Value, right: Value, env: Env, span: LangSpan): Value {
     if (op == BinaryOp.PLUS && left is VString) {
         return VString(left.value + renderValue(right))
     }
@@ -241,8 +208,11 @@ private fun collectionArithmetic(op: BinaryOp, left: Value, right: Value): Value
         val leftItems = iterableItems(left) ?: return null
         val rightItems = iterableItems(right)
         return if (rightItems != null) {
-            VList(leftItems.filter { item -> rightItems.none { valuesEqual(it, item) } }
-                .toMutableList(), mutable = false)
+            VList(
+                leftItems.filter { item -> rightItems.none { valuesEqual(it, item) } }
+                    .toMutableList(),
+                mutable = false,
+            )
         } else {
             VList(leftItems.filter { !valuesEqual(it, right) }.toMutableList(), mutable = false)
         }
@@ -324,13 +294,7 @@ private fun Interpreter.negate(value: Value, span: LangSpan): Value {
     }
 }
 
-private fun Interpreter.incDec(
-    target: Expr,
-    delta: Int,
-    env: Env,
-    span: LangSpan,
-    prefix: Boolean,
-): Value {
+private fun Interpreter.incDec(target: Expr, delta: Int, env: Env, span: LangSpan, prefix: Boolean): Value {
     val current = eval(target, env)
     val operatorName = if (delta > 0) "inc" else "dec"
     val next = if (current is VObject) {

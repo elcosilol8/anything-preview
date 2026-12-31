@@ -6,11 +6,7 @@ package dev.rota.preview.engine.oracle
  * pure JVM Kotlin and pixel math must run identically in CI, on device and
  * in tests.
  */
-public class ArgbBuffer(
-    public val width: Int,
-    public val height: Int,
-    pixels: IntArray = IntArray(width * height),
-) {
+public class ArgbBuffer(public val width: Int, public val height: Int, pixels: IntArray = IntArray(width * height)) {
     private val data: IntArray = pixels.copyOf()
 
     init {
@@ -81,8 +77,7 @@ public class ArgbBuffer(
 
     internal fun rawPixels(): IntArray = data
 
-    override fun equals(other: Any?): Boolean =
-        other is ArgbBuffer && samePixels(other)
+    override fun equals(other: Any?): Boolean = other is ArgbBuffer && samePixels(other)
 
     override fun hashCode(): Int = contentHash().toInt()
 
@@ -92,17 +87,15 @@ public class ArgbBuffer(
         private const val FNV_OFFSET: Long = -3750763034362895579L
         private const val FNV_PRIME: Long = 1099511628211L
 
-        private fun mix(hash: Long, value: Int): Long =
-            (hash xor (value.toLong() and 0xFFFFFFFFL)) * FNV_PRIME
+        private fun mix(hash: Long, value: Int): Long = (hash xor (value.toLong() and 0xFFFFFFFFL)) * FNV_PRIME
 
         public fun solid(width: Int, height: Int, argb: Int): ArgbBuffer =
             ArgbBuffer(width, height).apply { fill(argb) }
 
-        public fun argb(alpha: Int, red: Int, green: Int, blue: Int): Int =
-            (alpha.coerceIn(0, 255) shl 24) or
-                (red.coerceIn(0, 255) shl 16) or
-                (green.coerceIn(0, 255) shl 8) or
-                blue.coerceIn(0, 255)
+        public fun argb(alpha: Int, red: Int, green: Int, blue: Int): Int = (alpha.coerceIn(0, 255) shl 24) or
+            (red.coerceIn(0, 255) shl 16) or
+            (green.coerceIn(0, 255) shl 8) or
+            blue.coerceIn(0, 255)
 
         public fun alphaOf(argb: Int): Int = (argb ushr 24) and 0xFF
         public fun redOf(argb: Int): Int = (argb ushr 16) and 0xFF

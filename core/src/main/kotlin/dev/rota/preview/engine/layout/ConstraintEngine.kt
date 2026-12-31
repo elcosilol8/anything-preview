@@ -15,14 +15,8 @@ package dev.rota.preview.engine.layout
  * Group/Layer helpers; those are data transforms a caller can expand into
  * plain connections before solving.
  */
-public class ConstraintEngine(
-    internal val rtl: Boolean = false,
-) {
-    public fun solve(
-        set: ConstraintSet,
-        parentWidthDp: Float,
-        parentHeightDp: Float,
-    ): LayoutSolution {
+public class ConstraintEngine(internal val rtl: Boolean = false) {
+    public fun solve(set: ConstraintSet, parentWidthDp: Float, parentHeightDp: Float): LayoutSolution {
         val session = Session(set, parentWidthDp, parentHeightDp)
         return session.solve()
     }
@@ -332,11 +326,7 @@ public class ConstraintEngine(
         }
 
         /** Anchor position adjusted by the connection margin, in physical terms. */
-        internal fun connectionEdge(
-            widget: WidgetSpec,
-            connection: Connection,
-            isStart: Boolean,
-        ): LinExpr? {
+        internal fun connectionEdge(widget: WidgetSpec, connection: Connection, isStart: Boolean): LinExpr? {
             val anchor = anchorExpr(connection.target, connection.targetAnchor) ?: return null
             val margin = marginFor(widget, connection).toDouble()
             val physicalStart = when (resolveAnchor(connection.anchor)) {
@@ -394,13 +384,11 @@ public class ConstraintEngine(
             solver.addEq(expr, Strength.MEDIUM, "${widget.id} $axis bias")
         }
 
-
         /**
          * A chain head connects its start to a non-member and its end to the
          * next member's start, mutually, until a tail whose end connects
          * outside the chain.
          */
-
 
         internal fun chainPosition(widget: WidgetSpec, horizontal: Boolean): LinExpr =
             LinExpr.variable(if (horizontal) leftVar(widget.id) else topVar(widget.id))
@@ -408,12 +396,7 @@ public class ConstraintEngine(
         internal fun chainSize(widget: WidgetSpec, horizontal: Boolean): LinExpr =
             LinExpr.variable(if (horizontal) widthVar(widget.id) else heightVar(widget.id))
 
-
-
-
-
         /** Weighted match-constraint chain members share space by weight. */
-
     }
 }
 

@@ -123,14 +123,18 @@ public class ComposeSubjectRenderer : OracleRenderer {
         val contentWidth = children.maxOfOrNull { it.xDp + it.widthDp - contentX } ?: 0.0
         val contentHeight = children.maxOfOrNull { it.yDp + it.heightDp - contentY } ?: 0.0
         val intrinsic = intrinsicSizeDp(node, innerWidth)
-        val width = (forcedWidth ?: minOf(
-            availableWidthDp,
-            maxOf(intrinsic.first, contentWidth + padding.horizontal),
-        )).coerceAtLeast(0.0)
-        val height = (forcedHeight ?: minOf(
-            availableHeightDp,
-            maxOf(intrinsic.second, contentHeight + padding.vertical),
-        )).coerceAtLeast(0.0)
+        val width = (
+            forcedWidth ?: minOf(
+                availableWidthDp,
+                maxOf(intrinsic.first, contentWidth + padding.horizontal),
+            )
+            ).coerceAtLeast(0.0)
+        val height = (
+            forcedHeight ?: minOf(
+                availableHeightDp,
+                maxOf(intrinsic.second, contentHeight + padding.vertical),
+            )
+            ).coerceAtLeast(0.0)
         return Placed(node, path, xDp, yDp, width, height, children)
     }
 
@@ -143,7 +147,12 @@ public class ComposeSubjectRenderer : OracleRenderer {
         path: String,
     ): List<Placed> = when (node) {
         is UiNode.Column, is UiNode.Fragment -> stackVertically(
-            node, contentX, contentY, innerWidth, innerHeight, path,
+            node,
+            contentX,
+            contentY,
+            innerWidth,
+            innerHeight,
+            path,
         )
         is UiNode.Row -> stackHorizontally(node, contentX, contentY, innerWidth, innerHeight, path)
         else -> node.children.mapIndexed { index, child ->
@@ -217,15 +226,14 @@ public class ComposeSubjectRenderer : OracleRenderer {
     private fun measureHeightDp(node: UiNode, availableWidth: Double, availableHeight: Double): Double =
         place(node, 0.0, 0.0, availableWidth, availableHeight, "measure").heightDp
 
-    private fun intrinsicSizeDp(node: UiNode, availableWidthDp: Double): Pair<Double, Double> =
-        when (node) {
-            is UiNode.Text -> textSizeDp(node, availableWidthDp)
-            is UiNode.Button -> BUTTON_MIN_WIDTH_DP to BUTTON_MIN_HEIGHT_DP
-            is UiNode.Spacer -> 0.0 to 0.0
-            is UiNode.Divider -> availableWidthDp to (node.thickness?.value ?: 1.0)
-            is UiNode.Generic -> GENERIC_DEFAULT_DP to GENERIC_DEFAULT_DP
-            else -> 0.0 to 0.0
-        }
+    private fun intrinsicSizeDp(node: UiNode, availableWidthDp: Double): Pair<Double, Double> = when (node) {
+        is UiNode.Text -> textSizeDp(node, availableWidthDp)
+        is UiNode.Button -> BUTTON_MIN_WIDTH_DP to BUTTON_MIN_HEIGHT_DP
+        is UiNode.Spacer -> 0.0 to 0.0
+        is UiNode.Divider -> availableWidthDp to (node.thickness?.value ?: 1.0)
+        is UiNode.Generic -> GENERIC_DEFAULT_DP to GENERIC_DEFAULT_DP
+        else -> 0.0 to 0.0
+    }
 
     private fun textSizeDp(node: UiNode.Text, availableWidthDp: Double): Pair<Double, Double> {
         val fontSize = node.fontSize?.value ?: DEFAULT_FONT_SIZE_SP
@@ -241,12 +249,7 @@ public class ComposeSubjectRenderer : OracleRenderer {
         return width to lines * fontSize * LINE_HEIGHT_FACTOR
     }
 
-    private data class PaddingDp(
-        val start: Double,
-        val top: Double,
-        val end: Double,
-        val bottom: Double,
-    ) {
+    private data class PaddingDp(val start: Double, val top: Double, val end: Double, val bottom: Double) {
         val horizontal: Double get() = start + end
         val vertical: Double get() = top + bottom
     }

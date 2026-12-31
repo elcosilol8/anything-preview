@@ -8,12 +8,7 @@ import dev.rota.preview.engine.oracle.SourceKind
  * not copies of any app's layouts; provenance is declared per case.
  */
 internal object XmlCorpus {
-    private fun case(
-        id: String,
-        title: String,
-        entryIds: List<String>,
-        source: String,
-    ): CorpusCase = CorpusCase(
+    private fun case(id: String, title: String, entryIds: List<String>, source: String): CorpusCase = CorpusCase(
         id = id,
         kind = SourceKind.XML,
         source = source.trimIndent(),

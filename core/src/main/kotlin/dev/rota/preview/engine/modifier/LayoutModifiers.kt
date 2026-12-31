@@ -22,12 +22,8 @@ public fun Modifier.padding(all: Dp): Modifier = padding(all, all, all, all)
 public fun Modifier.padding(horizontal: Dp = 0.dp, vertical: Dp = 0.dp): Modifier =
     padding(horizontal, vertical, horizontal, vertical)
 
-public fun Modifier.padding(
-    start: Dp = 0.dp,
-    top: Dp = 0.dp,
-    end: Dp = 0.dp,
-    bottom: Dp = 0.dp,
-): Modifier = this then PaddingModifier(start, top, end, bottom)
+public fun Modifier.padding(start: Dp = 0.dp, top: Dp = 0.dp, end: Dp = 0.dp, bottom: Dp = 0.dp): Modifier =
+    this then PaddingModifier(start, top, end, bottom)
 
 public fun Modifier.padding(values: PaddingValues): Modifier =
     padding(values.start, values.top, values.end, values.bottom)
@@ -38,10 +34,7 @@ internal class PaddingModifier(
     private val end: Dp,
     private val bottom: Dp,
 ) : LayoutModifier {
-    override fun MeasureScope.measure(
-        measurable: Measurable,
-        constraints: Constraints,
-    ): MeasureResult {
+    override fun MeasureScope.measure(measurable: Measurable, constraints: Constraints): MeasureResult {
         val horizontal = with(density) { start.roundToPx() + end.roundToPx() }
         val vertical = with(density) { top.roundToPx() + bottom.roundToPx() }
         val placeable = measurable.measure(constraints.offset(horizontal, vertical))
@@ -64,8 +57,7 @@ internal class PaddingModifier(
 
 public fun Modifier.size(size: Dp): Modifier = size(size, size)
 
-public fun Modifier.size(width: Dp, height: Dp): Modifier =
-    this then SizeModifier(width, height, enforce = false)
+public fun Modifier.size(width: Dp, height: Dp): Modifier = this then SizeModifier(width, height, enforce = false)
 
 public fun Modifier.requiredSize(size: Dp): Modifier = requiredSize(size, size)
 
@@ -90,15 +82,9 @@ public fun Modifier.widthIn(min: Dp = Dp.Unspecified, max: Dp = Dp.Unspecified):
 public fun Modifier.heightIn(min: Dp = Dp.Unspecified, max: Dp = Dp.Unspecified): Modifier =
     sizeIn(minHeight = min, maxHeight = max)
 
-internal class SizeModifier(
-    private val width: Dp,
-    private val height: Dp,
-    private val enforce: Boolean,
-) : LayoutModifier {
-    override fun MeasureScope.measure(
-        measurable: Measurable,
-        constraints: Constraints,
-    ): MeasureResult {
+internal class SizeModifier(private val width: Dp, private val height: Dp, private val enforce: Boolean) :
+    LayoutModifier {
+    override fun MeasureScope.measure(measurable: Measurable, constraints: Constraints): MeasureResult {
         val targetWidth = with(density) { width.roundToPx() }
         val targetHeight = with(density) { height.roundToPx() }
         val childConstraints = if (enforce) {
@@ -116,14 +102,8 @@ internal class SizeModifier(
     }
 }
 
-internal class WidthModifier(
-    private val width: Dp,
-    private val enforce: Boolean,
-) : LayoutModifier {
-    override fun MeasureScope.measure(
-        measurable: Measurable,
-        constraints: Constraints,
-    ): MeasureResult {
+internal class WidthModifier(private val width: Dp, private val enforce: Boolean) : LayoutModifier {
+    override fun MeasureScope.measure(measurable: Measurable, constraints: Constraints): MeasureResult {
         val target = with(density) { width.roundToPx() }
         val coerced = if (enforce) target else target.coerceIn(constraints.minWidth, constraints.maxWidth)
         val placeable = measurable.measure(
@@ -134,14 +114,8 @@ internal class WidthModifier(
     }
 }
 
-internal class HeightModifier(
-    private val height: Dp,
-    private val enforce: Boolean,
-) : LayoutModifier {
-    override fun MeasureScope.measure(
-        measurable: Measurable,
-        constraints: Constraints,
-    ): MeasureResult {
+internal class HeightModifier(private val height: Dp, private val enforce: Boolean) : LayoutModifier {
+    override fun MeasureScope.measure(measurable: Measurable, constraints: Constraints): MeasureResult {
         val target = with(density) { height.roundToPx() }
         val coerced = if (enforce) target else target.coerceIn(constraints.minHeight, constraints.maxHeight)
         val placeable = measurable.measure(
@@ -158,10 +132,7 @@ internal class SizeInModifier(
     private val minHeight: Dp,
     private val maxHeight: Dp,
 ) : LayoutModifier {
-    override fun MeasureScope.measure(
-        measurable: Measurable,
-        constraints: Constraints,
-    ): MeasureResult {
+    override fun MeasureScope.measure(measurable: Measurable, constraints: Constraints): MeasureResult {
         fun px(value: Dp, fallback: Int): Int =
             if (value == Dp.Unspecified) fallback else with(density) { value.roundToPx() }
         val child = Constraints(
@@ -179,23 +150,14 @@ internal class SizeInModifier(
     }
 }
 
-public fun Modifier.fillMaxSize(fraction: Float = 1f): Modifier =
-    this then FillModifier(fraction, fraction)
+public fun Modifier.fillMaxSize(fraction: Float = 1f): Modifier = this then FillModifier(fraction, fraction)
 
-public fun Modifier.fillMaxWidth(fraction: Float = 1f): Modifier =
-    this then FillModifier(fraction, null)
+public fun Modifier.fillMaxWidth(fraction: Float = 1f): Modifier = this then FillModifier(fraction, null)
 
-public fun Modifier.fillMaxHeight(fraction: Float = 1f): Modifier =
-    this then FillModifier(null, fraction)
+public fun Modifier.fillMaxHeight(fraction: Float = 1f): Modifier = this then FillModifier(null, fraction)
 
-internal class FillModifier(
-    private val widthFraction: Float?,
-    private val heightFraction: Float?,
-) : LayoutModifier {
-    override fun MeasureScope.measure(
-        measurable: Measurable,
-        constraints: Constraints,
-    ): MeasureResult {
+internal class FillModifier(private val widthFraction: Float?, private val heightFraction: Float?) : LayoutModifier {
+    override fun MeasureScope.measure(measurable: Measurable, constraints: Constraints): MeasureResult {
         val targetWidth = if (widthFraction != null && constraints.hasBoundedWidth) {
             (constraints.maxWidth * widthFraction).toInt()
         } else {
@@ -219,20 +181,12 @@ internal class FillModifier(
     }
 }
 
-public fun Modifier.offset(x: Dp = 0.dp, y: Dp = 0.dp): Modifier =
-    this then OffsetModifier(x, y)
+public fun Modifier.offset(x: Dp = 0.dp, y: Dp = 0.dp): Modifier = this then OffsetModifier(x, y)
 
-public fun Modifier.offset(offset: () -> IntOffset): Modifier =
-    this then OffsetLambdaModifier(offset)
+public fun Modifier.offset(offset: () -> IntOffset): Modifier = this then OffsetLambdaModifier(offset)
 
-internal class OffsetModifier(
-    private val x: Dp,
-    private val y: Dp,
-) : LayoutModifier {
-    override fun MeasureScope.measure(
-        measurable: Measurable,
-        constraints: Constraints,
-    ): MeasureResult {
+internal class OffsetModifier(private val x: Dp, private val y: Dp) : LayoutModifier {
+    override fun MeasureScope.measure(measurable: Measurable, constraints: Constraints): MeasureResult {
         val placeable = measurable.measure(constraints)
         val dx = with(density) {
             if (layoutDirection == LayoutDirection.Rtl) -x.roundToPx() else x.roundToPx()
@@ -244,13 +198,8 @@ internal class OffsetModifier(
     }
 }
 
-internal class OffsetLambdaModifier(
-    private val offset: () -> IntOffset,
-) : LayoutModifier {
-    override fun MeasureScope.measure(
-        measurable: Measurable,
-        constraints: Constraints,
-    ): MeasureResult {
+internal class OffsetLambdaModifier(private val offset: () -> IntOffset) : LayoutModifier {
+    override fun MeasureScope.measure(measurable: Measurable, constraints: Constraints): MeasureResult {
         val placeable = measurable.measure(constraints)
         val position = offset()
         return layout(placeable.width, placeable.height, placeable.baselines) {
@@ -262,14 +211,8 @@ internal class OffsetLambdaModifier(
 public fun Modifier.aspectRatio(ratio: Float, matchHeightConstraintsFirst: Boolean = false): Modifier =
     this then AspectRatioModifier(ratio, matchHeightConstraintsFirst)
 
-internal class AspectRatioModifier(
-    private val ratio: Float,
-    private val matchHeightFirst: Boolean,
-) : LayoutModifier {
-    override fun MeasureScope.measure(
-        measurable: Measurable,
-        constraints: Constraints,
-    ): MeasureResult {
+internal class AspectRatioModifier(private val ratio: Float, private val matchHeightFirst: Boolean) : LayoutModifier {
+    override fun MeasureScope.measure(measurable: Measurable, constraints: Constraints): MeasureResult {
         require(ratio > 0f) { "aspect ratio must be positive" }
         val target = computeTarget(constraints)
         val placeable = measurable.measure(Constraints.fixed(target.first, target.second))
@@ -295,25 +238,25 @@ internal class AspectRatioModifier(
 }
 
 public enum class Alignment {
-    TOP_START, TOP_CENTER, TOP_END,
-    CENTER_START, CENTER, CENTER_END,
-    BOTTOM_START, BOTTOM_CENTER, BOTTOM_END,
+    TOP_START,
+    TOP_CENTER,
+    TOP_END,
+    CENTER_START,
+    CENTER,
+    CENTER_END,
+    BOTTOM_START,
+    BOTTOM_CENTER,
+    BOTTOM_END,
 }
 
-public fun Modifier.wrapContentSize(
-    align: Alignment = Alignment.CENTER,
-    unbounded: Boolean = false,
-): Modifier = this then WrapContentModifier(align, unbounded, width = true, height = true)
+public fun Modifier.wrapContentSize(align: Alignment = Alignment.CENTER, unbounded: Boolean = false): Modifier =
+    this then WrapContentModifier(align, unbounded, width = true, height = true)
 
-public fun Modifier.wrapContentWidth(
-    align: Alignment = Alignment.CENTER,
-    unbounded: Boolean = false,
-): Modifier = this then WrapContentModifier(align, unbounded, width = true, height = false)
+public fun Modifier.wrapContentWidth(align: Alignment = Alignment.CENTER, unbounded: Boolean = false): Modifier =
+    this then WrapContentModifier(align, unbounded, width = true, height = false)
 
-public fun Modifier.wrapContentHeight(
-    align: Alignment = Alignment.CENTER,
-    unbounded: Boolean = false,
-): Modifier = this then WrapContentModifier(align, unbounded, width = false, height = true)
+public fun Modifier.wrapContentHeight(align: Alignment = Alignment.CENTER, unbounded: Boolean = false): Modifier =
+    this then WrapContentModifier(align, unbounded, width = false, height = true)
 
 internal class WrapContentModifier(
     private val align: Alignment,
@@ -321,10 +264,7 @@ internal class WrapContentModifier(
     private val width: Boolean,
     private val height: Boolean,
 ) : LayoutModifier {
-    override fun MeasureScope.measure(
-        measurable: Measurable,
-        constraints: Constraints,
-    ): MeasureResult {
+    override fun MeasureScope.measure(measurable: Measurable, constraints: Constraints): MeasureResult {
         val child = Constraints(
             minWidth = if (width) 0 else constraints.minWidth,
             maxWidth = if (width && unbounded) Constraints.INFINITY else constraints.maxWidth,
@@ -357,25 +297,17 @@ internal class WrapContentModifier(
 /** Weight parent data for row/column layouts. */
 public data class WeightParentData(public val weight: Float, public val fill: Boolean = true)
 
-public fun Modifier.weight(weight: Float, fill: Boolean = true): Modifier =
-    this then WeightModifier(weight, fill)
+public fun Modifier.weight(weight: Float, fill: Boolean = true): Modifier = this then WeightModifier(weight, fill)
 
-internal class WeightModifier(
-    private val weight: Float,
-    private val fill: Boolean,
-) : ParentDataModifier {
-    override fun modifyParentData(parentData: Any?): Any =
-        WeightParentData(weight, fill)
+internal class WeightModifier(private val weight: Float, private val fill: Boolean) : ParentDataModifier {
+    override fun modifyParentData(parentData: Any?): Any = WeightParentData(weight, fill)
 }
 
 public data class AlignParentData(public val alignment: Alignment)
 
-public fun Modifier.align(alignment: Alignment): Modifier =
-    this then AlignModifier(alignment)
+public fun Modifier.align(alignment: Alignment): Modifier = this then AlignModifier(alignment)
 
-internal class AlignModifier(
-    private val alignment: Alignment,
-) : ParentDataModifier {
+internal class AlignModifier(private val alignment: Alignment) : ParentDataModifier {
     override fun modifyParentData(parentData: Any?): Any = AlignParentData(alignment)
 }
 
@@ -384,31 +316,24 @@ public fun Modifier.alignByBaseline(): Modifier = this then AlignByBaselineModif
 
 public fun Modifier.alignBy(baseline: Baseline): Modifier = this then AlignByBaselineModifier(baseline)
 
-internal class AlignByBaselineModifier(
-    private val baseline: Baseline,
-) : ParentDataModifier {
+internal class AlignByBaselineModifier(private val baseline: Baseline) : ParentDataModifier {
     override fun modifyParentData(parentData: Any?): Any = baseline
 }
 
-public fun Modifier.onGloballyPositioned(
-    onGloballyPositioned: (LayoutCoordinates) -> Unit,
-): Modifier = this then OnGloballyPositionedModifier(onGloballyPositioned)
+public fun Modifier.onGloballyPositioned(onGloballyPositioned: (LayoutCoordinates) -> Unit): Modifier =
+    this then OnGloballyPositionedModifier(onGloballyPositioned)
 
-internal class OnGloballyPositionedModifier(
-    private val callback: (LayoutCoordinates) -> Unit,
-) : LayoutAwareModifier {
+internal class OnGloballyPositionedModifier(private val callback: (LayoutCoordinates) -> Unit) : LayoutAwareModifier {
     override fun onPlaced(coordinates: LayoutCoordinates) {
         callback(coordinates)
     }
 }
 
-public fun Modifier.onSizeChanged(
-    onSizeChanged: (dev.rota.preview.engine.runtime.IntSize) -> Unit,
-): Modifier = this then OnSizeChangedModifier(onSizeChanged)
+public fun Modifier.onSizeChanged(onSizeChanged: (dev.rota.preview.engine.runtime.IntSize) -> Unit): Modifier =
+    this then OnSizeChangedModifier(onSizeChanged)
 
-internal class OnSizeChangedModifier(
-    private val callback: (dev.rota.preview.engine.runtime.IntSize) -> Unit,
-) : LayoutAwareModifier {
+internal class OnSizeChangedModifier(private val callback: (dev.rota.preview.engine.runtime.IntSize) -> Unit) :
+    LayoutAwareModifier {
     private var lastSize: dev.rota.preview.engine.runtime.IntSize? = null
 
     override fun onPlaced(coordinates: LayoutCoordinates) {
@@ -419,6 +344,4 @@ internal class OnSizeChangedModifier(
     }
 }
 
-public fun Modifier.onPlaced(
-    onPlaced: (LayoutCoordinates) -> Unit,
-): Modifier = onGloballyPositioned(onPlaced)
+public fun Modifier.onPlaced(onPlaced: (LayoutCoordinates) -> Unit): Modifier = onGloballyPositioned(onPlaced)

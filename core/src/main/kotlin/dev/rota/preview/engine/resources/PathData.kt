@@ -1,7 +1,6 @@
 package dev.rota.preview.engine.resources
 
 import kotlin.math.abs
-import kotlin.math.atan2
 import kotlin.math.cos
 import kotlin.math.sin
 import kotlin.math.sqrt
@@ -118,12 +117,7 @@ public object PathDataParser {
         val lastQuadControl: PathPoint?,
     )
 
-    private fun parseGroup(
-        cursor: Cursor,
-        letter: Char,
-        relative: Boolean,
-        state: ParseState,
-    ): GroupResult? {
+    private fun parseGroup(cursor: Cursor, letter: Char, relative: Boolean, state: ParseState): GroupResult? {
         val origin = if (relative) state.current else PathPoint(0f, 0f)
         fun point(): PathPoint? {
             val x = cursor.nextNumber() ?: return null
@@ -193,12 +187,11 @@ public object PathDataParser {
         return GroupResult(listOf(command), end, state.subpathStart, null, null)
     }
 
-    private fun reflect(control: PathPoint?, current: PathPoint): PathPoint =
-        if (control == null) {
-            current
-        } else {
-            PathPoint(2f * current.x - control.x, 2f * current.y - control.y)
-        }
+    private fun reflect(control: PathPoint?, current: PathPoint): PathPoint = if (control == null) {
+        current
+    } else {
+        PathPoint(2f * current.x - control.x, 2f * current.y - control.y)
+    }
 
     private class Cursor(private val source: String) {
         private var pos: Int = 0
@@ -421,13 +414,7 @@ public object PathGeometry {
         return arcSegments(cx, cy, rx.toDouble(), ry.toDouble(), phi, startAngle, sweepAngle)
     }
 
-    private fun arcCenter(
-        rx: Float,
-        ry: Float,
-        x1p: Double,
-        y1p: Double,
-        arc: PathCommand.Arc,
-    ): Pair<Double, Double> {
+    private fun arcCenter(rx: Float, ry: Float, x1p: Double, y1p: Double, arc: PathCommand.Arc): Pair<Double, Double> {
         val rx2 = rx.toDouble() * rx
         val ry2 = ry.toDouble() * ry
         val numerator = rx2 * ry2 - rx2 * y1p * y1p - ry2 * x1p * x1p
@@ -478,14 +465,7 @@ public object PathGeometry {
         return result
     }
 
-    private fun ellipsePoint(
-        cx: Double,
-        cy: Double,
-        rx: Double,
-        ry: Double,
-        phi: Double,
-        angle: Double,
-    ): PathPoint {
+    private fun ellipsePoint(cx: Double, cy: Double, rx: Double, ry: Double, phi: Double, angle: Double): PathPoint {
         val x = rx * cos(angle)
         val y = ry * sin(angle)
         return PathPoint(

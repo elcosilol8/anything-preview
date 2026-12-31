@@ -135,26 +135,22 @@ internal fun Interpreter.evalWhen(expr: WhenExpr, env: Env): Value {
     return VUnit
 }
 
-internal fun Interpreter.whenMatches(
-    condition: WhenCondition,
-    subject: Value?,
-    env: Env,
-    span: LangSpan,
-): Boolean = when (condition) {
-    is WhenCondition.Equals -> {
-        val other = eval(condition.expr, env)
-        if (subject == null) other.truthy(span) else valuesEqual(subject, other)
+internal fun Interpreter.whenMatches(condition: WhenCondition, subject: Value?, env: Env, span: LangSpan): Boolean =
+    when (condition) {
+        is WhenCondition.Equals -> {
+            val other = eval(condition.expr, env)
+            if (subject == null) other.truthy(span) else valuesEqual(subject, other)
+        }
+        is WhenCondition.In -> {
+            val container = eval(condition.expr, env)
+            val found = containsValue(container, subject ?: VNull, env, span)
+            if (condition.negated) !found else found
+        }
+        is WhenCondition.Is -> {
+            val found = subject != null && valueIs(subject, condition.type)
+            if (condition.negated) !found else found
+        }
     }
-    is WhenCondition.In -> {
-        val container = eval(condition.expr, env)
-        val found = containsValue(container, subject ?: VNull, env, span)
-        if (condition.negated) !found else found
-    }
-    is WhenCondition.Is -> {
-        val found = subject != null && valueIs(subject, condition.type)
-        if (condition.negated) !found else found
-    }
-}
 
 internal fun Interpreter.evalTry(expr: TryExpr, env: Env): Value {
     try {
@@ -178,4 +174,3 @@ internal fun Interpreter.evalTry(expr: TryExpr, env: Env): Value {
         expr.finallyBody?.let { execBlock(it, env.child()) }
     }
 }
-

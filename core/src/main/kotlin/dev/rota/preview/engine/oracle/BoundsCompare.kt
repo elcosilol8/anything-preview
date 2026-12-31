@@ -16,8 +16,7 @@ public data class BoundsMismatch(
     public val maxEdgeDelta: Int?
         get() = if (expected != null && actual != null) expected.maxEdgeDelta(actual) else null
 
-    override fun toString(): String =
-        "$path $kind: $reason (expected=$expected actual=$actual)"
+    override fun toString(): String = "$path $kind: $reason (expected=$expected actual=$actual)"
 }
 
 public data class BoundsDiff(
@@ -35,11 +34,7 @@ public data class BoundsDiff(
 public object BoundsCompare {
     public const val DEFAULT_TOLERANCE_PX: Int = 1
 
-    public fun compare(
-        expected: NodeBounds,
-        actual: NodeBounds,
-        tolerancePx: Int = DEFAULT_TOLERANCE_PX,
-    ): BoundsDiff {
+    public fun compare(expected: NodeBounds, actual: NodeBounds, tolerancePx: Int = DEFAULT_TOLERANCE_PX): BoundsDiff {
         val expectedByPath = expected.flatten().associateBy { it.path }
         val actualByPath = actual.flatten().associateBy { it.path }
         val mismatches = mutableListOf<BoundsMismatch>()
@@ -114,15 +109,9 @@ public object BoundsCompare {
 }
 
 /** Semantics-tree comparison for L5 (role, label, state, actions, order). */
-public data class SemanticsMismatch(
-    public val path: String,
-    public val reason: String,
-)
+public data class SemanticsMismatch(public val path: String, public val reason: String)
 
-public data class SemanticsDiff(
-    public val matched: Int,
-    public val mismatches: List<SemanticsMismatch>,
-) {
+public data class SemanticsDiff(public val matched: Int, public val mismatches: List<SemanticsMismatch>) {
     public val passes: Boolean get() = mismatches.isEmpty()
 }
 

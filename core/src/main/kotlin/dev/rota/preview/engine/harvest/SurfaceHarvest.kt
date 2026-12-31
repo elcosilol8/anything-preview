@@ -42,11 +42,7 @@ public object SurfaceHarvest {
         return SurfaceDenominator(entries)
     }
 
-    private fun attributeEntries(
-        owner: String,
-        attr: AttrDef,
-        library: LibraryRef,
-    ): List<SurfaceEntry> {
+    private fun attributeEntries(owner: String, attr: AttrDef, library: LibraryRef): List<SurfaceEntry> {
         val entries = mutableListOf(
             SurfaceEntry(SurfaceKind.XML_ATTRIBUTE, owner, attr.name, library, attr.detail()),
         )

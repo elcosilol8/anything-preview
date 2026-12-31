@@ -46,11 +46,7 @@ public data class TextStyle(
 }
 
 /** A decoded raster image the display list can blit (ARGB, row-major). */
-public class RasterImage(
-    public val width: Int,
-    public val height: Int,
-    pixels: IntArray,
-) {
+public class RasterImage(public val width: Int, public val height: Int, pixels: IntArray) {
     public val pixels: IntArray = pixels.copyOf()
 
     init {
@@ -87,11 +83,8 @@ public sealed interface DrawOp {
     /** Originating IR node id, when the emitter knows it. */
     public val nodeId: String?
 
-    public data class FillRect(
-        public val rect: Rect,
-        public val paint: Paint,
-        override val nodeId: String? = null,
-    ) : DrawOp
+    public data class FillRect(public val rect: Rect, public val paint: Paint, override val nodeId: String? = null) :
+        DrawOp
 
     public data class RoundRect(
         public val rect: Rect,
@@ -100,11 +93,8 @@ public sealed interface DrawOp {
         override val nodeId: String? = null,
     ) : DrawOp
 
-    public data class Oval(
-        public val rect: Rect,
-        public val paint: Paint,
-        override val nodeId: String? = null,
-    ) : DrawOp
+    public data class Oval(public val rect: Rect, public val paint: Paint, override val nodeId: String? = null) :
+        DrawOp
 
     public data class Circle(
         public val center: Point,
@@ -124,11 +114,8 @@ public sealed interface DrawOp {
         override val nodeId: String? = null,
     ) : DrawOp
 
-    public data class PathOp(
-        public val path: Path,
-        public val paint: Paint,
-        override val nodeId: String? = null,
-    ) : DrawOp
+    public data class PathOp(public val path: Path, public val paint: Paint, override val nodeId: String? = null) :
+        DrawOp
 
     /** [origin] is the top-left of the text block; wrapping uses [maxWidth]. */
     public data class Text(
@@ -176,11 +163,8 @@ public sealed interface DrawOp {
     ) : DrawOp
 
     /** A named group: identity for caching/diff, transparent to rendering. */
-    public data class Group(
-        public val id: String,
-        public val ops: List<DrawOp>,
-        override val nodeId: String? = null,
-    ) : DrawOp
+    public data class Group(public val id: String, public val ops: List<DrawOp>, override val nodeId: String? = null) :
+        DrawOp
 }
 
 /** An immutable display list plus the viewport it was laid out for. */
@@ -404,12 +388,8 @@ public class DisplayListBuilder {
     public fun rect(rect: Rect, color: ArgbColor, nodeId: String? = null): DisplayListBuilder =
         rect(rect, Paint.solid(color), nodeId)
 
-    public fun roundRect(
-        rect: Rect,
-        radii: CornerRadii,
-        paint: Paint,
-        nodeId: String? = null,
-    ): DisplayListBuilder = add(DrawOp.RoundRect(rect, radii, paint, nodeId))
+    public fun roundRect(rect: Rect, radii: CornerRadii, paint: Paint, nodeId: String? = null): DisplayListBuilder =
+        add(DrawOp.RoundRect(rect, radii, paint, nodeId))
 
     public fun circle(center: Point, radius: Float, paint: Paint, nodeId: String? = null): DisplayListBuilder =
         add(DrawOp.Circle(center, radius, paint, nodeId))

@@ -78,10 +78,7 @@ public object KotlinSignatureParser {
         return parts.map { it.trim() }.filter { it.isNotEmpty() }
     }
 
-    private class State(
-        private val sourceName: String,
-        private val diagnostics: MutableList<HarvestDiagnostic>,
-    ) {
+    private class State(private val sourceName: String, private val diagnostics: MutableList<HarvestDiagnostic>) {
         private var packageName: String = ""
         private var currentClass: String? = null
         private var pendingAnnotations: MutableList<String> = mutableListOf()
@@ -197,9 +194,13 @@ public object KotlinSignatureParser {
             )
         }
 
-        private fun isProperty(line: String): Boolean =
-            (line.contains(" val ") || line.contains(" var ") ||
-                line.startsWith("val ") || line.startsWith("var ")) && line.contains(':')
+        private fun isProperty(line: String): Boolean = (
+            line.contains(" val ") ||
+                line.contains(" var ") ||
+                line.startsWith("val ") ||
+                line.startsWith("var ")
+            ) &&
+            line.contains(':')
 
         private fun parseProperty(line: String) {
             val keyword = if (line.contains(" val ") || line.startsWith("val ")) "val " else "var "
@@ -272,9 +273,8 @@ public object ApiFileParser {
         return if (looksBcv) ApiDialect.BINARY_COMPATIBILITY else ApiDialect.KOTLIN_SIGNATURE
     }
 
-    public fun parse(source: String, sourceName: String = "api"): ApiDocument =
-        when (detect(source)) {
-            ApiDialect.BINARY_COMPATIBILITY -> BcvApiParser.parse(source, sourceName)
-            ApiDialect.KOTLIN_SIGNATURE -> KotlinSignatureParser.parse(source, sourceName)
-        }
+    public fun parse(source: String, sourceName: String = "api"): ApiDocument = when (detect(source)) {
+        ApiDialect.BINARY_COMPATIBILITY -> BcvApiParser.parse(source, sourceName)
+        ApiDialect.KOTLIN_SIGNATURE -> KotlinSignatureParser.parse(source, sourceName)
+    }
 }

@@ -11,22 +11,17 @@ package dev.rota.preview.engine.lang
 internal typealias NativeImpl =
     (Interpreter, List<Value>, Map<String, Value>, LangSpan) -> Value
 
-internal fun native(name: String, arity: IntRange, impl: NativeImpl): VNative =
-    VNative(name, arity, impl = impl)
+internal fun native(name: String, arity: IntRange, impl: NativeImpl): VNative = VNative(name, arity, impl = impl)
 
-internal fun Interpreter.callLambda(
-    value: Value,
-    args: List<Value>,
-    span: LangSpan,
-    receiver: Value? = null,
-): Value = invokeValue(
-    value,
-    args.map { EvaluatedArg(null, it, false) },
-    globalEnv(null),
-    span,
-    label = null,
-    receiverOverride = receiver,
-)
+internal fun Interpreter.callLambda(value: Value, args: List<Value>, span: LangSpan, receiver: Value? = null): Value =
+    invokeValue(
+        value,
+        args.map { EvaluatedArg(null, it, false) },
+        globalEnv(null),
+        span,
+        label = null,
+        receiverOverride = receiver,
+    )
 
 internal fun Interpreter.stdlibConstant(name: String): Value? = when (name) {
     "Unit" -> VUnit
@@ -162,12 +157,7 @@ private fun buildGlobals(): Map<String, VNative> {
     return map
 }
 
-private fun extremeOf(
-    interp: Interpreter,
-    args: List<Value>,
-    span: LangSpan,
-    min: Boolean,
-): Value {
+private fun extremeOf(interp: Interpreter, args: List<Value>, span: LangSpan, min: Boolean): Value {
     val items = if (args.size == 1) iterableItems(args[0]) ?: args else args
     return items.reduce { best, candidate ->
         val comparison = interp.compareOrder(candidate, best, interp.globalEnv(null), span)
@@ -195,12 +185,7 @@ internal fun pairsToMap(args: List<Value>, span: LangSpan): MutableMap<Value, Va
 }
 
 /** `lazy { }`: computes once, on first read; thread-safety modes accepted. */
-private fun lazyDelegate(
-    interp: Interpreter,
-    args: List<Value>,
-    named: Map<String, Value>,
-    span: LangSpan,
-): Value {
+private fun lazyDelegate(interp: Interpreter, args: List<Value>, named: Map<String, Value>, span: LangSpan): Value {
     val initializer = args.lastOrNull() ?: named.values.lastOrNull()
         ?: throw LangRuntimeException("lazy needs an initializer", span)
     var computed: Value? = null
@@ -212,12 +197,7 @@ private fun lazyDelegate(
     }
 }
 
-private fun observableDelegate(
-    interp: Interpreter,
-    args: List<Value>,
-    span: LangSpan,
-    veto: Boolean,
-): Value {
+private fun observableDelegate(interp: Interpreter, args: List<Value>, span: LangSpan, veto: Boolean): Value {
     var current: Value = args[0]
     val onChange = args[1]
     return VNative(if (veto) "vetoableDelegate" else "observableDelegate", 0..3) { _, callArgs, _, callSpan ->

@@ -250,11 +250,7 @@ class ModifierTest {
                 return Offset(0f, consume)
             }
 
-            override fun onPostScroll(
-                consumed: Offset,
-                available: Offset,
-                source: NestedScrollSource,
-            ): Offset {
+            override fun onPostScroll(consumed: Offset, available: Offset, source: NestedScrollSource): Offset {
                 order += "post:$name"
                 return Offset.Zero
             }

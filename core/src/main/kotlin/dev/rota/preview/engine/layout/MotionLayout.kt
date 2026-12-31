@@ -123,14 +123,13 @@ public class MotionLayoutEngine(
         return seek(progress, parentWidthDp, parentHeightDp)
     }
 
-    private fun solutions(
-        parentWidthDp: Float,
-        parentHeightDp: Float,
-    ): Pair<LayoutSolution, LayoutSolution> {
+    private fun solutions(parentWidthDp: Float, parentHeightDp: Float): Pair<LayoutSolution, LayoutSolution> {
         val start = cachedStart
         val end = cachedEnd
-        if (start != null && end != null &&
-            cachedParentWidth == parentWidthDp && cachedParentHeight == parentHeightDp
+        if (start != null &&
+            end != null &&
+            cachedParentWidth == parentWidthDp &&
+            cachedParentHeight == parentHeightDp
         ) {
             return start to end
         }

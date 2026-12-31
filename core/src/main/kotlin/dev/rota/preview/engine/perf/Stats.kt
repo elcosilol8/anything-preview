@@ -43,8 +43,7 @@ public class LatencyStats(samples: List<Long>) {
     public val p99: Long get() = percentile(99.0)
 
     /** Fraction of samples at or below [budget]. */
-    public fun withinBudget(budget: Long): Float =
-        samples.count { it <= budget }.toFloat() / samples.size
+    public fun withinBudget(budget: Long): Float = samples.count { it <= budget }.toFloat() / samples.size
 
     /** Fixed-width histogram buckets as (bucketStart, count) pairs. */
     public fun histogram(bucketWidth: Long): List<Pair<Long, Int>> {
@@ -61,8 +60,7 @@ public class LatencyStats(samples: List<Long>) {
         "n=$count min=$min p50=$p50 p95=$p95 p99=$p99 max=$max mean=${"%.1f".format(mean)}$unit"
 
     public companion object {
-        public fun ofMillis(samples: List<Double>): LatencyStats =
-            LatencyStats(samples.map { (it * 1000).toLong() })
+        public fun ofMillis(samples: List<Double>): LatencyStats = LatencyStats(samples.map { (it * 1000).toLong() })
     }
 }
 
@@ -75,15 +73,12 @@ public enum class TreeSizeClass(public val maxNodes: Int, public val label: Stri
     ;
 
     public companion object {
-        public fun of(nodeCount: Int): TreeSizeClass =
-            entries.first { nodeCount <= it.maxNodes }
+        public fun of(nodeCount: Int): TreeSizeClass = entries.first { nodeCount <= it.maxNodes }
     }
 }
 
 /** p95 budget in milliseconds per tree-size class. */
-public data class PerfBudget(
-    public val p95MillisByClass: Map<TreeSizeClass, Long>,
-) {
+public data class PerfBudget(public val p95MillisByClass: Map<TreeSizeClass, Long>) {
     public fun budgetFor(nodeCount: Int): Long? = p95MillisByClass[TreeSizeClass.of(nodeCount)]
 
     public data class Check(

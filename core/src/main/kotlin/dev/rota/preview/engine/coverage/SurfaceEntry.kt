@@ -14,10 +14,7 @@ public enum class SurfaceKind(public val label: String) {
 }
 
 /** A versioned library whose surface was harvested, e.g. `material3 1.3.1`. */
-public data class LibraryRef(
-    public val name: String,
-    public val version: String,
-) {
+public data class LibraryRef(public val name: String, public val version: String) {
     init {
         require(name.isNotBlank()) { "library name must not be blank" }
         require(version.isNotBlank()) { "library version must not be blank" }
@@ -81,8 +78,7 @@ public class SurfaceDenominator(entries: Collection<SurfaceEntry>) {
 
     public fun byKind(kind: SurfaceKind): List<SurfaceEntry> = entries.filter { it.kind == kind }
 
-    public fun byLibrary(library: LibraryRef): List<SurfaceEntry> =
-        entries.filter { it.library == library }
+    public fun byLibrary(library: LibraryRef): List<SurfaceEntry> = entries.filter { it.library == library }
 
     public fun libraries(): List<LibraryRef> = entries.map { it.library }.distinct().sortedBy { it.toString() }
 
@@ -98,8 +94,7 @@ public class SurfaceDenominator(entries: Collection<SurfaceEntry>) {
     public operator fun plus(other: SurfaceDenominator): SurfaceDenominator =
         SurfaceDenominator(entries + other.entries)
 
-    override fun equals(other: Any?): Boolean =
-        other is SurfaceDenominator && entries == other.entries
+    override fun equals(other: Any?): Boolean = other is SurfaceDenominator && entries == other.entries
 
     override fun hashCode(): Int = entries.hashCode()
 

@@ -118,8 +118,12 @@ public data class SemanticsNode(
         get() = when (importance) {
             Importance.YES -> true
             Importance.NO, Importance.NO_HIDE_DESCENDANTS -> false
-            Importance.AUTO -> accessibleName != null || actions.isNotEmpty() ||
-                focusable || heading || role != Role.CONTAINER
+            Importance.AUTO ->
+                accessibleName != null ||
+                    actions.isNotEmpty() ||
+                    focusable ||
+                    heading ||
+                    role != Role.CONTAINER
         }
 
     public fun flatten(): List<SemanticsNode> {
@@ -248,10 +252,7 @@ public fun semantics(id: String, block: SemanticsBuilder.() -> Unit): SemanticsN
     SemanticsBuilder(id).apply(block).build()
 
 /** Structural problems in a tree (duplicate ids, empty bounds, ...). */
-public data class SemanticsProblem(
-    public val nodeId: String,
-    public val message: String,
-)
+public data class SemanticsProblem(public val nodeId: String, public val message: String)
 
 public fun validateSemantics(root: SemanticsNode): List<SemanticsProblem> {
     val problems = mutableListOf<SemanticsProblem>()

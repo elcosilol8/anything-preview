@@ -44,21 +44,22 @@ public data class ApiFunction(
      * synthetic `Composer`/`$changed` parameters are the tell.
      */
     public val looksComposable: Boolean
-        get() = isComposable || parameters.any {
-            it.typeName.endsWith("runtime.Composer") || it.typeName == "Composer"
-        }
+        get() = isComposable ||
+            parameters.any {
+                it.typeName.endsWith("runtime.Composer") || it.typeName == "Composer"
+            }
 
     /** Synthetic parameters added by the Compose compiler, not user surface. */
     public fun userParameters(): List<ApiParameter> = parameters.filterNot { param ->
         param.typeName.endsWith("runtime.Composer") ||
             (param.name?.startsWith("$") == true) ||
-            param.identity.startsWith("arg") && param.typeName == "Int" &&
+            param.identity.startsWith("arg") &&
+            param.typeName == "Int" &&
             parameters.any { it.typeName.endsWith("runtime.Composer") } &&
             param.index >= parameters.size - SYNTHETIC_TAIL
     }
 
-    public fun signature(): String =
-        "$ownerClass#$name(${parameters.joinToString(", ") { it.typeName }}): $returnType"
+    public fun signature(): String = "$ownerClass#$name(${parameters.joinToString(", ") { it.typeName }}): $returnType"
 
     private companion object {
         const val SYNTHETIC_TAIL: Int = 2

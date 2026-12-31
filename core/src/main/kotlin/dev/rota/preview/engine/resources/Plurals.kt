@@ -25,13 +25,15 @@ public object PluralRules {
     private val WEST_SLAVIC = setOf("cs", "sk")
     private val BALTIC = setOf("lt", "lv")
 
-    public fun hasRuleFor(language: String): Boolean =
-        language in ONE_OTHER || language in NO_PLURAL || language in ROMANCE ||
-            language in EAST_SLAVIC || language in WEST_SLAVIC || language in BALTIC ||
-            language in setOf("fr", "pl", "ar", "ro", "sl", "ga", "cy", "he", "iw", "mk")
+    public fun hasRuleFor(language: String): Boolean = language in ONE_OTHER ||
+        language in NO_PLURAL ||
+        language in ROMANCE ||
+        language in EAST_SLAVIC ||
+        language in WEST_SLAVIC ||
+        language in BALTIC ||
+        language in setOf("fr", "pl", "ar", "ro", "sl", "ga", "cy", "he", "iw", "mk")
 
-    public fun category(language: String, quantity: Int): PluralCategory =
-        category(language, quantity.toDouble())
+    public fun category(language: String, quantity: Int): PluralCategory = category(language, quantity.toDouble())
 
     public fun category(language: String, quantity: Double): PluralCategory {
         val n = kotlin.math.abs(quantity)
@@ -168,11 +170,7 @@ public object PluralRules {
     }
 
     /** Picks the item for [quantity], falling back to OTHER as Android does. */
-    public fun select(
-        plurals: ResValue.Plurals,
-        language: String,
-        quantity: Int,
-    ): String? {
+    public fun select(plurals: ResValue.Plurals, language: String, quantity: Int): String? {
         val category = category(language, quantity)
         return plurals.items[category] ?: plurals.items[PluralCategory.OTHER]
     }

@@ -148,7 +148,8 @@ private fun auditNode(
             "image has no content description (mark decorative or describe it)",
         )
     }
-    if (node.isClickable && !node.bounds.isEmpty &&
+    if (node.isClickable &&
+        !node.bounds.isEmpty &&
         (node.bounds.width < minTargetPx || node.bounds.height < minTargetPx)
     ) {
         findings += AuditFinding(
@@ -180,7 +181,9 @@ private fun auditNode(
             )
         }
     }
-    if (node.state.password && node.text != null && node.contentDescription != null &&
+    if (node.state.password &&
+        node.text != null &&
+        node.contentDescription != null &&
         node.contentDescription.contains(node.text)
     ) {
         findings += AuditFinding(

@@ -44,17 +44,13 @@ public enum class AttrFormat {
     ;
 
     public companion object {
-        public fun parse(raw: String): Set<AttrFormat> =
-            raw.split('|').mapNotNull { token ->
-                entries.firstOrNull { it.name.equals(token.trim(), ignoreCase = true) }
-            }.toSet()
+        public fun parse(raw: String): Set<AttrFormat> = raw.split('|').mapNotNull { token ->
+            entries.firstOrNull { it.name.equals(token.trim(), ignoreCase = true) }
+        }.toSet()
     }
 }
 
-public data class StyleableDef(
-    public val name: String,
-    public val attributes: List<String>,
-)
+public data class StyleableDef(public val name: String, public val attributes: List<String>)
 
 /** Result of resolving a style chain; [missingParents] are diagnostics. */
 public data class ResolvedStyle(
@@ -70,9 +66,7 @@ public data class ResolvedStyle(
  * Style inheritance resolution over a lookup function, so the resource
  * table (with qualifier selection) stays the single source of styles.
  */
-public class StyleResolver(
-    private val styleLookup: (String) -> StyleDef?,
-) {
+public class StyleResolver(private val styleLookup: (String) -> StyleDef?) {
     public fun resolve(name: String): ResolvedStyle {
         val chain = mutableListOf<String>()
         val missing = mutableListOf<String>()
@@ -101,8 +95,7 @@ public class StyleResolver(
     }
 
     /** True when [name] inherits (transitively) from [ancestor]. */
-    public fun inheritsFrom(name: String, ancestor: String): Boolean =
-        resolve(name).chain.contains(ancestor)
+    public fun inheritsFrom(name: String, ancestor: String): Boolean = resolve(name).chain.contains(ancestor)
 }
 
 /**
@@ -124,8 +117,7 @@ public class Theme(
         overlayNames += styleName
     }
 
-    public fun withOverlay(styleName: String): Theme =
-        Theme(baseStyleName, resolver, overlayNames + styleName)
+    public fun withOverlay(styleName: String): Theme = Theme(baseStyleName, resolver, overlayNames + styleName)
 
     /** Raw value for [attribute] before reference following, or null. */
     public fun rawAttribute(attribute: String): ResValue? {
@@ -155,10 +147,7 @@ public class Theme(
  * theme's default style for the widget (`defStyleAttr`) > theme value
  * (`defStyleRes` / theme attribute) . Each layer is a map of raw values.
  */
-public class AttributeResolver(
-    private val theme: Theme,
-    private val linker: ResourceLinker,
-) {
+public class AttributeResolver(private val theme: Theme, private val linker: ResourceLinker) {
     public fun resolve(
         attribute: String,
         explicit: Map<String, ResValue> = emptyMap(),

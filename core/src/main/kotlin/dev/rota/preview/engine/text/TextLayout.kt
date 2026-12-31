@@ -64,9 +64,7 @@ public data class TextRect(
     public val bottom: Float,
 )
 
-public class TextLayoutEngine(
-    private val metrics: FontMetrics = ProportionalMetrics(),
-) {
+public class TextLayoutEngine(private val metrics: FontMetrics = ProportionalMetrics()) {
     public fun layout(
         annotated: AnnotatedString,
         baseStyle: TextStyle,
@@ -99,10 +97,7 @@ public class TextLayoutEngine(
     ): TextLayoutResult = layout(AnnotatedString.plain(text), baseStyle, params)
 
     /** Width of the longest word (min intrinsic) and longest line (max). */
-    public fun intrinsicWidths(
-        annotated: AnnotatedString,
-        baseStyle: TextStyle,
-    ): Pair<Float, Float> {
+    public fun intrinsicWidths(annotated: AnnotatedString, baseStyle: TextStyle): Pair<Float, Float> {
         val runs = annotated.styleRuns(baseStyle)
         var minWidth = 0f
         var maxWidth = 0f
@@ -213,11 +208,7 @@ public class TextLayoutEngine(
         return segments
     }
 
-    private fun addHyphenationBreaks(
-        text: String,
-        paragraph: IntRange,
-        breaks: MutableList<Int>,
-    ) {
+    private fun addHyphenationBreaks(text: String, paragraph: IntRange, breaks: MutableList<Int>) {
         var wordStart = paragraph.first
         var index = paragraph.first
         while (index <= paragraph.last + 1) {
@@ -372,9 +363,11 @@ public class TextLayoutEngine(
         val (rawLines, exceeded) = limited
         val values = metrics.values(baseStyle)
         val naturalLineHeight = values.lineHeightPx
-        val lineHeight = (params.lineHeightPx
-            ?: naturalLineHeight * params.lineSpacingMultiplier +
-            params.lineSpacingExtraPx)
+        val lineHeight = (
+            params.lineHeightPx
+                ?: naturalLineHeight * params.lineSpacingMultiplier +
+                params.lineSpacingExtraPx
+            )
         val ascent = if (params.includeFontPadding) values.topPx else values.ascentPx
         val lines = mutableListOf<LaidOutLine>()
         var top = 0f
@@ -435,12 +428,7 @@ public class TextLayoutEngine(
         return if (slack > 0f) slack / spaces else 0f
     }
 
-    private fun alignmentLeft(
-        align: TextAlign,
-        lineWidth: Float,
-        maxWidth: Float,
-        paragraphRtl: Boolean,
-    ): Float {
+    private fun alignmentLeft(align: TextAlign, lineWidth: Float, maxWidth: Float, paragraphRtl: Boolean): Float {
         if (maxWidth == Float.MAX_VALUE) return 0f
         val slack = (maxWidth - lineWidth).coerceAtLeast(0f)
         return when (align) {

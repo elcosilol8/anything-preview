@@ -175,10 +175,7 @@ public data class VectorDrawable(
 
 public enum class TintMode { SRC_OVER, SRC_IN, SRC_ATOP, MULTIPLY, SCREEN, ADD }
 
-public data class SelectorItem(
-    public val spec: StateSpec,
-    public val drawable: DrawableNode,
-)
+public data class SelectorItem(public val spec: StateSpec, public val drawable: DrawableNode)
 
 public data class SelectorDrawable(
     public val items: List<SelectorItem>,
@@ -186,13 +183,14 @@ public data class SelectorDrawable(
     public val variablePadding: Boolean = false,
 ) : DrawableNode {
     /** First item whose spec matches, exactly like StateListDrawable. */
-    public fun select(states: Set<ViewState>): DrawableNode? =
-        items.firstOrNull { it.spec.matches(states) }?.drawable
-            ?: items.lastOrNull()?.drawable
+    public fun select(states: Set<ViewState>): DrawableNode? = items.firstOrNull { it.spec.matches(states) }?.drawable
+        ?: items.lastOrNull()?.drawable
 
     override fun intrinsicSize(): DrawableSize {
-        if (!constantSize) return items.firstOrNull()?.drawable?.intrinsicSize()
-            ?: DrawableSize.UNSPECIFIED
+        if (!constantSize) {
+            return items.firstOrNull()?.drawable?.intrinsicSize()
+                ?: DrawableSize.UNSPECIFIED
+        }
         var width = -1f
         var height = -1f
         for (item in items) {
@@ -263,8 +261,7 @@ public data class RippleDrawable(
     public val mask: DrawableNode? = null,
     public val radiusDp: Float? = null,
 ) : DrawableNode {
-    override fun intrinsicSize(): DrawableSize =
-        content?.intrinsicSize() ?: DrawableSize.UNSPECIFIED
+    override fun intrinsicSize(): DrawableSize = content?.intrinsicSize() ?: DrawableSize.UNSPECIFIED
 
     override fun padding(): Insets = content?.padding() ?: Insets.ZERO
 }
@@ -306,8 +303,7 @@ public data class ClipDrawable(
     override fun intrinsicSize(): DrawableSize = drawable.intrinsicSize()
 
     /** Visible fraction of the bounds at [level]. */
-    public fun visibleFraction(level: Int = this.level): Float =
-        level.coerceIn(0, 10000) / 10000f
+    public fun visibleFraction(level: Int = this.level): Float = level.coerceIn(0, 10000) / 10000f
 }
 
 public data class ScaleDrawable(
@@ -345,12 +341,11 @@ public data class GradientSpec(
     public val useLevel: Boolean = false,
 ) {
     /** Color stops as (position, argb) pairs for a renderer. */
-    public fun stops(): List<Pair<Float, Int>> =
-        if (centerColor == null) {
-            listOf(0f to startColor, 1f to endColor)
-        } else {
-            listOf(0f to startColor, 0.5f to centerColor, 1f to endColor)
-        }
+    public fun stops(): List<Pair<Float, Int>> = if (centerColor == null) {
+        listOf(0f to startColor, 1f to endColor)
+    } else {
+        listOf(0f to startColor, 0.5f to centerColor, 1f to endColor)
+    }
 
     /** Samples the gradient at [fraction] along its axis. */
     public fun colorAt(fraction: Float): Int {
@@ -393,8 +388,7 @@ public data class ShapeDrawable(
     public val thicknessFraction: Float? = null,
     public val useLevelForRing: Boolean = false,
 ) : DrawableNode {
-    override fun intrinsicSize(): DrawableSize =
-        DrawableSize(widthDp ?: -1f, heightDp ?: -1f)
+    override fun intrinsicSize(): DrawableSize = DrawableSize(widthDp ?: -1f, heightDp ?: -1f)
 
     override fun padding(): Insets = padding
 }
@@ -417,17 +411,12 @@ public data class ColorDrawable(public val argb: Int) : DrawableNode
 /** A reference that could not be inlined (kept, never silently dropped). */
 public data class RefDrawable(public val reference: ResRef) : DrawableNode
 
-public data class AnimatedVectorDrawable(
-    public val vector: VectorDrawable,
-    public val targets: List<AnimatedTarget>,
-) : DrawableNode {
+public data class AnimatedVectorDrawable(public val vector: VectorDrawable, public val targets: List<AnimatedTarget>) :
+    DrawableNode {
     override fun intrinsicSize(): DrawableSize = vector.intrinsicSize()
 }
 
-public data class AnimatedTarget(
-    public val name: String,
-    public val animation: PropertyAnimation,
-)
+public data class AnimatedTarget(public val name: String, public val animation: PropertyAnimation)
 
 /**
  * One `<objectAnimator>`-style property animation over a named vector
@@ -629,16 +618,9 @@ public data class Gravity(
 }
 
 /** A `<selector>` of colors (`res/color/…xml`). */
-public data class ColorStateList(
-    public val items: List<ColorStateItem>,
-    public val defaultColor: Int,
-) {
+public data class ColorStateList(public val items: List<ColorStateItem>, public val defaultColor: Int) {
     public fun colorFor(states: Set<ViewState>): Int =
         items.firstOrNull { it.spec.matches(states) }?.color ?: defaultColor
 }
 
-public data class ColorStateItem(
-    public val spec: StateSpec,
-    public val color: Int,
-    public val alpha: Float = 1f,
-)
+public data class ColorStateItem(public val spec: StateSpec, public val color: Int, public val alpha: Float = 1f)

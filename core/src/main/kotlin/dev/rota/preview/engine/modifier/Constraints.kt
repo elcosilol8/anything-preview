@@ -33,24 +33,28 @@ public data class Constraints(
 
     public fun constrainWidth(width: Int): Int = width.coerceIn(minWidth, maxWidth)
     public fun constrainHeight(height: Int): Int = height.coerceIn(minHeight, maxHeight)
-    public fun constrain(size: IntSize): IntSize =
-        IntSize(constrainWidth(size.width), constrainHeight(size.height))
+    public fun constrain(size: IntSize): IntSize = IntSize(constrainWidth(size.width), constrainHeight(size.height))
 
     public fun offset(horizontal: Int = 0, vertical: Int = 0): Constraints {
         val newMinWidth = (minWidth - horizontal).coerceAtLeast(0)
-        val newMaxWidth = if (maxWidth == INFINITY) INFINITY
-        else (maxWidth - horizontal).coerceAtLeast(newMinWidth)
+        val newMaxWidth = if (maxWidth == INFINITY) {
+            INFINITY
+        } else {
+            (maxWidth - horizontal).coerceAtLeast(newMinWidth)
+        }
         val newMinHeight = (minHeight - vertical).coerceAtLeast(0)
-        val newMaxHeight = if (maxHeight == INFINITY) INFINITY
-        else (maxHeight - vertical).coerceAtLeast(newMinHeight)
+        val newMaxHeight = if (maxHeight == INFINITY) {
+            INFINITY
+        } else {
+            (maxHeight - vertical).coerceAtLeast(newMinHeight)
+        }
         return Constraints(newMinWidth, newMaxWidth, newMinHeight, newMaxHeight)
     }
 
     public companion object {
         public const val INFINITY: Int = Int.MAX_VALUE
 
-        public fun fixed(width: Int, height: Int): Constraints =
-            Constraints(width, width, height, height)
+        public fun fixed(width: Int, height: Int): Constraints = Constraints(width, width, height, height)
 
         public fun fixedWidth(width: Int): Constraints = Constraints(width, width, 0, INFINITY)
         public fun fixedHeight(height: Int): Constraints = Constraints(0, INFINITY, height, height)
@@ -120,10 +124,8 @@ public class MeasureResult internal constructor(
     internal val placement: PlacementScope.() -> Unit,
 )
 
-internal class MeasureScopeImpl(
-    override val density: Density,
-    override val layoutDirection: LayoutDirection,
-) : MeasureScope {
+internal class MeasureScopeImpl(override val density: Density, override val layoutDirection: LayoutDirection) :
+    MeasureScope {
     override fun layout(
         width: Int,
         height: Int,
@@ -132,9 +134,7 @@ internal class MeasureScopeImpl(
     ): MeasureResult = MeasureResult(width, height, baselines, placement)
 }
 
-internal class PlacementScopeImpl(
-    private val layoutDirection: LayoutDirection,
-) : PlacementScope {
+internal class PlacementScopeImpl(private val layoutDirection: LayoutDirection) : PlacementScope {
     override fun Placeable.place(x: Int, y: Int) {
         placement = IntOffset(x, y)
     }
@@ -203,11 +203,7 @@ public class LayoutNode(
         return placeable
     }
 
-    private fun measureThrough(
-        modifiers: List<LayoutModifier>,
-        index: Int,
-        constraints: Constraints,
-    ): Placeable {
+    private fun measureThrough(modifiers: List<LayoutModifier>, index: Int, constraints: Constraints): Placeable {
         if (index >= modifiers.size) return measureSelf(constraints)
         val modifierElement = modifiers[index]
         val inner = object : Measurable {
@@ -241,12 +237,7 @@ public class LayoutNode(
 
     private enum class IntrinsicKind { MIN_WIDTH, MAX_WIDTH, MIN_HEIGHT, MAX_HEIGHT }
 
-    private fun intrinsicThrough(
-        modifiers: List<LayoutModifier>,
-        index: Int,
-        kind: IntrinsicKind,
-        value: Int,
-    ): Int {
+    private fun intrinsicThrough(modifiers: List<LayoutModifier>, index: Int, kind: IntrinsicKind, value: Int): Int {
         if (index >= modifiers.size) {
             val content = intrinsicContent ?: return measuredSize.width
             return when (kind) {
@@ -310,7 +301,6 @@ public class LayoutNode(
     }
 
     internal var lastPlacement: IntOffset = IntOffset.Zero
-
 }
 
 internal fun MeasureResult.toPlaceable(layoutDirection: LayoutDirection): Placeable {

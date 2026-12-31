@@ -29,14 +29,12 @@ public data class DifferentialResult(
     public val pixelDiff: PixelDiff?,
     public val semanticsDiff: SemanticsDiff?,
 ) {
-    public fun verdict(level: FidelityLevel): LevelVerdict? =
-        verdicts.firstOrNull { it.level == level }
+    public fun verdict(level: FidelityLevel): LevelVerdict? = verdicts.firstOrNull { it.level == level }
 
     public fun passed(level: FidelityLevel): Boolean = verdict(level)?.passed == true
 
     /** Highest level proven by this case, honoring subsumption rules. */
-    public fun highestProvenLevel(): FidelityLevel? =
-        verdicts.filter { it.passed }.maxByOrNull { it.level.rank }?.level
+    public fun highestProvenLevel(): FidelityLevel? = verdicts.filter { it.passed }.maxByOrNull { it.level.rank }?.level
 
     /**
      * Converts verdicts into coverage evidence for [entryIds] (the surface
@@ -78,14 +76,8 @@ public data class DifferentialResult(
  * silently passed, and [runInteraction] covers the click-state slice that
  * the Compose session already supports.
  */
-public class DifferentialRunner(
-    public val thresholds: DifferentialThresholds = DifferentialThresholds(),
-) {
-    public fun run(
-        request: RenderRequest,
-        subject: OracleRenderer,
-        oracle: OracleRenderer,
-    ): DifferentialResult {
+public class DifferentialRunner(public val thresholds: DifferentialThresholds = DifferentialThresholds()) {
+    public fun run(request: RenderRequest, subject: OracleRenderer, oracle: OracleRenderer): DifferentialResult {
         val subjectFrame = subject.render(request)
         val oracleFrame = oracle.render(request)
         val verdicts = mutableListOf<LevelVerdict>()

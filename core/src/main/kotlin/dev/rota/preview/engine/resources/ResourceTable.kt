@@ -53,11 +53,9 @@ public class ResourceTable private constructor(
 
     public fun contains(type: ResType, name: String): Boolean = entries.containsKey(type to name)
 
-    public fun names(type: ResType): List<String> =
-        entries.keys.filter { it.first == type }.map { it.second }.sorted()
+    public fun names(type: ResType): List<String> = entries.keys.filter { it.first == type }.map { it.second }.sorted()
 
-    public fun variants(type: ResType, name: String): List<ResourceEntry> =
-        entries[type to name].orEmpty()
+    public fun variants(type: ResType, name: String): List<ResourceEntry> = entries[type to name].orEmpty()
 
     /**
      * Best-match variant for [config]. Overlay priority is applied first:
@@ -73,8 +71,7 @@ public class ResourceTable private constructor(
         return BestMatch.select(pool, config) { it.qualifiers }
     }
 
-    public fun value(type: ResType, name: String, config: DeviceConfig): ResValue? =
-        select(type, name, config)?.value
+    public fun value(type: ResType, name: String, config: DeviceConfig): ResValue? = select(type, name, config)?.value
 
     /** Stable synthetic id, like AAPT2's `0x7f...` assignment order. */
     public fun idOf(type: ResType, name: String): Int {
@@ -171,8 +168,7 @@ public class ResourceTable private constructor(
     public companion object {
         public fun builder(): Builder = Builder()
 
-        public fun of(entries: List<ResourceEntry>): ResourceTable =
-            Builder().addAll(entries).build()
+        public fun of(entries: List<ResourceEntry>): ResourceTable = Builder().addAll(entries).build()
     }
 }
 
@@ -180,10 +176,7 @@ public class ResourceTable private constructor(
  * Follows reference chains against a [ResourceTable] and [Theme] for one
  * device configuration. Every failure is a [LinkDiagnostic], never a throw.
  */
-public class ResourceLinker(
-    public val table: ResourceTable,
-    public val config: DeviceConfig,
-) {
+public class ResourceLinker(public val table: ResourceTable, public val config: DeviceConfig) {
     public fun resolve(reference: ResRef, theme: Theme? = null): LinkResult =
         resolveInternal(reference, theme, mutableSetOf())
 
@@ -197,17 +190,12 @@ public class ResourceLinker(
     }
 
     /** Follows [value] if it is a reference; returns it unchanged otherwise. */
-    public fun followReferences(value: ResValue, theme: Theme? = null): ResValue? =
-        when (value) {
-            is ResValue.Ref -> (resolve(value.reference, theme) as? LinkResult.Ok)?.value
-            else -> value
-        }
+    public fun followReferences(value: ResValue, theme: Theme? = null): ResValue? = when (value) {
+        is ResValue.Ref -> (resolve(value.reference, theme) as? LinkResult.Ok)?.value
+        else -> value
+    }
 
-    private fun resolveInternal(
-        reference: ResRef,
-        theme: Theme?,
-        visiting: MutableSet<String>,
-    ): LinkResult {
+    private fun resolveInternal(reference: ResRef, theme: Theme?, visiting: MutableSet<String>): LinkResult {
         val key = reference.toString()
         if (!visiting.add(key)) {
             return LinkResult.Failed(
@@ -238,11 +226,7 @@ public class ResourceLinker(
         }
     }
 
-    private fun resolveThemeAttribute(
-        reference: ResRef,
-        theme: Theme?,
-        visiting: MutableSet<String>,
-    ): LinkResult {
+    private fun resolveThemeAttribute(reference: ResRef, theme: Theme?, visiting: MutableSet<String>): LinkResult {
         val raw = theme?.rawAttribute(reference.name)
             ?: return LinkResult.Failed(
                 LinkDiagnostic(
@@ -314,11 +298,7 @@ public class ResourceLinker(
             ?.value?.let { (it as? ResValue.Drawable)?.node }
 
     /** Drawable from a raw value, resolving selector state on the way. */
-    public fun drawableOf(
-        value: ResValue,
-        theme: Theme? = null,
-        states: Set<ViewState> = emptySet(),
-    ): DrawableNode? {
+    public fun drawableOf(value: ResValue, theme: Theme? = null, states: Set<ViewState> = emptySet()): DrawableNode? {
         val followed = followReferences(value, theme) ?: return null
         val node = (followed as? ResValue.Drawable)?.node ?: return null
         return DrawableResolver.resolveState(node, states) { ref ->

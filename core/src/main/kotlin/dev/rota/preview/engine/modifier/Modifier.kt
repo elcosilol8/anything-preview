@@ -10,8 +10,7 @@ import dev.rota.preview.engine.runtime.Density
  */
 
 public interface Modifier {
-    public infix fun then(other: Modifier): Modifier =
-        if (other === Companion) this else CombinedModifier(this, other)
+    public infix fun then(other: Modifier): Modifier = if (other === Companion) this else CombinedModifier(this, other)
 
     public fun <R> foldIn(initial: R, operation: (R, Element) -> R): R
 
@@ -24,11 +23,9 @@ public interface Modifier {
         foldIn(true) { acc, element -> acc && predicate(element) }
 
     public interface Element : Modifier {
-        override fun <R> foldIn(initial: R, operation: (R, Element) -> R): R =
-            operation(initial, this)
+        override fun <R> foldIn(initial: R, operation: (R, Element) -> R): R = operation(initial, this)
 
-        override fun <R> foldOut(initial: R, operation: (Element, R) -> R): R =
-            operation(this, initial)
+        override fun <R> foldOut(initial: R, operation: (Element, R) -> R): R = operation(this, initial)
     }
 
     public companion object : Modifier {
@@ -38,10 +35,7 @@ public interface Modifier {
     }
 }
 
-internal class CombinedModifier(
-    private val outer: Modifier,
-    private val inner: Modifier,
-) : Modifier {
+internal class CombinedModifier(private val outer: Modifier, private val inner: Modifier) : Modifier {
     override fun <R> foldIn(initial: R, operation: (R, Modifier.Element) -> R): R =
         inner.foldIn(outer.foldIn(initial, operation), operation)
 
@@ -63,15 +57,11 @@ public fun Modifier.elements(): List<Modifier.Element> =
 public inline fun <reified T : Modifier.Element> Modifier.findElement(): T? =
     elements().filterIsInstance<T>().firstOrNull()
 
-public inline fun <reified T : Modifier.Element> Modifier.findElements(): List<T> =
-    elements().filterIsInstance<T>()
+public inline fun <reified T : Modifier.Element> Modifier.findElements(): List<T> = elements().filterIsInstance<T>()
 
 /** Layout phase element: wraps measurement of the inner content. */
 public interface LayoutModifier : Modifier.Element {
-    public fun MeasureScope.measure(
-        measurable: Measurable,
-        constraints: Constraints,
-    ): MeasureResult
+    public fun MeasureScope.measure(measurable: Measurable, constraints: Constraints): MeasureResult
 
     public fun minIntrinsicWidth(measurable: IntrinsicMeasurable, height: Int): Int =
         measurable.minIntrinsicWidth(height)
@@ -115,25 +105,19 @@ public interface PointerInputModifier : Modifier.Element {
     public fun onPointerEvent(event: dev.rota.preview.engine.runtime.PointerEvent): Boolean
 }
 
-public fun Modifier.layout(
-    measure: MeasureScope.(Measurable, Constraints) -> MeasureResult,
-): Modifier = this then LayoutLambdaModifier(measure)
+public fun Modifier.layout(measure: MeasureScope.(Measurable, Constraints) -> MeasureResult): Modifier =
+    this then LayoutLambdaModifier(measure)
 
 internal class LayoutLambdaModifier(
     private val measureBlock: MeasureScope.(Measurable, Constraints) -> MeasureResult,
 ) : LayoutModifier {
-    override fun MeasureScope.measure(
-        measurable: Measurable,
-        constraints: Constraints,
-    ): MeasureResult = measureBlock(measurable, constraints)
+    override fun MeasureScope.measure(measurable: Measurable, constraints: Constraints): MeasureResult =
+        measureBlock(measurable, constraints)
 }
 
-public fun Modifier.drawBehind(onDraw: DrawScope.() -> Unit): Modifier =
-    this then DrawBehindModifier(onDraw)
+public fun Modifier.drawBehind(onDraw: DrawScope.() -> Unit): Modifier = this then DrawBehindModifier(onDraw)
 
-internal class DrawBehindModifier(
-    private val onDraw: DrawScope.() -> Unit,
-) : DrawModifier {
+internal class DrawBehindModifier(private val onDraw: DrawScope.() -> Unit) : DrawModifier {
     override fun ContentDrawScope.draw() {
         onDraw()
         drawContent()
@@ -143,21 +127,16 @@ internal class DrawBehindModifier(
 public fun Modifier.drawWithContent(onDraw: ContentDrawScope.() -> Unit): Modifier =
     this then DrawWithContentModifier(onDraw)
 
-internal class DrawWithContentModifier(
-    private val onDraw: ContentDrawScope.() -> Unit,
-) : DrawModifier {
+internal class DrawWithContentModifier(private val onDraw: ContentDrawScope.() -> Unit) : DrawModifier {
     override fun ContentDrawScope.draw() {
         onDraw()
     }
 }
 
-public fun Modifier.drawWithCache(
-    onBuildDrawCache: DrawCacheScope.() -> DrawResult,
-): Modifier = this then DrawWithCacheModifier(onBuildDrawCache)
+public fun Modifier.drawWithCache(onBuildDrawCache: DrawCacheScope.() -> DrawResult): Modifier =
+    this then DrawWithCacheModifier(onBuildDrawCache)
 
-internal class DrawWithCacheModifier(
-    private val onBuildDrawCache: DrawCacheScope.() -> DrawResult,
-) : DrawModifier {
+internal class DrawWithCacheModifier(private val onBuildDrawCache: DrawCacheScope.() -> DrawResult) : DrawModifier {
     private var cachedSize: dev.rota.preview.engine.runtime.Size? = null
     private var cachedResult: DrawResult? = null
 
@@ -176,17 +155,12 @@ public class DrawCacheScope internal constructor(
     public val size: dev.rota.preview.engine.runtime.Size,
     public val density: Density,
 ) {
-    public fun onDrawBehind(block: DrawScope.() -> Unit): DrawResult =
-        DrawResult(block, behind = true)
+    public fun onDrawBehind(block: DrawScope.() -> Unit): DrawResult = DrawResult(block, behind = true)
 
-    public fun onDrawWithContent(block: ContentDrawScope.() -> Unit): DrawResult =
-        DrawResult(block, behind = false)
+    public fun onDrawWithContent(block: ContentDrawScope.() -> Unit): DrawResult = DrawResult(block, behind = false)
 }
 
-public class DrawResult internal constructor(
-    private val block: Any,
-    private val behind: Boolean,
-) {
+public class DrawResult internal constructor(private val block: Any, private val behind: Boolean) {
     internal fun drawInto(scope: ContentDrawScope) {
         if (behind) {
             @Suppress("UNCHECKED_CAST")

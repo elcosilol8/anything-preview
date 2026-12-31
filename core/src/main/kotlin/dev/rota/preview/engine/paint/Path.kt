@@ -25,11 +25,8 @@ public sealed interface PathSegment {
     public data class MoveTo(public val point: Point) : PathSegment
     public data class LineTo(public val point: Point) : PathSegment
     public data class QuadTo(public val control: Point, public val end: Point) : PathSegment
-    public data class CubicTo(
-        public val control1: Point,
-        public val control2: Point,
-        public val end: Point,
-    ) : PathSegment
+    public data class CubicTo(public val control1: Point, public val control2: Point, public val end: Point) :
+        PathSegment
 
     /** Elliptical arc from the current point to [end]; SVG semantics. */
     public data class ArcTo(
@@ -231,13 +228,7 @@ public data class Path(public val segments: List<PathSegment> = emptyList()) {
         return Path(out)
     }
 
-    private fun addCap(
-        out: MutableList<PathSegment>,
-        center: Point,
-        towards: Point,
-        half: Float,
-        cap: StrokeCap,
-    ) {
+    private fun addCap(out: MutableList<PathSegment>, center: Point, towards: Point, half: Float, cap: StrokeCap) {
         val direction = center - towards
         val len = sqrt(direction.x * direction.x + direction.y * direction.y)
         if (len == 0f) return
@@ -414,8 +405,7 @@ public data class Path(public val segments: List<PathSegment> = emptyList()) {
     }
 }
 
-private fun isLeft(a: Point, b: Point, p: Point): Float =
-    (b.x - a.x) * (p.y - a.y) - (p.x - a.x) * (b.y - a.y)
+private fun isLeft(a: Point, b: Point, p: Point): Float = (b.x - a.x) * (p.y - a.y) - (p.x - a.x) * (b.y - a.y)
 
 private fun flattenQuad(p0: Point, p1: Point, p2: Point, tolerance: Float, depth: Int, out: MutableList<Point>) {
     val flatness = pointLineDistance(p1, p0, p2)

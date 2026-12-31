@@ -62,8 +62,7 @@ public data class ResLocale(
 ) {
     public val isRtl: Boolean get() = language in RTL_LANGUAGES
 
-    override fun toString(): String =
-        listOfNotNull(language, script, region).joinToString("-")
+    override fun toString(): String = listOfNotNull(language, script, region).joinToString("-")
 
     public companion object {
         private val RTL_LANGUAGES = setOf("ar", "fa", "he", "iw", "ur", "yi", "ps", "sd", "ug", "dv")
@@ -241,10 +240,7 @@ public data class QualifierSet(
     }
 }
 
-public data class QualifierParseResult(
-    public val qualifiers: QualifierSet,
-    public val unknown: List<String>,
-)
+public data class QualifierParseResult(public val qualifiers: QualifierSet, public val unknown: List<String>)
 
 /** Mutable accumulator so [QualifierSet.parse] stays a small dispatch loop. */
 private class QualifierBuilder {
@@ -395,11 +391,7 @@ private class QualifierBuilder {
  * (the "resource not found" case AAPT2/Android would crash on at runtime).
  */
 public object BestMatch {
-    public fun <T> select(
-        candidates: List<T>,
-        config: DeviceConfig,
-        qualifiersOf: (T) -> QualifierSet,
-    ): T? {
+    public fun <T> select(candidates: List<T>, config: DeviceConfig, qualifiersOf: (T) -> QualifierSet): T? {
         var pool = candidates.filter { !contradicts(qualifiersOf(it), config) }
         if (pool.isEmpty()) return null
         pool = localeStep(pool, config, qualifiersOf)
@@ -463,11 +455,7 @@ public object BestMatch {
         return specified.filter { valueOf(q(it)) == best }
     }
 
-    private fun <T> largestOrdinal(
-        pool: List<T>,
-        q: (T) -> QualifierSet,
-        valueOf: (QualifierSet) -> Int?,
-    ): List<T> {
+    private fun <T> largestOrdinal(pool: List<T>, q: (T) -> QualifierSet, valueOf: (QualifierSet) -> Int?): List<T> {
         val specified = pool.filter { valueOf(q(it)) != null }
         if (specified.isEmpty()) return pool
         val best = specified.mapNotNull { valueOf(q(it)) }.maxOrNull() ?: return specified

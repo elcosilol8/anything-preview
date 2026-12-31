@@ -10,10 +10,7 @@ package dev.rota.preview.engine.lang
  * supported. String templates are segmented here; embedded expressions
  * stay as source slices for the parser.
  */
-public class LangLexer(
-    private val source: String,
-    private val file: String,
-) {
+public class LangLexer(private val source: String, private val file: String) {
     private var pos: Int = 0
     private var line: Int = 1
     private var lineStart: Int = 0
@@ -29,8 +26,7 @@ public class LangLexer(
 
     private fun span(): LangSpan = LangSpan(file, line, pos - lineStart + 1, pos)
 
-    private fun peek(ahead: Int = 0): Char =
-        if (pos + ahead < source.length) source[pos + ahead] else '\u0000'
+    private fun peek(ahead: Int = 0): Char = if (pos + ahead < source.length) source[pos + ahead] else '\u0000'
 
     private fun advance(): Char {
         val c = peek()

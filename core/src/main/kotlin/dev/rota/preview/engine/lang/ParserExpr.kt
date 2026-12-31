@@ -444,8 +444,10 @@ internal fun LangParser.parseReturn(): Expr {
     val span = advance().span
     val label = parseLabelSuffix()
     val next = peek()
-    val hasValue = next.kind != TokenKind.NEWLINE && !next.isSymbol("}") &&
-        !next.isSymbol(";") && next.kind != TokenKind.EOF
+    val hasValue = next.kind != TokenKind.NEWLINE &&
+        !next.isSymbol("}") &&
+        !next.isSymbol(";") &&
+        next.kind != TokenKind.EOF
     return ReturnExpr(label, if (hasValue) parseExpression() else null, span)
 }
 

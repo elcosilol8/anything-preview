@@ -66,8 +66,7 @@ public class AppBarBehavior(public val children: List<AppBarChild>) {
         }.toFloat()
 
     /** Pure seek: offset after scrolling content up by [scrollYDp]. */
-    public fun offsetFor(scrollYDp: Float): AppBarState =
-        stateAt(-scrollYDp.coerceIn(0f, totalScrollRangeDp))
+    public fun offsetFor(scrollYDp: Float): AppBarState = stateAt(-scrollYDp.coerceIn(0f, totalScrollRangeDp))
 
     /**
      * Incremental nested-scroll step. [dyDp] > 0 means content scrolling
@@ -155,14 +154,12 @@ public object AnchorBehavior {
     }
 
     /** FAB dodge: shifts up by the snackbar height when they overlap. */
-    public fun dodgeSnackbar(
-        child: WidgetBounds,
-        snackbar: WidgetBounds?,
-        marginDp: Float = 0f,
-    ): WidgetBounds {
+    public fun dodgeSnackbar(child: WidgetBounds, snackbar: WidgetBounds?, marginDp: Float = 0f): WidgetBounds {
         if (snackbar == null) return child
-        val overlaps = child.bottom > snackbar.top && child.top < snackbar.bottom &&
-            child.right > snackbar.left && child.left < snackbar.right
+        val overlaps = child.bottom > snackbar.top &&
+            child.top < snackbar.bottom &&
+            child.right > snackbar.left &&
+            child.left < snackbar.right
         if (!overlaps) return child
         val shift = child.bottom - snackbar.top + marginDp
         return child.copy(top = child.top - shift)
@@ -170,9 +167,7 @@ public object AnchorBehavior {
 }
 
 /** FAB hide-on-scroll: scale/alpha as a function of accumulated scroll. */
-public class FabHideBehavior(
-    public val hideThresholdDp: Float = 24f,
-) {
+public class FabHideBehavior(public val hideThresholdDp: Float = 24f) {
     public data class FabState(
         public val visible: Boolean,
         public val scale: Float,
@@ -255,10 +250,7 @@ public class BottomSheetBehavior(
      * past the velocity threshold wins; otherwise the nearest anchor,
      * with hide only when dragged below half the peek height.
      */
-    public fun settleTarget(
-        currentOffsetDp: Float,
-        velocityYDpPerSec: Float,
-    ): BottomSheetState {
+    public fun settleTarget(currentOffsetDp: Float, velocityYDpPerSec: Float): BottomSheetState {
         val collapsed = offsetFor(BottomSheetState.COLLAPSED)
         if (hideable && currentOffsetDp > collapsed) {
             val hideThreshold = parentHeightDp - peekHeightDp / 2f
@@ -284,29 +276,26 @@ public class BottomSheetBehavior(
         return nearestAnchor(currentOffsetDp)
     }
 
-    private fun anchors(): List<BottomSheetState> =
-        if (fitToContents) {
-            listOf(BottomSheetState.EXPANDED, BottomSheetState.COLLAPSED)
-        } else {
-            listOf(
-                BottomSheetState.EXPANDED,
-                BottomSheetState.HALF_EXPANDED,
-                BottomSheetState.COLLAPSED,
-            )
-        }
+    private fun anchors(): List<BottomSheetState> = if (fitToContents) {
+        listOf(BottomSheetState.EXPANDED, BottomSheetState.COLLAPSED)
+    } else {
+        listOf(
+            BottomSheetState.EXPANDED,
+            BottomSheetState.HALF_EXPANDED,
+            BottomSheetState.COLLAPSED,
+        )
+    }
 
     private fun nearestAnchor(offsetDp: Float): BottomSheetState =
         anchors().minByOrNull { abs(offsetFor(it) - offsetDp) } ?: BottomSheetState.COLLAPSED
 
-    private fun nearestAbove(offsetDp: Float): BottomSheetState =
-        anchors().filter { offsetFor(it) < offsetDp }
-            .maxByOrNull { offsetFor(it) }
-            ?: BottomSheetState.EXPANDED
+    private fun nearestAbove(offsetDp: Float): BottomSheetState = anchors().filter { offsetFor(it) < offsetDp }
+        .maxByOrNull { offsetFor(it) }
+        ?: BottomSheetState.EXPANDED
 
-    private fun nearestBelow(offsetDp: Float): BottomSheetState =
-        anchors().filter { offsetFor(it) > offsetDp }
-            .minByOrNull { offsetFor(it) }
-            ?: BottomSheetState.COLLAPSED
+    private fun nearestBelow(offsetDp: Float): BottomSheetState = anchors().filter { offsetFor(it) > offsetDp }
+        .minByOrNull { offsetFor(it) }
+        ?: BottomSheetState.COLLAPSED
 
     /** Settle animation duration estimate, capped like ViewDragHelper. */
     public fun settleDurationMs(fromOffsetDp: Float, target: BottomSheetState, velocity: Float): Long {
@@ -327,8 +316,7 @@ public class BottomSheetBehavior(
 
 /** CollapsingToolbar parallax/title math over an [AppBarState]. */
 public object CollapsingToolbar {
-    public fun parallaxOffset(appBarOffsetDp: Float, multiplier: Float = 0.5f): Float =
-        -appBarOffsetDp * multiplier
+    public fun parallaxOffset(appBarOffsetDp: Float, multiplier: Float = 0.5f): Float = -appBarOffsetDp * multiplier
 
     public fun scrimAlpha(collapsedFraction: Float, triggerFraction: Float = 0.9f): Float {
         if (collapsedFraction <= triggerFraction) return 0f

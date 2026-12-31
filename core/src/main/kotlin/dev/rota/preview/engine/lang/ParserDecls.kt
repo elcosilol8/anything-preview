@@ -54,8 +54,10 @@ internal fun LangParser.parseModifiersAndAnnotations(): Set<String> {
     while (true) {
         when {
             peek().isSymbol("@") -> skipAnnotation()
-            peek().kind == TokenKind.IDENT && peek().text in MODIFIER_WORDS &&
-                peek().text != "vararg" && modifierLookahead() -> {
+            peek().kind == TokenKind.IDENT &&
+                peek().text in MODIFIER_WORDS &&
+                peek().text != "vararg" &&
+                modifierLookahead() -> {
                 modifiers += advance().text
             }
             else -> return modifiers
@@ -97,10 +99,14 @@ private fun LangParser.skipBalanced(open: String, close: String) {
 private fun LangParser.modifierLookahead(): Boolean {
     val next = peekAt(1)
     return next.kind == TokenKind.IDENT ||
-        next.isKeyword("class") || next.isKeyword("fun") ||
-        next.isKeyword("val") || next.isKeyword("var") ||
-        next.isKeyword("object") || next.isKeyword("interface") ||
-        next.isSymbol("@") || next.isSymbol("(")
+        next.isKeyword("class") ||
+        next.isKeyword("fun") ||
+        next.isKeyword("val") ||
+        next.isKeyword("var") ||
+        next.isKeyword("object") ||
+        next.isKeyword("interface") ||
+        next.isSymbol("@") ||
+        next.isSymbol("(")
 }
 
 internal fun LangParser.parseClassDecl(modifiers: Set<String>): ClassDecl {

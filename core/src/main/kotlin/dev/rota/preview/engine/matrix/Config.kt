@@ -47,10 +47,7 @@ public data class DeviceProfile(
     }
 }
 
-public data class LocaleSpec(
-    public val language: String,
-    public val region: String? = null,
-) {
+public data class LocaleSpec(public val language: String, public val region: String? = null) {
     public val tag: String get() = if (region == null) language else "$language-$region"
 
     /** Layout direction from the language (Android's RTL language set). */
@@ -104,7 +101,7 @@ public data class PreviewConfig(
         val parts = mutableListOf(device.name, locale.tag)
         if (fontScale != 1f) parts += "font${fontScale}x"
         if (darkMode) parts += "dark"
-        if (densityOverride != null) parts += "d${densityOverride}"
+        if (densityOverride != null) parts += "d$densityOverride"
         return parts.joinToString("_")
     }
 
@@ -168,8 +165,7 @@ public class MatrixBuilder {
     }
 }
 
-public fun previewMatrix(block: MatrixBuilder.() -> Unit): List<PreviewConfig> =
-    MatrixBuilder().apply(block).build()
+public fun previewMatrix(block: MatrixBuilder.() -> Unit): List<PreviewConfig> = MatrixBuilder().apply(block).build()
 
 /** The standard confidence matrix: 3 devices x 3 locales x light/dark. */
 public fun standardMatrix(): List<PreviewConfig> = previewMatrix {

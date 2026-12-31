@@ -50,10 +50,7 @@ public data class RelativeChild(
     public fun target(rule: RelativeRule): String? = rules[rule]
 }
 
-public data class RelativeSolution(
-    public val bounds: Map<String, WidgetBounds>,
-    public val cycles: List<List<String>>,
-)
+public data class RelativeSolution(public val bounds: Map<String, WidgetBounds>, public val cycles: List<List<String>>)
 
 public class RelativeLayoutEngine(private val rtl: Boolean = false) {
     public fun solve(
@@ -173,8 +170,7 @@ public class RelativeLayoutEngine(private val rtl: Boolean = false) {
         paddingRight: Float,
     ): Float {
         val width = widths.getValue(child.id)
-        fun targetLeft(rule: RelativeRule): Float? =
-            child.target(rule)?.let { lefts[it] }
+        fun targetLeft(rule: RelativeRule): Float? = child.target(rule)?.let { lefts[it] }
         fun targetRight(rule: RelativeRule): Float? =
             child.target(rule)?.let { id -> lefts[id]?.plus(widths[id] ?: 0f) }
         val startOf = if (rtl) RelativeRule.END_OF else RelativeRule.START_OF

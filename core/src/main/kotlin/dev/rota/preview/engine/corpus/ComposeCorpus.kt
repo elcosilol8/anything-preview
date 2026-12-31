@@ -10,12 +10,7 @@ import dev.rota.preview.engine.oracle.SourceKind
  * different, explicit act).
  */
 internal object ComposeCorpus {
-    private fun case(
-        id: String,
-        title: String,
-        entryIds: List<String>,
-        source: String,
-    ): CorpusCase = CorpusCase(
+    private fun case(id: String, title: String, entryIds: List<String>, source: String): CorpusCase = CorpusCase(
         id = id,
         kind = SourceKind.COMPOSE,
         source = source.trimIndent(),

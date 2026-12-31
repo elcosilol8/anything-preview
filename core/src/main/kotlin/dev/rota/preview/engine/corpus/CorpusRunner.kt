@@ -58,9 +58,8 @@ public data class CorpusRunResult(
             result.verdicts.all { it.passed }
         }
 
-    public fun summary(): String =
-        "corpus $corpusVersion: $passedCases/${results.size} cases pass all levels, " +
-            "${violations.size} invariant violations"
+    public fun summary(): String = "corpus $corpusVersion: $passedCases/${results.size} cases pass all levels, " +
+        "${violations.size} invariant violations"
 }
 
 /**
@@ -72,9 +71,7 @@ public data class CorpusRunResult(
  * Roborazzi when their dependencies land. The runner does not know or care:
  * evidence carries the oracle's id.
  */
-public class CorpusRunner(
-    private val differential: DifferentialRunner = DifferentialRunner(),
-) {
+public class CorpusRunner(private val differential: DifferentialRunner = DifferentialRunner()) {
     public fun runDifferential(
         corpus: Corpus,
         oracleFor: (CorpusCase) -> OracleRenderer,
@@ -182,6 +179,5 @@ public data class FuzzRunResult(
 ) {
     public val passed: Boolean get() = failures.isEmpty()
 
-    public fun summary(): String =
-        "fuzz seed=$seed: $executed mutations, ${failures.size} failures"
+    public fun summary(): String = "fuzz seed=$seed: $executed mutations, ${failures.size} failures"
 }

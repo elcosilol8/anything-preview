@@ -37,10 +37,7 @@ public enum class FidelityLevel(public val description: String) {
 }
 
 /** Declared coverage: levels this component is proven at (by tests). */
-public data class CoverageDecl(
-    public val proven: Set<FidelityLevel>,
-    public val note: String? = null,
-) {
+public data class CoverageDecl(public val proven: Set<FidelityLevel>, public val note: String? = null) {
     public val highest: FidelityLevel? get() = proven.maxByOrNull { it.ordinal }
 
     public fun covers(level: FidelityLevel): Boolean = level in proven
@@ -105,15 +102,13 @@ public data class Constraints(
     )
 
     public companion object {
-        public fun fixed(width: Float, height: Float): Constraints =
-            Constraints(width, width, height, height)
+        public fun fixed(width: Float, height: Float): Constraints = Constraints(width, width, height, height)
     }
 }
 
 /** Resolved props with typed accessors; defaults already applied. */
 public class Props(private val values: Map<String, PropValue>) {
-    public fun text(name: String, fallback: String = ""): String =
-        (values[name] as? PropValue.Text)?.value ?: fallback
+    public fun text(name: String, fallback: String = ""): String = (values[name] as? PropValue.Text)?.value ?: fallback
 
     public fun bool(name: String, fallback: Boolean = false): Boolean =
         (values[name] as? PropValue.BoolValue)?.value ?: fallback
@@ -124,14 +119,12 @@ public class Props(private val values: Map<String, PropValue>) {
         else -> fallback
     }
 
-    public fun int(name: String, fallback: Int = 0): Int =
-        (values[name] as? PropValue.IntValue)?.value ?: fallback
+    public fun int(name: String, fallback: Int = 0): Int = (values[name] as? PropValue.IntValue)?.value ?: fallback
 
     public fun color(name: String, fallback: ArgbColor): ArgbColor =
         (values[name] as? PropValue.ColorValue)?.value ?: fallback
 
-    public fun enum(name: String, fallback: String): String =
-        (values[name] as? PropValue.EnumValue)?.value ?: fallback
+    public fun enum(name: String, fallback: String): String = (values[name] as? PropValue.EnumValue)?.value ?: fallback
 
     public fun has(name: String): Boolean = name in values
     public fun names(): Set<String> = values.keys
@@ -188,8 +181,7 @@ public class ComponentSpec(
     public fun measure(values: Map<String, PropValue>, constraints: Constraints): Size =
         constraints.constrain(measureFn(resolve(values), constraints))
 
-    public fun paint(values: Map<String, PropValue>, bounds: Rect): List<DrawOp> =
-        paintFn(resolve(values), bounds)
+    public fun paint(values: Map<String, PropValue>, bounds: Rect): List<DrawOp> = paintFn(resolve(values), bounds)
 
     public fun semantics(values: Map<String, PropValue>, bounds: Rect, id: String): SemanticsNode {
         val props = resolve(values)

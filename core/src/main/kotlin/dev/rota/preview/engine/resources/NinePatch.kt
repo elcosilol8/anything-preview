@@ -23,8 +23,7 @@ public data class NinePatch(
     /** Content padding inside the bitmap, in pixels. */
     public val padding: Insets,
 ) : DrawableNode {
-    override fun intrinsicSize(): DrawableSize =
-        DrawableSize(width.toFloat(), height.toFloat())
+    override fun intrinsicSize(): DrawableSize = DrawableSize(width.toFloat(), height.toFloat())
 
     override fun padding(): Insets = padding
 
@@ -57,11 +56,7 @@ public data class NinePatch(
         val stretchy: Boolean,
     )
 
-    private fun distribute(
-        sourceSize: Int,
-        stretch: List<StretchRegion>,
-        targetSize: Int,
-    ): List<Span> {
+    private fun distribute(sourceSize: Int, stretch: List<StretchRegion>, targetSize: Int): List<Span> {
         val fixedTotal = sourceSize - stretch.sumOf { it.length }
         val stretchSource = stretch.sumOf { it.length }
         val stretchTarget = maxOf(0, targetSize - fixedTotal)
@@ -161,18 +156,9 @@ public data class NinePatch(
     }
 }
 
-public data class IntRect(
-    public val left: Int,
-    public val top: Int,
-    public val right: Int,
-    public val bottom: Int,
-) {
+public data class IntRect(public val left: Int, public val top: Int, public val right: Int, public val bottom: Int) {
     public val width: Int get() = right - left
     public val height: Int get() = bottom - top
 }
 
-public data class NinePatchCell(
-    public val source: IntRect,
-    public val dest: IntRect,
-    public val stretchy: Boolean,
-)
+public data class NinePatchCell(public val source: IntRect, public val dest: IntRect, public val stretchy: Boolean)

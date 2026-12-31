@@ -60,7 +60,10 @@ class MatrixTest {
     @Test
     fun `runner renders cells and contains failures`() {
         var now = 0L
-        val runner = MatrixRunner(clock = { now += 5; now })
+        val runner = MatrixRunner(clock = {
+            now += 5
+            now
+        })
         val configs = previewMatrix {
             locales(LocaleSpec.EN_US, LocaleSpec.AR_EG)
             darkModes(false, true)

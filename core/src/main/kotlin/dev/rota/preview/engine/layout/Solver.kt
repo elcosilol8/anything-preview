@@ -31,10 +31,7 @@ public enum class Strength(public val weight: Double) {
 public enum class Relation { EQ, GE, LE }
 
 /** Linear expression `Σ coefᵢ·varᵢ + constant` over solver variables. */
-public class LinExpr(
-    public val terms: Map<Int, Double>,
-    public val constant: Double = 0.0,
-) {
+public class LinExpr(public val terms: Map<Int, Double>, public val constant: Double = 0.0) {
     public operator fun plus(other: LinExpr): LinExpr {
         val merged = terms.toMutableMap()
         for ((variable, coef) in other.terms) {
@@ -45,8 +42,7 @@ public class LinExpr(
 
     public operator fun minus(other: LinExpr): LinExpr = plus(other.times(-1.0))
 
-    public operator fun times(scale: Double): LinExpr =
-        LinExpr(terms.mapValues { it.value * scale }, constant * scale)
+    public operator fun times(scale: Double): LinExpr = LinExpr(terms.mapValues { it.value * scale }, constant * scale)
 
     public operator fun plus(value: Double): LinExpr = LinExpr(terms, constant + value)
 
@@ -91,9 +87,9 @@ public data class SolveResult(
 ) {
     public fun value(variable: Int): Double = values[variable]
 
-    override fun equals(other: Any?): Boolean =
-        other is SolveResult && values.contentEquals(other.values) &&
-            unsatisfiedRequired == other.unsatisfiedRequired
+    override fun equals(other: Any?): Boolean = other is SolveResult &&
+        values.contentEquals(other.values) &&
+        unsatisfiedRequired == other.unsatisfiedRequired
 
     override fun hashCode(): Int = values.contentHashCode()
 }
@@ -106,12 +102,7 @@ public class WeightedSolver(public val variableCount: Int) {
         suggested[variable] = value
     }
 
-    public fun add(
-        expr: LinExpr,
-        relation: Relation,
-        strength: Strength,
-        label: String = "",
-    ): WeightedSolver {
+    public fun add(expr: LinExpr, relation: Relation, strength: Strength, label: String = ""): WeightedSolver {
         constraints += LinConstraint(expr, relation, strength, label)
         return this
     }
@@ -147,7 +138,8 @@ public class WeightedSolver(public val variableCount: Int) {
                 .maxByOrNull { it.violation(values) }
             val violatedSoft = soft
                 .filter {
-                    it.relation != Relation.EQ && it !in activeSoftIneq &&
+                    it.relation != Relation.EQ &&
+                        it !in activeSoftIneq &&
                         it.violation(values) > TOLERANCE
                 }
                 .maxByOrNull { it.violation(values) * it.strength.weight }
@@ -176,14 +168,12 @@ public class WeightedSolver(public val variableCount: Int) {
         }
     }
 
-    private fun LinConstraint.asEquality(): LinConstraint =
-        LinConstraint(expr, Relation.EQ, Strength.REQUIRED, label)
+    private fun LinConstraint.asEquality(): LinConstraint = LinConstraint(expr, Relation.EQ, Strength.REQUIRED, label)
 
-    private fun objective(values: DoubleArray, soft: List<LinConstraint>): Double =
-        soft.sumOf { constraint ->
-            val violation = constraint.violation(values)
-            constraint.strength.weight * violation * violation
-        }
+    private fun objective(values: DoubleArray, soft: List<LinConstraint>): Double = soft.sumOf { constraint ->
+        val violation = constraint.violation(values)
+        constraint.strength.weight * violation * violation
+    }
 
     /**
      * Minimizes the soft quadratic subject to hard equalities, via the KKT

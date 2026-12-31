@@ -31,9 +31,15 @@ public data class GraphicsLayerTransform(
     public val shape: Shape = RectangleShape,
 ) {
     public val isIdentity: Boolean
-        get() = scaleX == 1f && scaleY == 1f && alpha == 1f &&
-            translationX == 0f && translationY == 0f &&
-            rotationX == 0f && rotationY == 0f && rotationZ == 0f && !clip
+        get() = scaleX == 1f &&
+            scaleY == 1f &&
+            alpha == 1f &&
+            translationX == 0f &&
+            translationY == 0f &&
+            rotationX == 0f &&
+            rotationY == 0f &&
+            rotationZ == 0f &&
+            !clip
 
     /** Column-major 4x4 matrix for a layer of [size]. */
     public fun matrix(size: Size): FloatArray {
@@ -80,10 +86,7 @@ public data class GraphicsLayerTransform(
     }
 }
 
-public data class TransformOrigin(
-    public val pivotFractionX: Float,
-    public val pivotFractionY: Float,
-) {
+public data class TransformOrigin(public val pivotFractionX: Float, public val pivotFractionY: Float) {
     public companion object {
         public val Center: TransformOrigin = TransformOrigin(0.5f, 0.5f)
         public val TopLeft: TransformOrigin = TransformOrigin(0f, 0f)
@@ -142,9 +145,7 @@ public fun Modifier.graphicsLayer(
 public fun Modifier.graphicsLayerFrom(transform: () -> GraphicsLayerTransform): Modifier =
     this then GraphicsLayerModifier(transform)
 
-internal class GraphicsLayerModifier(
-    private val transform: () -> GraphicsLayerTransform,
-) : DrawModifier {
+internal class GraphicsLayerModifier(private val transform: () -> GraphicsLayerTransform) : DrawModifier {
     override fun ContentDrawScope.draw() {
         val layer = transform()
         if (layer.shadowElevation > 0f) {

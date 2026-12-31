@@ -7,32 +7,31 @@ package dev.rota.preview.engine.lang
  * return null so user extensions still get their chance.
  */
 
-internal fun Interpreter.stdlibMemberValue(receiver: Value, name: String): Value? =
-    when (name) {
-        "size" -> collectionSize(receiver)?.let { VInt(it) }
-        "length" -> when (receiver) {
-            is VString -> VInt(receiver.value.length)
-            is VHost -> (receiver.host as? StringBuilder)?.let { VInt(it.length) }
-            else -> null
-        }
-        "indices" -> collectionSize(receiver)?.let { VRange(0, (it - 1).toLong()) }
-        "lastIndex" -> collectionSize(receiver)?.let { VInt(it - 1) }
-        "keys" -> (receiver as? VMap)?.let { VSet(it.entries.keys.toMutableSet(), mutable = false) }
-        "values" -> (receiver as? VMap)?.let { VList(it.entries.values.toMutableList(), mutable = false) }
-        "entries" -> (receiver as? VMap)?.let { map ->
-            VSet(
-                map.entries.entries.map { (k, v) -> makePair(listOf(k, v), LangSpan.NONE) }
-                    .toMutableSet(),
-                mutable = false,
-            )
-        }
-        "first" -> (receiver as? VRange)?.let { rangeBound(it, first = true) }
-        "last" -> (receiver as? VRange)?.let { rangeBound(it, first = false) }
-        "step" -> (receiver as? VRange)?.let { VInt(it.step.toInt()) }
-        "code" -> (receiver as? VChar)?.let { VInt(it.value.code) }
-        "isInitialized" -> null
+internal fun Interpreter.stdlibMemberValue(receiver: Value, name: String): Value? = when (name) {
+    "size" -> collectionSize(receiver)?.let { VInt(it) }
+    "length" -> when (receiver) {
+        is VString -> VInt(receiver.value.length)
+        is VHost -> (receiver.host as? StringBuilder)?.let { VInt(it.length) }
         else -> null
     }
+    "indices" -> collectionSize(receiver)?.let { VRange(0, (it - 1).toLong()) }
+    "lastIndex" -> collectionSize(receiver)?.let { VInt(it - 1) }
+    "keys" -> (receiver as? VMap)?.let { VSet(it.entries.keys.toMutableSet(), mutable = false) }
+    "values" -> (receiver as? VMap)?.let { VList(it.entries.values.toMutableList(), mutable = false) }
+    "entries" -> (receiver as? VMap)?.let { map ->
+        VSet(
+            map.entries.entries.map { (k, v) -> makePair(listOf(k, v), LangSpan.NONE) }
+                .toMutableSet(),
+            mutable = false,
+        )
+    }
+    "first" -> (receiver as? VRange)?.let { rangeBound(it, first = true) }
+    "last" -> (receiver as? VRange)?.let { rangeBound(it, first = false) }
+    "step" -> (receiver as? VRange)?.let { VInt(it.step.toInt()) }
+    "code" -> (receiver as? VChar)?.let { VInt(it.value.code) }
+    "isInitialized" -> null
+    else -> null
+}
 
 private fun rangeBound(range: VRange, first: Boolean): Value {
     val raw = if (first) range.start else range.endInclusive
@@ -104,18 +103,14 @@ private fun Interpreter.scopeFunction(
     }
 }
 
-private fun Interpreter.anyMember(
-    receiver: Value,
-    name: String,
-    args: List<EvaluatedArg>,
-    span: LangSpan,
-): Value? = when (name) {
-    "toString" -> VString(renderValue(receiver))
-    "hashCode" -> VInt(valueHash(receiver))
-    "equals" -> VBool(valuesEqual(receiver, args.firstOrNull()?.value ?: VNull))
-    "to" -> makePair(listOf(receiver, args.firstOrNull()?.value ?: VNull), span)
-    else -> null
-}
+private fun Interpreter.anyMember(receiver: Value, name: String, args: List<EvaluatedArg>, span: LangSpan): Value? =
+    when (name) {
+        "toString" -> VString(renderValue(receiver))
+        "hashCode" -> VInt(valueHash(receiver))
+        "equals" -> VBool(valuesEqual(receiver, args.firstOrNull()?.value ?: VNull))
+        "to" -> makePair(listOf(receiver, args.firstOrNull()?.value ?: VNull), span)
+        else -> null
+    }
 
 private fun argString(args: List<EvaluatedArg>, index: Int): String =
     (args.getOrNull(index)?.value as? VString)?.value ?: ""
@@ -220,18 +215,16 @@ private fun stringSubstring(s: String, args: List<EvaluatedArg>): Value {
     }
 }
 
-private fun padChar(args: List<EvaluatedArg>): Char =
-    (args.getOrNull(1)?.value as? VChar)?.value ?: ' '
+private fun padChar(args: List<EvaluatedArg>): Char = (args.getOrNull(1)?.value as? VChar)?.value ?: ' '
 
-private fun parseNumber(s: String, span: LangSpan, convert: (String) -> Value): Value =
-    try {
-        convert(s.trim())
-    } catch (error: NumberFormatException) {
-        throw LangThrow(
-            exceptionValue("NumberFormatException", listOf(VString(error.message ?: s))),
-            span,
-        )
-    }
+private fun parseNumber(s: String, span: LangSpan, convert: (String) -> Value): Value = try {
+    convert(s.trim())
+} catch (error: NumberFormatException) {
+    throw LangThrow(
+        exceptionValue("NumberFormatException", listOf(VString(error.message ?: s))),
+        span,
+    )
+}
 
 private fun Interpreter.stringFilter(s: String, args: List<EvaluatedArg>, span: LangSpan): Value {
     val lambda = args.first().value
@@ -244,12 +237,7 @@ private fun Interpreter.stringMap(s: String, args: List<EvaluatedArg>, span: Lan
     return VList(mapped.toMutableList(), mutable = false)
 }
 
-private fun Interpreter.stringAnyAll(
-    s: String,
-    args: List<EvaluatedArg>,
-    span: LangSpan,
-    any: Boolean,
-): Value {
+private fun Interpreter.stringAnyAll(s: String, args: List<EvaluatedArg>, span: LangSpan, any: Boolean): Value {
     if (args.isEmpty()) return VBool(if (any) s.isNotEmpty() else true)
     val lambda = args.first().value
     val result = if (any) {
@@ -291,12 +279,7 @@ internal fun noSuchElement(span: LangSpan): LangThrow = LangThrow(
     span,
 )
 
-private fun Interpreter.charMember(
-    receiver: VChar,
-    name: String,
-    args: List<EvaluatedArg>,
-    span: LangSpan,
-): Value? {
+private fun Interpreter.charMember(receiver: VChar, name: String, args: List<EvaluatedArg>, span: LangSpan): Value? {
     val c = receiver.value
     return when (name) {
         "isDigit" -> VBool(c.isDigit())
@@ -319,16 +302,14 @@ private fun Interpreter.charMember(
 
 private fun charMinus(c: Char, args: List<EvaluatedArg>): Value {
     val other = args.firstOrNull()?.value
-    return if (other is VChar) VInt(c.code - other.value.code)
-    else VChar((c.code - (other?.asLong() ?: 0)).toInt().toChar())
+    return if (other is VChar) {
+        VInt(c.code - other.value.code)
+    } else {
+        VChar((c.code - (other?.asLong() ?: 0)).toInt().toChar())
+    }
 }
 
-private fun boolMember(
-    receiver: VBool,
-    name: String,
-    args: List<EvaluatedArg>,
-    span: LangSpan,
-): Value? {
+private fun boolMember(receiver: VBool, name: String, args: List<EvaluatedArg>, span: LangSpan): Value? {
     val other = (args.firstOrNull()?.value as? VBool)?.value ?: false
     return when (name) {
         "not" -> VBool(!receiver.value)
@@ -340,39 +321,35 @@ private fun boolMember(
     }
 }
 
-private fun Interpreter.numberMember(
-    receiver: Value,
-    name: String,
-    args: List<EvaluatedArg>,
-    span: LangSpan,
-): Value? = when (name) {
-    "toInt" -> VInt(receiver.asDouble().toInt())
-    "toLong" -> VLong(receiver.asDouble().toLong())
-    "toDouble" -> VDouble(receiver.asDouble())
-    "toFloat" -> VFloat(receiver.asDouble().toFloat())
-    "toChar" -> VChar(receiver.asLong().toInt().toChar())
-    "toString" -> VString(renderValue(receiver))
-    "unaryMinus" -> negateNumber(receiver)
-    "unaryPlus" -> receiver
-    "inc" -> shiftNumber(receiver, 1)
-    "dec" -> shiftNumber(receiver, -1)
-    "compareTo" -> VInt(receiver.asDouble().compareTo(args.first().value.asDouble()))
-    "coerceAtLeast" -> coerce(receiver, args.first().value, atLeast = true)
-    "coerceAtMost" -> coerce(receiver, args.first().value, atLeast = false)
-    "coerceIn" -> coerceIn(receiver, args)
-    "until" -> VRange(receiver.asLong(), args.first().value.asLong() - 1)
-    "downTo" -> VRange(receiver.asLong(), args.first().value.asLong(), step = -1)
-    "rangeTo" -> VRange(receiver.asLong(), args.first().value.asLong())
-    "rangeUntil" -> VRange(receiver.asLong(), args.first().value.asLong() - 1)
-    "shl" -> VInt(receiver.asLong().toInt() shl args.first().value.asLong().toInt())
-    "shr" -> VInt(receiver.asLong().toInt() shr args.first().value.asLong().toInt())
-    "ushr" -> VInt(receiver.asLong().toInt() ushr args.first().value.asLong().toInt())
-    "and" -> VInt(receiver.asLong().toInt() and args.first().value.asLong().toInt())
-    "or" -> VInt(receiver.asLong().toInt() or args.first().value.asLong().toInt())
-    "xor" -> VInt(receiver.asLong().toInt() xor args.first().value.asLong().toInt())
-    "inv" -> VInt(receiver.asLong().toInt().inv())
-    else -> null
-}
+private fun Interpreter.numberMember(receiver: Value, name: String, args: List<EvaluatedArg>, span: LangSpan): Value? =
+    when (name) {
+        "toInt" -> VInt(receiver.asDouble().toInt())
+        "toLong" -> VLong(receiver.asDouble().toLong())
+        "toDouble" -> VDouble(receiver.asDouble())
+        "toFloat" -> VFloat(receiver.asDouble().toFloat())
+        "toChar" -> VChar(receiver.asLong().toInt().toChar())
+        "toString" -> VString(renderValue(receiver))
+        "unaryMinus" -> negateNumber(receiver)
+        "unaryPlus" -> receiver
+        "inc" -> shiftNumber(receiver, 1)
+        "dec" -> shiftNumber(receiver, -1)
+        "compareTo" -> VInt(receiver.asDouble().compareTo(args.first().value.asDouble()))
+        "coerceAtLeast" -> coerce(receiver, args.first().value, atLeast = true)
+        "coerceAtMost" -> coerce(receiver, args.first().value, atLeast = false)
+        "coerceIn" -> coerceIn(receiver, args)
+        "until" -> VRange(receiver.asLong(), args.first().value.asLong() - 1)
+        "downTo" -> VRange(receiver.asLong(), args.first().value.asLong(), step = -1)
+        "rangeTo" -> VRange(receiver.asLong(), args.first().value.asLong())
+        "rangeUntil" -> VRange(receiver.asLong(), args.first().value.asLong() - 1)
+        "shl" -> VInt(receiver.asLong().toInt() shl args.first().value.asLong().toInt())
+        "shr" -> VInt(receiver.asLong().toInt() shr args.first().value.asLong().toInt())
+        "ushr" -> VInt(receiver.asLong().toInt() ushr args.first().value.asLong().toInt())
+        "and" -> VInt(receiver.asLong().toInt() and args.first().value.asLong().toInt())
+        "or" -> VInt(receiver.asLong().toInt() or args.first().value.asLong().toInt())
+        "xor" -> VInt(receiver.asLong().toInt() xor args.first().value.asLong().toInt())
+        "inv" -> VInt(receiver.asLong().toInt().inv())
+        else -> null
+    }
 
 private fun negateNumber(value: Value): Value = when (value) {
     is VInt -> VInt(-value.value)
@@ -409,41 +386,32 @@ private fun coerceIn(value: Value, args: List<EvaluatedArg>): Value {
     return coerce(coerce(value, min, atLeast = true), max, atLeast = false)
 }
 
-private fun Interpreter.rangeMember(
-    receiver: VRange,
-    name: String,
-    args: List<EvaluatedArg>,
-    span: LangSpan,
-): Value? = when (name) {
-    "step" -> {
-        val step = args.first().value.asLong()
-        if (step <= 0) {
-            throw LangThrow(
-                exceptionValue("IllegalArgumentException", listOf(VString("step must be positive"))),
-                span,
-            )
+private fun Interpreter.rangeMember(receiver: VRange, name: String, args: List<EvaluatedArg>, span: LangSpan): Value? =
+    when (name) {
+        "step" -> {
+            val step = args.first().value.asLong()
+            if (step <= 0) {
+                throw LangThrow(
+                    exceptionValue("IllegalArgumentException", listOf(VString("step must be positive"))),
+                    span,
+                )
+            }
+            receiver.copy(step = if (receiver.step < 0) -step else step)
         }
-        receiver.copy(step = if (receiver.step < 0) -step else step)
+        "contains" -> VBool(receiver.contains(args.first().value.asLong()))
+        "isEmpty" -> VBool(receiver.toList().isEmpty())
+        "count" -> VInt(receiver.toList().size)
+        "reversed" -> receiver.copy(
+            start = receiver.endInclusive,
+            endInclusive = receiver.start,
+            step = -receiver.step,
+        )
+        "first" -> rangeBound(receiver, first = true)
+        "last" -> rangeBound(receiver, first = false)
+        else -> null
     }
-    "contains" -> VBool(receiver.contains(args.first().value.asLong()))
-    "isEmpty" -> VBool(receiver.toList().isEmpty())
-    "count" -> VInt(receiver.toList().size)
-    "reversed" -> receiver.copy(
-        start = receiver.endInclusive,
-        endInclusive = receiver.start,
-        step = -receiver.step,
-    )
-    "first" -> rangeBound(receiver, first = true)
-    "last" -> rangeBound(receiver, first = false)
-    else -> null
-}
 
-private fun Interpreter.hostMember(
-    receiver: VHost,
-    name: String,
-    args: List<EvaluatedArg>,
-    span: LangSpan,
-): Value? {
+private fun Interpreter.hostMember(receiver: VHost, name: String, args: List<EvaluatedArg>, span: LangSpan): Value? {
     val builder = receiver.host as? StringBuilder ?: return null
     return when (name) {
         "append" -> {

@@ -24,12 +24,7 @@ internal fun Interpreter.evalMember(expr: MemberExpr, env: Env): Value {
         )
 }
 
-internal fun Interpreter.memberValueOrNull(
-    receiver: Value,
-    name: String,
-    env: Env,
-    span: LangSpan,
-): Value? {
+internal fun Interpreter.memberValueOrNull(receiver: Value, name: String, env: Env, span: LangSpan): Value? {
     when (receiver) {
         is VObject -> objectMember(receiver, name, env, span)?.let { return it }
         is VClassRef -> classMember(receiver.klass, name, env, span)?.let { return it }
@@ -63,12 +58,7 @@ internal fun Interpreter.memberValueOrNull(
     return stdlibMemberFunction(receiver, name)
 }
 
-private fun Interpreter.objectMember(
-    obj: VObject,
-    name: String,
-    env: Env,
-    span: LangSpan,
-): Value? {
+private fun Interpreter.objectMember(obj: VObject, name: String, env: Env, span: LangSpan): Value? {
     val delegate = obj.fields[DELEGATE_PREFIX + name]
     if (delegate != null) return callDelegate(delegate, "getValue", obj, name, null, span)
     for (klass in hierarchy(obj.klass)) {
@@ -95,12 +85,7 @@ private fun Interpreter.objectMember(
     return null
 }
 
-private fun Interpreter.readProperty(
-    obj: VObject,
-    owner: LangClass,
-    property: PropertyDecl,
-    span: LangSpan,
-): Value {
+private fun Interpreter.readProperty(obj: VObject, owner: LangClass, property: PropertyDecl, span: LangSpan): Value {
     val scope = globalEnv(owner.file).withReceiver(obj)
     return when {
         property.getterExpr != null -> eval(property.getterExpr, scope)
@@ -140,12 +125,7 @@ internal fun Interpreter.resolveNested(owner: LangClass, decl: ClassDecl): LangC
     return klass
 }
 
-private fun Interpreter.classMember(
-    klass: LangClass,
-    name: String,
-    env: Env,
-    span: LangSpan,
-): Value? {
+private fun Interpreter.classMember(klass: LangClass, name: String, env: Env, span: LangSpan): Value? {
     if (klass.kind == ClassKind.ENUM) {
         enumInstances(klass)[name]?.let { return it }
         when (name) {
@@ -287,10 +267,7 @@ private fun Interpreter.delegatedMethodCall(
     return null
 }
 
-internal fun Interpreter.pickOverloadOrNull(
-    candidates: List<FunDecl>,
-    args: List<EvaluatedArg>,
-): FunDecl? {
+internal fun Interpreter.pickOverloadOrNull(candidates: List<FunDecl>, args: List<EvaluatedArg>): FunDecl? {
     var best: FunDecl? = null
     var bestScore = Int.MIN_VALUE
     for (candidate in candidates) {
@@ -309,12 +286,7 @@ internal fun Interpreter.evalIndex(expr: IndexExpr, env: Env): Value {
     return indexGet(receiver, indices, env, expr.span)
 }
 
-internal fun Interpreter.indexGet(
-    receiver: Value,
-    indices: List<Value>,
-    env: Env,
-    span: LangSpan,
-): Value {
+internal fun Interpreter.indexGet(receiver: Value, indices: List<Value>, env: Env, span: LangSpan): Value {
     if (receiver is VObject) {
         val args = indices.map { EvaluatedArg(null, it, false) }
         memberCallOrNull(receiver, "get", args, env, span)?.let { return it }
@@ -363,13 +335,7 @@ internal fun Interpreter.assign(target: Expr, op: String, value: Value, env: Env
     }
 }
 
-private fun Interpreter.compoundValue(
-    current: Value,
-    op: String,
-    value: Value,
-    env: Env,
-    span: LangSpan,
-): Value {
+private fun Interpreter.compoundValue(current: Value, op: String, value: Value, env: Env, span: LangSpan): Value {
     if (op == "+=" && current is VList && value !is VList && value !is VSet) {
         current.items += value
         return current
@@ -419,12 +385,7 @@ private fun Interpreter.assignMember(target: MemberExpr, value: Value, env: Env,
     throw LangRuntimeException("cannot assign '${target.name}' on ${receiver.typeName}", span)
 }
 
-internal fun Interpreter.setObjectMember(
-    obj: VObject,
-    name: String,
-    value: Value,
-    span: LangSpan,
-): Boolean {
+internal fun Interpreter.setObjectMember(obj: VObject, name: String, value: Value, span: LangSpan): Boolean {
     val delegate = obj.fields[DELEGATE_PREFIX + name]
     if (delegate != null) {
         callDelegate(delegate, "setValue", obj, name, value, span)
@@ -486,12 +447,7 @@ private fun Interpreter.assignIndex(target: IndexExpr, value: Value, env: Env, s
 }
 
 /** Synthesized data-class members: `copy(...)` and `componentN()`. */
-internal fun Interpreter.dataClassCall(
-    obj: VObject,
-    name: String,
-    args: List<EvaluatedArg>,
-    span: LangSpan,
-): Value? {
+internal fun Interpreter.dataClassCall(obj: VObject, name: String, args: List<EvaluatedArg>, span: LangSpan): Value? {
     val props = obj.klass.ctorParams.filter { it.isProperty }
     if (name.startsWith("component")) {
         val index = name.removePrefix("component").toIntOrNull()?.minus(1) ?: return null

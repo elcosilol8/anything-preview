@@ -187,8 +187,7 @@ public object Colors {
     public fun green(argb: Int): Int = (argb shr 8) and 0xFF
     public fun blue(argb: Int): Int = argb and 0xFF
 
-    public fun withAlpha(argb: Int, alpha: Int): Int =
-        (alpha.coerceIn(0, 255) shl 24) or (argb and 0x00FFFFFF)
+    public fun withAlpha(argb: Int, alpha: Int): Int = (alpha.coerceIn(0, 255) shl 24) or (argb and 0x00FFFFFF)
 
     public fun format(argb: Int): String = "#%08X".format(argb)
 

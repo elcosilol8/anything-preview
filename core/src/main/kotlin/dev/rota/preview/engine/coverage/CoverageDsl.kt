@@ -98,10 +98,7 @@ public class LibrarySurfaceBuilder(public val library: LibraryRef) {
 }
 
 @CoverageDslMarker
-public class TagSurfaceBuilder(
-    private val library: LibraryRef,
-    private val tag: String,
-) {
+public class TagSurfaceBuilder(private val library: LibraryRef, private val tag: String) {
     internal val entries: MutableList<SurfaceEntry> = mutableListOf()
 
     public fun attribute(name: String, detail: String = "", block: AttributeSurfaceBuilder.() -> Unit = {}) {
@@ -113,10 +110,7 @@ public class TagSurfaceBuilder(
 }
 
 @CoverageDslMarker
-public class AttributeSurfaceBuilder(
-    private val library: LibraryRef,
-    private val attributeOwner: String,
-) {
+public class AttributeSurfaceBuilder(private val library: LibraryRef, private val attributeOwner: String) {
     internal val entries: MutableList<SurfaceEntry> = mutableListOf()
 
     public fun enumValue(name: String) {
@@ -129,10 +123,7 @@ public class AttributeSurfaceBuilder(
 }
 
 @CoverageDslMarker
-public class FunctionSurfaceBuilder(
-    private val library: LibraryRef,
-    private val functionOwner: String,
-) {
+public class FunctionSurfaceBuilder(private val library: LibraryRef, private val functionOwner: String) {
     internal val entries: MutableList<SurfaceEntry> = mutableListOf()
 
     public fun parameter(name: String, detail: String = "") {

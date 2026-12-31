@@ -2,9 +2,9 @@ package dev.rota.preview.engine.runtime
 
 import java.util.PriorityQueue
 import kotlin.coroutines.Continuation
-import kotlin.coroutines.resume
 import kotlin.coroutines.intrinsics.COROUTINE_SUSPENDED
 import kotlin.coroutines.intrinsics.startCoroutineUninterceptedOrReturn
+import kotlin.coroutines.resume
 import kotlin.coroutines.suspendCoroutine
 
 /**
@@ -13,17 +13,11 @@ import kotlin.coroutines.suspendCoroutine
  * `seek(t)`: the same advance sequence always produces the same frames.
  * Frame callbacks run on a fixed frame grid (default 60 fps).
  */
-public class VirtualClock(
-    public val frameMillis: Long = DEFAULT_FRAME_MILLIS,
-) {
+public class VirtualClock(public val frameMillis: Long = DEFAULT_FRAME_MILLIS) {
     public var currentTimeMillis: Long = 0L
         private set
 
-    private data class Task(
-        val atMillis: Long,
-        val sequence: Long,
-        val action: () -> Unit,
-    )
+    private data class Task(val atMillis: Long, val sequence: Long, val action: () -> Unit)
 
     private val tasks = PriorityQueue<Task>(compareBy<Task> { it.atMillis }.thenBy { it.sequence })
     private var sequence: Long = 0
@@ -123,9 +117,7 @@ public class VirtualClock(
 }
 
 /** A cancellable unit of effect work running on the virtual clock. */
-public class EffectJob internal constructor(
-    private val onCancel: () -> Unit,
-) {
+public class EffectJob internal constructor(private val onCancel: () -> Unit) {
     public var isCancelled: Boolean = false
         private set
 
@@ -146,9 +138,7 @@ public class EffectJob internal constructor(
  * whose `delay`/`withFrameMillis` suspend on the [VirtualClock].
  * Cancellation is cooperative and checked at suspension points.
  */
-public class EffectScope internal constructor(
-    public val clock: VirtualClock,
-) {
+public class EffectScope internal constructor(public val clock: VirtualClock) {
     private val jobs = mutableListOf<EffectJob>()
     private var cancelled: Boolean = false
 

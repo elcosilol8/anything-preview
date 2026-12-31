@@ -28,25 +28,16 @@ public sealed interface SimEvent {
     public val tick: Long
     public val nodeId: String?
 
-    public data class FocusChanged(
-        override val tick: Long,
-        public val fromId: String?,
-        override val nodeId: String?,
-    ) : SimEvent
+    public data class FocusChanged(override val tick: Long, public val fromId: String?, override val nodeId: String?) :
+        SimEvent
 
     public data class Clicked(override val tick: Long, override val nodeId: String) : SimEvent
     public data class LongClicked(override val tick: Long, override val nodeId: String) : SimEvent
-    public data class Toggled(
-        override val tick: Long,
-        override val nodeId: String,
-        public val checked: Boolean,
-    ) : SimEvent
+    public data class Toggled(override val tick: Long, override val nodeId: String, public val checked: Boolean) :
+        SimEvent
 
-    public data class TextChanged(
-        override val tick: Long,
-        override val nodeId: String,
-        public val text: String,
-    ) : SimEvent
+    public data class TextChanged(override val tick: Long, override val nodeId: String, public val text: String) :
+        SimEvent
 
     public data class Scrolled(
         override val tick: Long,
@@ -67,11 +58,8 @@ public sealed interface SimEvent {
         public val expanded: Boolean,
     ) : SimEvent
 
-    public data class Announced(
-        override val tick: Long,
-        override val nodeId: String?,
-        public val message: String,
-    ) : SimEvent
+    public data class Announced(override val tick: Long, override val nodeId: String?, public val message: String) :
+        SimEvent
 
     public data class Rejected(
         override val tick: Long,
@@ -89,10 +77,7 @@ public sealed interface SimResult {
     public val isOk: Boolean get() = this is Ok
 }
 
-public class InteractionSimulator(
-    initialRoot: SemanticsNode,
-    public val rtl: Boolean = false,
-) {
+public class InteractionSimulator(initialRoot: SemanticsNode, public val rtl: Boolean = false) {
     public var root: SemanticsNode = initialRoot
         internal set
 

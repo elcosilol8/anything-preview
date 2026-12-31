@@ -29,29 +29,27 @@ public class MatrixRunner(
     private val keepBuffers: Boolean = true,
 ) {
     /** Renders every config; a failing cell is a result, not a crash. */
-    public fun run(
-        configs: List<PreviewConfig>,
-        render: (PreviewConfig) -> ArgbBuffer,
-    ): List<CellResult> = configs.map { config ->
-        val started = clock()
-        try {
-            val buffer = render(config)
-            CellResult(
-                config = config,
-                buffer = if (keepBuffers) buffer else null,
-                checksum = buffer.checksum(),
-                renderMillis = clock() - started,
-            )
-        } catch (error: Throwable) {
-            CellResult(
-                config = config,
-                buffer = null,
-                checksum = 0L,
-                renderMillis = clock() - started,
-                error = error.message ?: error::class.simpleName ?: "render failed",
-            )
+    public fun run(configs: List<PreviewConfig>, render: (PreviewConfig) -> ArgbBuffer): List<CellResult> =
+        configs.map { config ->
+            val started = clock()
+            try {
+                val buffer = render(config)
+                CellResult(
+                    config = config,
+                    buffer = if (keepBuffers) buffer else null,
+                    checksum = buffer.checksum(),
+                    renderMillis = clock() - started,
+                )
+            } catch (error: Throwable) {
+                CellResult(
+                    config = config,
+                    buffer = null,
+                    checksum = 0L,
+                    renderMillis = clock() - started,
+                    error = error.message ?: error::class.simpleName ?: "render failed",
+                )
+            }
         }
-    }
 }
 
 /** Diff between two cells of the same matrix (same size required). */
@@ -86,15 +84,12 @@ public fun diffCells(a: CellResult, b: CellResult, tolerance: Int = 0): CellDiff
  * (e.g. locale change with no localized strings) collapse into one group,
  * which is exactly the kind of surprise a matrix exists to surface.
  */
-public fun groupIdentical(cells: List<CellResult>): Map<Long, List<String>> =
-    cells.filter { it.succeeded }
-        .groupBy { it.checksum }
-        .mapValues { (_, group) -> group.map { it.name } }
+public fun groupIdentical(cells: List<CellResult>): Map<Long, List<String>> = cells.filter { it.succeeded }
+    .groupBy { it.checksum }
+    .mapValues { (_, group) -> group.map { it.name } }
 
 /** Baseline: cell name -> expected checksum (+ optional pixel tolerance). */
-public data class MatrixBaseline(
-    public val checksums: Map<String, Long>,
-) {
+public data class MatrixBaseline(public val checksums: Map<String, Long>) {
     public companion object {
         public fun fromCells(cells: List<CellResult>): MatrixBaseline =
             MatrixBaseline(cells.filter { it.succeeded }.associate { it.name to it.checksum })
@@ -114,8 +109,7 @@ public data class MatrixBaseline(
         }
     }
 
-    public fun render(): String =
-        checksums.entries.sortedBy { it.key }.joinToString("\n") { "${it.key}=${it.value}" }
+    public fun render(): String = checksums.entries.sortedBy { it.key }.joinToString("\n") { "${it.key}=${it.value}" }
 }
 
 public enum class CellVerdict { UNCHANGED, CHANGED, NEW, MISSING, FAILED }
@@ -126,15 +120,13 @@ public data class RegressionEntry(
     public val detail: String = "",
 )
 
-public data class RegressionReport(
-    public val entries: List<RegressionEntry>,
-    public val totalRenderMillis: Long,
-) {
+public data class RegressionReport(public val entries: List<RegressionEntry>, public val totalRenderMillis: Long) {
     public val changed: List<RegressionEntry>
         get() = entries.filter { it.verdict == CellVerdict.CHANGED }
     public val failed: List<RegressionEntry>
         get() = entries.filter { it.verdict == CellVerdict.FAILED }
-    public val passed: Boolean get() = changed.isEmpty() && failed.isEmpty() &&
+    public val passed: Boolean get() = changed.isEmpty() &&
+        failed.isEmpty() &&
         entries.none { it.verdict == CellVerdict.MISSING }
 
     public fun renderMarkdown(): String {
@@ -191,9 +183,8 @@ public data class MatrixSummary(
     public val slowestCell: String?,
     public val slowestMillis: Long,
 ) {
-    public fun render(): String =
-        "cells=$cells ok=$succeeded failed=$failed distinct=$distinctRenders " +
-            "total=${totalMillis}ms slowest=$slowestCell (${slowestMillis}ms)"
+    public fun render(): String = "cells=$cells ok=$succeeded failed=$failed distinct=$distinctRenders " +
+        "total=${totalMillis}ms slowest=$slowestCell (${slowestMillis}ms)"
 }
 
 public fun summarize(cells: List<CellResult>): MatrixSummary {

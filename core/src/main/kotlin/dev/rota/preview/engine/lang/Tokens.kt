@@ -54,15 +54,13 @@ public sealed interface StringPart {
     public data class Embedded(public val source: String) : StringPart
 }
 
-public class LangParseException(message: String, public val span: LangSpan) :
-    RuntimeException("$span: $message")
+public class LangParseException(message: String, public val span: LangSpan) : RuntimeException("$span: $message")
 
 public class LangRuntimeException(message: String, public val span: LangSpan = LangSpan.NONE) :
     RuntimeException(if (span == LangSpan.NONE) message else "$span: $message")
 
 /** Thrown by interpreted `throw`; carries the interpreted exception value. */
-public class LangThrow(public val value: Value, span: LangSpan) :
-    RuntimeException("uncaught throw at $span")
+public class LangThrow(public val value: Value, span: LangSpan) : RuntimeException("uncaught throw at $span")
 
 internal val HARD_KEYWORDS: Set<String> = setOf(
     "as", "break", "class", "continue", "do", "else", "false", "for", "fun",

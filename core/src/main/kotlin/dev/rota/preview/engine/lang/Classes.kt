@@ -42,32 +42,23 @@ public class LangClass(
     public fun nestedClass(name: String): ClassDecl? =
         members.filterIsInstance<ClassDecl>().firstOrNull { it.name == name }
 
-    public fun companion(): ClassDecl? =
-        members.filterIsInstance<ClassDecl>()
-            .firstOrNull { it.kind == ClassKind.OBJECT && "companion" in it.modifiers }
+    public fun companion(): ClassDecl? = members.filterIsInstance<ClassDecl>()
+        .firstOrNull { it.kind == ClassKind.OBJECT && "companion" in it.modifiers }
 
     override fun toString(): String = "class $qualifiedName"
 }
 
 /** One top-level (or extension) function plus the file it was declared in. */
-internal class TopFunction(
-    val decl: FunDecl,
-    val file: LangFile,
-    val owner: LangClass? = null,
-)
+internal class TopFunction(val decl: FunDecl, val file: LangFile, val owner: LangClass? = null)
 
 /** One top-level property; initialized lazily on first read. */
-internal class TopProperty(
-    val decl: PropertyDecl,
-    val file: LangFile,
-) {
+internal class TopProperty(val decl: PropertyDecl, val file: LangFile) {
     var value: Value? = null
     var delegateValue: Value? = null
     var initializing: Boolean = false
 }
 
-internal fun nativeParam(name: String, type: String): Param =
-    Param(name, TypeRef(type), null, isProperty = true)
+internal fun nativeParam(name: String, type: String): Param = Param(name, TypeRef(type), null, isProperty = true)
 
 /** Builds the native class table: exceptions, Pair/Triple, builders. */
 internal fun nativeClasses(): List<LangClass> {

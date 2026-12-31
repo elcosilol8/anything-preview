@@ -136,8 +136,10 @@ internal fun Interpreter.valueIs(value: Value, type: TypeRef): Boolean {
 internal fun Interpreter.isThrowable(value: Value): Boolean {
     if (value !is VObject) return false
     val throwable = resolveClass("Throwable", null) ?: return false
-    return isSubclass(value.klass, throwable) || value.klass.name in EXCEPTION_NAMES ||
-        value.klass.name == "Exception" || value.klass.name == "Throwable"
+    return isSubclass(value.klass, throwable) ||
+        value.klass.name in EXCEPTION_NAMES ||
+        value.klass.name == "Exception" ||
+        value.klass.name == "Throwable"
 }
 
 /** Inferred static-ish type of a value, for diagnostics and overloads. */

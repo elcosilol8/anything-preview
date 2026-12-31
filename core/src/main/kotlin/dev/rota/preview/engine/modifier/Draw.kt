@@ -1,3 +1,5 @@
+@file:Suppress("ktlint:standard:function-naming") // Compose-style PascalCase API names
+
 package dev.rota.preview.engine.modifier
 
 import dev.rota.preview.engine.runtime.Color
@@ -61,17 +63,11 @@ public sealed interface DisplayOp {
         public val fontSizePx: Float,
     ) : DisplayOp
 
-    public data class ClipOp(
-        public val shape: Shape,
-        public val bounds: Rect,
-    ) : DisplayOp
+    public data class ClipOp(public val shape: Shape, public val bounds: Rect) : DisplayOp
 
     public data object ClipEndOp : DisplayOp
 
-    public data class LayerOp(
-        public val alpha: Float,
-        public val transform: GraphicsLayerTransform,
-    ) : DisplayOp
+    public data class LayerOp(public val alpha: Float, public val transform: GraphicsLayerTransform) : DisplayOp
 
     public data object LayerEndOp : DisplayOp
 
@@ -89,17 +85,11 @@ public sealed interface PathCommand {
     public data class MoveTo(public val point: Offset) : PathCommand
     public data class LineTo(public val point: Offset) : PathCommand
     public data class QuadraticTo(public val control: Offset, public val end: Offset) : PathCommand
-    public data class CubicTo(
-        public val control1: Offset,
-        public val control2: Offset,
-        public val end: Offset,
-    ) : PathCommand
+    public data class CubicTo(public val control1: Offset, public val control2: Offset, public val end: Offset) :
+        PathCommand
 
-    public data class ArcTo(
-        public val rect: Rect,
-        public val startAngle: Float,
-        public val sweepAngle: Float,
-    ) : PathCommand
+    public data class ArcTo(public val rect: Rect, public val startAngle: Float, public val sweepAngle: Float) :
+        PathCommand
 
     public data object Close : PathCommand
 }
@@ -156,10 +146,7 @@ public sealed interface Brush {
         public val radius: Float,
     ) : Brush
 
-    public data class SweepGradient(
-        public val colors: List<Color>,
-        public val center: Offset,
-    ) : Brush
+    public data class SweepGradient(public val colors: List<Color>, public val center: Offset) : Brush
 
     public companion object {
         public fun linearGradient(
@@ -204,8 +191,7 @@ public sealed interface Shape {
     }
 
     public data object Circle : Shape {
-        override fun outline(size: Size): Outline =
-            Outline.Rounded(Rect(Offset.Zero, size), size.minDimension / 2f)
+        override fun outline(size: Size): Outline = Outline.Rounded(Rect(Offset.Zero, size), size.minDimension / 2f)
     }
 
     public data class CutCorner(public val radius: Dp) : Shape {
@@ -268,13 +254,7 @@ public interface DrawScope {
         style: DrawStyle = DrawStyle.Fill,
     )
 
-    public fun drawLine(
-        brush: Brush,
-        start: Offset,
-        end: Offset,
-        strokeWidth: Float = 1f,
-        alpha: Float = 1f,
-    )
+    public fun drawLine(brush: Brush, start: Offset, end: Offset, strokeWidth: Float = 1f, alpha: Float = 1f)
 
     public fun drawPath(
         commands: List<PathCommand>,
@@ -329,13 +309,7 @@ internal class RecordingDrawScope(
         ops += DisplayOp.ContentOp
     }
 
-    override fun drawRect(
-        brush: Brush,
-        topLeft: Offset,
-        size: Size,
-        alpha: Float,
-        style: DrawStyle,
-    ) {
+    override fun drawRect(brush: Brush, topLeft: Offset, size: Size, alpha: Float, style: DrawStyle) {
         ops += DisplayOp.RectOp(Rect(topLeft, size), brush, alpha, style)
     }
 
@@ -350,32 +324,15 @@ internal class RecordingDrawScope(
         ops += DisplayOp.RoundRectOp(Rect(topLeft, size), cornerRadius, brush, alpha, style)
     }
 
-    override fun drawCircle(
-        brush: Brush,
-        radius: Float,
-        center: Offset,
-        alpha: Float,
-        style: DrawStyle,
-    ) {
+    override fun drawCircle(brush: Brush, radius: Float, center: Offset, alpha: Float, style: DrawStyle) {
         ops += DisplayOp.CircleOp(center, radius, brush, alpha, style)
     }
 
-    override fun drawLine(
-        brush: Brush,
-        start: Offset,
-        end: Offset,
-        strokeWidth: Float,
-        alpha: Float,
-    ) {
+    override fun drawLine(brush: Brush, start: Offset, end: Offset, strokeWidth: Float, alpha: Float) {
         ops += DisplayOp.LineOp(start, end, brush, strokeWidth, alpha)
     }
 
-    override fun drawPath(
-        commands: List<PathCommand>,
-        brush: Brush,
-        alpha: Float,
-        style: DrawStyle,
-    ) {
+    override fun drawPath(commands: List<PathCommand>, brush: Brush, alpha: Float, style: DrawStyle) {
         ops += DisplayOp.PathOp(commands, brush, alpha, style)
     }
 
@@ -403,11 +360,7 @@ internal class RecordingDrawScope(
         ops += DisplayOp.ClipEndOp
     }
 
-    override fun withLayer(
-        alpha: Float,
-        transform: GraphicsLayerTransform,
-        block: DrawScope.() -> Unit,
-    ) {
+    override fun withLayer(alpha: Float, transform: GraphicsLayerTransform, block: DrawScope.() -> Unit) {
         ops += DisplayOp.LayerOp(alpha, transform)
         block()
         ops += DisplayOp.LayerEndOp
@@ -430,11 +383,7 @@ public fun Modifier.drawOps(
     return ops
 }
 
-private fun drawThrough(
-    modifiers: List<DrawModifier>,
-    index: Int,
-    scope: RecordingDrawScope,
-) {
+private fun drawThrough(modifiers: List<DrawModifier>, index: Int, scope: RecordingDrawScope) {
     if (index >= modifiers.size) {
         scope.drawContent()
         return
@@ -453,10 +402,7 @@ public fun Modifier.background(color: Color, shape: Shape = RectangleShape): Mod
 public fun Modifier.background(brush: Brush, shape: Shape = RectangleShape): Modifier =
     this then BackgroundModifier(brush, shape)
 
-internal class BackgroundModifier(
-    private val brush: Brush,
-    private val shape: Shape,
-) : DrawModifier {
+internal class BackgroundModifier(private val brush: Brush, private val shape: Shape) : DrawModifier {
     override fun ContentDrawScope.draw() {
         drawOutline(shape.outline(size), brush, alpha = 1f, style = DrawStyle.Fill)
         drawContent()
@@ -469,11 +415,8 @@ public fun Modifier.border(width: Dp, color: Color, shape: Shape = RectangleShap
 public fun Modifier.border(width: Dp, brush: Brush, shape: Shape = RectangleShape): Modifier =
     this then BorderModifier(width, brush, shape)
 
-internal class BorderModifier(
-    private val width: Dp,
-    private val brush: Brush,
-    private val shape: Shape,
-) : DrawModifier {
+internal class BorderModifier(private val width: Dp, private val brush: Brush, private val shape: Shape) :
+    DrawModifier {
     override fun ContentDrawScope.draw() {
         val strokePx = with(density) { width.toPx() }
         drawContent()
@@ -483,9 +426,7 @@ internal class BorderModifier(
 
 public fun Modifier.clip(shape: Shape): Modifier = this then ClipModifier(shape)
 
-internal class ClipModifier(
-    private val shape: Shape,
-) : DrawModifier {
+internal class ClipModifier(private val shape: Shape) : DrawModifier {
     override fun ContentDrawScope.draw() {
         clipShape(shape) { drawContent() }
     }
@@ -493,9 +434,7 @@ internal class ClipModifier(
 
 public fun Modifier.alpha(alpha: Float): Modifier = this then AlphaModifier(alpha)
 
-internal class AlphaModifier(
-    private val alpha: Float,
-) : DrawModifier {
+internal class AlphaModifier(private val alpha: Float) : DrawModifier {
     override fun ContentDrawScope.draw() {
         withLayer(alpha, GraphicsLayerTransform()) { drawContent() }
     }

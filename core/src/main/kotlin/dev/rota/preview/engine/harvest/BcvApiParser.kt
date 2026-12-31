@@ -56,11 +56,7 @@ public object BcvApiParser {
         return ApiDocument(classes, ApiDialect.BINARY_COMPATIBILITY, diagnostics)
     }
 
-    private class ClassBuilder(
-        val name: String,
-        val modifiers: Set<String>,
-        val superTypes: List<String>,
-    ) {
+    private class ClassBuilder(val name: String, val modifiers: Set<String>, val superTypes: List<String>) {
         val functions: MutableList<ApiFunction> = mutableListOf()
         val properties: MutableList<ApiProperty> = mutableListOf()
 

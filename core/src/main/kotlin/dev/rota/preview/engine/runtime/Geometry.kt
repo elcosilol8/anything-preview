@@ -51,10 +51,7 @@ public value class Sp(public val value: Float) : Comparable<Sp> {
 public val Int.sp: Sp get() = Sp(toFloat())
 public val Float.sp: Sp get() = Sp(this)
 
-public data class Density(
-    public val density: Float = 1f,
-    public val fontScale: Float = 1f,
-) {
+public data class Density(public val density: Float = 1f, public val fontScale: Float = 1f) {
     public fun Dp.toPx(): Float = value * density
     public fun Dp.roundToPx(): Int = (value * density).roundToInt()
     public fun Sp.toPx(): Float = value * density * fontScale
@@ -86,11 +83,9 @@ public data class Offset(public val x: Float, public val y: Float) {
 public fun lerp(start: Offset, stop: Offset, fraction: Float): Offset =
     Offset(lerp(start.x, stop.x, fraction), lerp(start.y, stop.y, fraction))
 
-public fun lerp(start: Float, stop: Float, fraction: Float): Float =
-    start + (stop - start) * fraction
+public fun lerp(start: Float, stop: Float, fraction: Float): Float = start + (stop - start) * fraction
 
-public fun lerp(start: Int, stop: Int, fraction: Float): Int =
-    (start + (stop - start) * fraction).roundToInt()
+public fun lerp(start: Int, stop: Int, fraction: Float): Int = (start + (stop - start) * fraction).roundToInt()
 
 public data class IntOffset(public val x: Int, public val y: Int) {
     public operator fun plus(other: IntOffset): IntOffset = IntOffset(x + other.x, y + other.y)
@@ -176,8 +171,7 @@ public data class Rect(
     public fun translate(offset: Offset): Rect =
         Rect(left + offset.x, top + offset.y, right + offset.x, bottom + offset.y)
 
-    public fun inflate(delta: Float): Rect =
-        Rect(left - delta, top - delta, right + delta, bottom + delta)
+    public fun inflate(delta: Float): Rect = Rect(left - delta, top - delta, right + delta, bottom + delta)
 
     public fun deflate(delta: Float): Rect = inflate(-delta)
 
@@ -223,8 +217,7 @@ public value class Color(public val value: ULong) {
         val bgAlpha = background.alpha
         val outAlpha = fgAlpha + bgAlpha * (1f - fgAlpha)
         if (outAlpha == 0f) return Transparent
-        fun channel(fg: Float, bg: Float): Float =
-            (fg * fgAlpha + bg * bgAlpha * (1f - fgAlpha)) / outAlpha
+        fun channel(fg: Float, bg: Float): Float = (fg * fgAlpha + bg * bgAlpha * (1f - fgAlpha)) / outAlpha
         return fromChannels(
             outAlpha,
             channel(red, background.red),
@@ -233,11 +226,9 @@ public value class Color(public val value: ULong) {
         )
     }
 
-    public fun luminance(): Float =
-        0.2126f * red + 0.7152f * green + 0.0722f * blue
+    public fun luminance(): Float = 0.2126f * red + 0.7152f * green + 0.0722f * blue
 
-    override fun toString(): String =
-        "Color(#${toArgb().toUInt().toString(16).padStart(8, '0')})"
+    override fun toString(): String = "Color(#${toArgb().toUInt().toString(16).padStart(8, '0')})"
 
     public companion object {
         public val Transparent: Color = Color(0)
@@ -250,8 +241,7 @@ public value class Color(public val value: ULong) {
         public val Unspecified: Color = Color(ULong.MAX_VALUE)
 
         public fun fromChannels(alpha: Float, red: Float, green: Float, blue: Float): Color {
-            fun byte(channel: Float): ULong =
-                (channel.coerceIn(0f, 1f) * 255f).roundToInt().toULong()
+            fun byte(channel: Float): ULong = (channel.coerceIn(0f, 1f) * 255f).roundToInt().toULong()
             return Color(
                 (byte(alpha) shl 56) or (byte(red) shl 48) or
                     (byte(green) shl 40) or (byte(blue) shl 32),

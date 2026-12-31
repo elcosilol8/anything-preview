@@ -22,11 +22,8 @@ public sealed interface IrChange {
         public val changedProps: Map<String, Pair<String?, String?>>,
     ) : IrChange
 
-    public data class KindChanged(
-        override val nodeId: String,
-        public val before: String,
-        public val after: String,
-    ) : IrChange
+    public data class KindChanged(override val nodeId: String, public val before: String, public val after: String) :
+        IrChange
 
     public data class Moved(
         override val nodeId: String,
@@ -39,11 +36,7 @@ public sealed interface IrChange {
     public data class BoundsChanged(override val nodeId: String) : IrChange
 }
 
-public data class IrDiff(
-    public val changes: List<IrChange>,
-    public val beforeCount: Int,
-    public val afterCount: Int,
-) {
+public data class IrDiff(public val changes: List<IrChange>, public val beforeCount: Int, public val afterCount: Int) {
     public val isEmpty: Boolean get() = changes.isEmpty()
     public val added: List<IrChange.Added> get() = changes.filterIsInstance<IrChange.Added>()
     public val removed: List<IrChange.Removed> get() = changes.filterIsInstance<IrChange.Removed>()
@@ -104,10 +97,7 @@ public fun diffIr(before: IrNode, after: IrNode): IrDiff {
     return IrDiff(changes, before.nodeCount(), after.nodeCount())
 }
 
-private fun diffProps(
-    before: Map<String, String>,
-    after: Map<String, String>,
-): Map<String, Pair<String?, String?>> {
+private fun diffProps(before: Map<String, String>, after: Map<String, String>): Map<String, Pair<String?, String?>> {
     val keys = before.keys + after.keys
     val diff = mutableMapOf<String, Pair<String?, String?>>()
     for (key in keys) {
@@ -129,9 +119,8 @@ public data class InvalidationPlan(
 ) {
     public val isNoOp: Boolean get() = dirtySubtrees.isEmpty() && removed.isEmpty() && !fullReload
 
-    public fun summary(): String =
-        "dirty=${dirtySubtrees.size} layoutOnly=${layoutOnly.size} " +
-            "removed=${removed.size} fullReload=$fullReload"
+    public fun summary(): String = "dirty=${dirtySubtrees.size} layoutOnly=${layoutOnly.size} " +
+        "removed=${removed.size} fullReload=$fullReload"
 }
 
 public fun planInvalidation(before: IrNode, after: IrNode, diff: IrDiff = diffIr(before, after)): InvalidationPlan {
@@ -186,11 +175,7 @@ public class HotReloadSession(initial: IrNode) {
     public var totalDirtyNodes: Long = 0
         private set
 
-    public data class ReloadResult(
-        public val diff: IrDiff,
-        public val plan: InvalidationPlan,
-        public val tree: IrNode,
-    )
+    public data class ReloadResult(public val diff: IrDiff, public val plan: InvalidationPlan, public val tree: IrNode)
 
     public fun reload(edited: IrNode): ReloadResult {
         val diff = diffIr(current, edited)
@@ -205,6 +190,5 @@ public class HotReloadSession(initial: IrNode) {
     }
 
     /** Average dirty nodes per reload; the hot-reload efficiency metric. */
-    public fun averageDirtyNodes(): Float =
-        if (reloadCount == 0) 0f else totalDirtyNodes.toFloat() / reloadCount
+    public fun averageDirtyNodes(): Float = if (reloadCount == 0) 0f else totalDirtyNodes.toFloat() / reloadCount
 }

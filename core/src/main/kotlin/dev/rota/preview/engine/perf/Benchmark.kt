@@ -27,8 +27,7 @@ public data class BenchmarkResult(
     }
 
     /** `name|nodes|p50|p95|p99` baseline line. */
-    public fun baselineLine(): String =
-        "$name|$nodeCount|${stats.p50}|${stats.p95}|${stats.p99}"
+    public fun baselineLine(): String = "$name|$nodeCount|${stats.p50}|${stats.p95}|${stats.p99}"
 }
 
 public class BenchmarkRunner(

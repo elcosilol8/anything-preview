@@ -1,3 +1,5 @@
+@file:Suppress("ktlint:standard:function-naming") // Compose-style PascalCase API names
+
 package dev.rota.preview.engine.runtime
 
 /**
@@ -9,10 +11,7 @@ package dev.rota.preview.engine.runtime
  * them, disposing when their scope leaves the tree.
  */
 
-internal class Group(
-    val key: Any?,
-    val parent: Group?,
-) {
+internal class Group(val key: Any?, val parent: Group?) {
     val slots: MutableList<Any?> = mutableListOf()
     val children: MutableList<Group> = mutableListOf()
     val locals: MutableMap<CompositionLocal<*>, Any?> = mutableMapOf()
@@ -25,26 +24,17 @@ internal class Group(
     val disposeCallbacks: MutableList<() -> Unit> = mutableListOf()
 }
 
-public class CompositionLocal<T> internal constructor(
-    internal val defaultFactory: () -> T,
-) {
+public class CompositionLocal<T> internal constructor(internal val defaultFactory: () -> T) {
     public infix fun provides(value: T): ProvidedValue<T> = ProvidedValue(this, value)
 }
 
-public class ProvidedValue<T> internal constructor(
-    internal val local: CompositionLocal<T>,
-    internal val value: T,
-)
+public class ProvidedValue<T> internal constructor(internal val local: CompositionLocal<T>, internal val value: T)
 
-public fun <T> compositionLocalOf(defaultFactory: () -> T): CompositionLocal<T> =
-    CompositionLocal(defaultFactory)
+public fun <T> compositionLocalOf(defaultFactory: () -> T): CompositionLocal<T> = CompositionLocal(defaultFactory)
 
-public fun <T> staticCompositionLocalOf(defaultFactory: () -> T): CompositionLocal<T> =
-    CompositionLocal(defaultFactory)
+public fun <T> staticCompositionLocalOf(defaultFactory: () -> T): CompositionLocal<T> = CompositionLocal(defaultFactory)
 
-public class Composer internal constructor(
-    internal val composition: Composition,
-) {
+public class Composer internal constructor(internal val composition: Composition) {
     internal val stack: ArrayDeque<Group> = ArrayDeque()
 
     internal val currentGroup: Group get() = stack.last()
@@ -84,11 +74,7 @@ public class Composer internal constructor(
      * A restartable scope: re-executes only when a state it read changed
      * or its [inputs] differ. This is the unit of recomposition.
      */
-    public fun restartable(
-        key: Any? = null,
-        vararg inputs: Any?,
-        block: Composer.() -> Unit,
-    ) {
+    public fun restartable(key: Any? = null, vararg inputs: Any?, block: Composer.() -> Unit) {
         val parent = currentGroup
         val index = parent.childIndex++
         val existing = parent.children.getOrNull(index)
@@ -97,8 +83,11 @@ public class Composer internal constructor(
         } else {
             existing?.let { composition.disposeGroup(it) }
             Group(key, parent).also { child ->
-                if (index < parent.children.size) parent.children[index] = child
-                else parent.children += child
+                if (index < parent.children.size) {
+                    parent.children[index] = child
+                } else {
+                    parent.children += child
+                }
             }
         }
         val inputsList = inputs.toList()
@@ -113,10 +102,7 @@ public class Composer internal constructor(
         restartable(key = key, inputs = arrayOf(key), block = block)
     }
 
-    public fun CompositionLocalProvider(
-        vararg values: ProvidedValue<*>,
-        block: Composer.() -> Unit,
-    ) {
+    public fun CompositionLocalProvider(vararg values: ProvidedValue<*>, block: Composer.() -> Unit) {
         val parent = currentGroup
         val index = parent.childIndex++
         val existing = parent.children.getOrNull(index)
@@ -167,10 +153,7 @@ public class Composer internal constructor(
     }
 }
 
-internal class RememberSlot(
-    val keys: Array<out Any?>,
-    val value: Any?,
-)
+internal class RememberSlot(val keys: Array<out Any?>, val value: Any?)
 
 /**
  * Hosts a composition on a [VirtualClock]. [compose] runs the first
@@ -178,10 +161,7 @@ internal class RememberSlot(
  * those scopes (plus ancestors needed to reach them). [seekTo] advances
  * virtual time and recomposes, which is how animation frames are made.
  */
-public class Composition(
-    public val clock: VirtualClock = VirtualClock(),
-    private val content: Composer.() -> Unit,
-) {
+public class Composition(public val clock: VirtualClock = VirtualClock(), private val content: Composer.() -> Unit) {
     internal val root: Group = Group(ROOT_KEY, null)
     internal val pendingEffects: MutableList<() -> Unit> = mutableListOf()
     internal val savedValues: MutableMap<String, Any?> = mutableMapOf()

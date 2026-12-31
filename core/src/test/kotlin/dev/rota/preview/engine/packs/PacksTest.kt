@@ -125,8 +125,7 @@ class PacksTest {
             PropSpec("count", PropType.INT, default = PropValue.IntValue(3)),
         )
 
-        override fun measure(props: Props, constraints: Constraints): Size =
-            Size(props.int("count", 3) * 24f, 24f)
+        override fun measure(props: Props, constraints: Constraints): Size = Size(props.int("count", 3) * 24f, 24f)
 
         override fun paint(props: Props, bounds: Rect, canvas: DisplayListBuilder) {
             for (i in 0 until props.int("count", 3)) {
@@ -143,12 +142,10 @@ class PacksTest {
 
     private class Exploding : CustomComponent {
         override val name: String = "Exploding"
-        override fun measure(props: Props, constraints: Constraints): Size =
-            throw IllegalStateException("boom")
+        override fun measure(props: Props, constraints: Constraints): Size = throw IllegalStateException("boom")
 
-        override fun paint(props: Props, bounds: Rect, canvas: DisplayListBuilder) {
+        override fun paint(props: Props, bounds: Rect, canvas: DisplayListBuilder): Unit =
             throw IllegalStateException("boom")
-        }
     }
 
     @Test

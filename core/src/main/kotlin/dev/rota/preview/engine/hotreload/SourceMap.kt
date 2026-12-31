@@ -43,13 +43,12 @@ public class SourceMap(private val root: IrNode) {
     public fun sourceAt(point: Point): SourceSpan? = nodeAt(point)?.source
 
     /** Node produced by the source at [offset] in [file] (innermost span). */
-    public fun nodeForSource(file: String, offset: Int): IrNode? =
-        nodes
-            .filter { node ->
-                val span = node.source
-                span != null && span.file == file && span.contains(offset)
-            }
-            .minByOrNull { it.source!!.length }
+    public fun nodeForSource(file: String, offset: Int): IrNode? = nodes
+        .filter { node ->
+            val span = node.source
+            span != null && span.file == file && span.contains(offset)
+        }
+        .minByOrNull { it.source!!.length }
 
     /** Prop whose value span contains [offset], as (node, propName). */
     public fun propForSource(file: String, offset: Int): Pair<IrNode, String>? {

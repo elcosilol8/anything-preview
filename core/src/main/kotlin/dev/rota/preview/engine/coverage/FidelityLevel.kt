@@ -12,11 +12,7 @@ package dev.rota.preview.engine.coverage
  * level is >= x **and** whose check actually subsumes the lower check; see
  * [subsumes].
  */
-public enum class FidelityLevel(
-    public val rank: Int,
-    public val title: String,
-    public val criterion: String,
-) {
+public enum class FidelityLevel(public val rank: Int, public val title: String, public val criterion: String) {
     L0_PARSE(0, "parse", "Parses / evaluates without error and produces a node."),
     L1_LAYOUT(1, "layout", "Bounds match the oracle within +/-1 px on every edge."),
     L2_PAINT(2, "paint", "Pixels match the oracle within the declared SSIM / pixel threshold."),

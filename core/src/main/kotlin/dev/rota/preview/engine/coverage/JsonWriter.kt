@@ -75,8 +75,7 @@ public sealed interface JsonValue {
     }
 }
 
-public fun jsonObject(vararg fields: Pair<String, JsonValue>): JsonValue.Obj =
-    JsonValue.Obj(linkedMapOf(*fields))
+public fun jsonObject(vararg fields: Pair<String, JsonValue>): JsonValue.Obj = JsonValue.Obj(linkedMapOf(*fields))
 
 public fun jsonArray(items: Iterable<JsonValue>): JsonValue.Arr = JsonValue.Arr(items.toList())
 

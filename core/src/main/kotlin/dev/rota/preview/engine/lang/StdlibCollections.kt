@@ -129,7 +129,10 @@ internal fun Interpreter.collectionMember(
         "toTypedArray" -> VArray(items.toMutableList())
         "asSequence" -> VList(items.toMutableList(), mutable = false)
         "iterator" -> iteratorValue(items)
-        "add" -> mutateList(receiver, span) { it.add(args.first().value); VBool(true) }
+        "add" -> mutateList(receiver, span) {
+            it.add(args.first().value)
+            VBool(true)
+        }
         "addAll" -> mutateList(receiver, span) { list ->
             val additions = iterableItems(args.first().value) ?: listOf(args.first().value)
             list.addAll(additions)
@@ -145,7 +148,10 @@ internal fun Interpreter.collectionMember(
             val keep = iterableItems(args.first().value) ?: listOf(args.first().value)
             VBool(list.retainAll { item -> keep.any { valuesEqual(it, item) } })
         }
-        "clear" -> mutateList(receiver, span) { it.clear(); VUnit }
+        "clear" -> mutateList(receiver, span) {
+            it.clear()
+            VUnit
+        }
         "set" -> mutateList(receiver, span) { list ->
             val previous = list[intArg(args, 0)]
             list[intArg(args, 0)] = args[1].value
@@ -171,7 +177,10 @@ internal fun Interpreter.collectionMember(
             }
             VUnit
         }
-        "reverse" -> mutateList(receiver, span) { it.reverse(); VUnit }
+        "reverse" -> mutateList(receiver, span) {
+            it.reverse()
+            VUnit
+        }
         "shuffle" -> mutateList(receiver, span) { list ->
             list.shuffle(kotlin.random.Random(SHUFFLE_SEED))
             VUnit
@@ -186,38 +195,30 @@ internal fun Interpreter.collectionMember(
 
 private const val SHUFFLE_SEED: Int = 42
 
-private fun intArg(args: List<EvaluatedArg>, index: Int): Int =
-    args.getOrNull(index)?.value?.asLong()?.toInt() ?: 0
+private fun intArg(args: List<EvaluatedArg>, index: Int): Int = args.getOrNull(index)?.value?.asLong()?.toInt() ?: 0
 
 private fun lambdaArg(args: List<EvaluatedArg>): Value = args.last().value
 
-private fun Interpreter.mutateList(
-    receiver: Value,
-    span: LangSpan,
-    action: (MutableList<Value>) -> Value,
-): Value = when (receiver) {
-    is VList -> action(receiver.items)
-    is VArray -> action(receiver.items)
-    is VSet -> {
-        val list = receiver.items.toMutableList()
-        val result = action(list)
-        receiver.items.clear()
-        receiver.items.addAll(list)
-        result
+private fun Interpreter.mutateList(receiver: Value, span: LangSpan, action: (MutableList<Value>) -> Value): Value =
+    when (receiver) {
+        is VList -> action(receiver.items)
+        is VArray -> action(receiver.items)
+        is VSet -> {
+            val list = receiver.items.toMutableList()
+            val result = action(list)
+            receiver.items.clear()
+            receiver.items.addAll(list)
+            result
+        }
+        else -> throw LangRuntimeException("mutation on ${receiver.typeName}", span)
     }
-    else -> throw LangRuntimeException("mutation on ${receiver.typeName}", span)
-}
 
 private fun Interpreter.mapItems(items: List<Value>, args: List<EvaluatedArg>, span: LangSpan): Value {
     val lambda = lambdaArg(args)
     return VList(items.map { callLambda(lambda, listOf(it), span) }.toMutableList(), mutable = false)
 }
 
-private fun Interpreter.mapIndexedItems(
-    items: List<Value>,
-    args: List<EvaluatedArg>,
-    span: LangSpan,
-): Value {
+private fun Interpreter.mapIndexedItems(items: List<Value>, args: List<EvaluatedArg>, span: LangSpan): Value {
     val lambda = lambdaArg(args)
     val mapped = items.mapIndexed { index, item ->
         callLambda(lambda, listOf(VInt(index), item), span)
@@ -238,11 +239,7 @@ private fun Interpreter.filterItems(
     return VList(filtered.toMutableList(), mutable = false)
 }
 
-private fun Interpreter.filterIndexedItems(
-    items: List<Value>,
-    args: List<EvaluatedArg>,
-    span: LangSpan,
-): Value {
+private fun Interpreter.filterIndexedItems(items: List<Value>, args: List<EvaluatedArg>, span: LangSpan): Value {
     val lambda = lambdaArg(args)
     val filtered = items.filterIndexed { index, item ->
         callLambda(lambda, listOf(VInt(index), item), span).truthy(span)
@@ -250,32 +247,19 @@ private fun Interpreter.filterIndexedItems(
     return VList(filtered.toMutableList(), mutable = false)
 }
 
-private fun Interpreter.forEachItems(
-    items: List<Value>,
-    args: List<EvaluatedArg>,
-    span: LangSpan,
-): Value {
+private fun Interpreter.forEachItems(items: List<Value>, args: List<EvaluatedArg>, span: LangSpan): Value {
     val lambda = lambdaArg(args)
     for (item in items) callLambda(lambda, listOf(item), span)
     return VUnit
 }
 
-private fun Interpreter.forEachIndexedItems(
-    items: List<Value>,
-    args: List<EvaluatedArg>,
-    span: LangSpan,
-): Value {
+private fun Interpreter.forEachIndexedItems(items: List<Value>, args: List<EvaluatedArg>, span: LangSpan): Value {
     val lambda = lambdaArg(args)
     items.forEachIndexed { index, item -> callLambda(lambda, listOf(VInt(index), item), span) }
     return VUnit
 }
 
-private fun Interpreter.anyAllNone(
-    items: List<Value>,
-    args: List<EvaluatedArg>,
-    span: LangSpan,
-    mode: String,
-): Value {
+private fun Interpreter.anyAllNone(items: List<Value>, args: List<EvaluatedArg>, span: LangSpan, mode: String): Value {
     if (args.isEmpty()) {
         return VBool(
             when (mode) {
@@ -294,22 +278,13 @@ private fun Interpreter.anyAllNone(
     return VBool(result)
 }
 
-private fun Interpreter.countItems(
-    items: List<Value>,
-    args: List<EvaluatedArg>,
-    span: LangSpan,
-): Value {
+private fun Interpreter.countItems(items: List<Value>, args: List<EvaluatedArg>, span: LangSpan): Value {
     if (args.isEmpty()) return VInt(items.size)
     val lambda = lambdaArg(args)
     return VInt(items.count { callLambda(lambda, listOf(it), span).truthy(span) })
 }
 
-private fun Interpreter.findItem(
-    items: List<Value>,
-    args: List<EvaluatedArg>,
-    span: LangSpan,
-    last: Boolean,
-): Value {
+private fun Interpreter.findItem(items: List<Value>, args: List<EvaluatedArg>, span: LangSpan, last: Boolean): Value {
     val lambda = lambdaArg(args)
     val found = if (last) {
         items.lastOrNull { callLambda(lambda, listOf(it), span).truthy(span) }
@@ -362,11 +337,7 @@ private fun Interpreter.singleItem(
     }
 }
 
-private fun Interpreter.foldItems(
-    items: List<Value>,
-    args: List<EvaluatedArg>,
-    span: LangSpan,
-): Value {
+private fun Interpreter.foldItems(items: List<Value>, args: List<EvaluatedArg>, span: LangSpan): Value {
     var accumulator = args.first().value
     val lambda = lambdaArg(args)
     for (item in items) {
@@ -375,21 +346,13 @@ private fun Interpreter.foldItems(
     return accumulator
 }
 
-private fun Interpreter.reduceItems(
-    items: List<Value>,
-    args: List<EvaluatedArg>,
-    span: LangSpan,
-): Value {
+private fun Interpreter.reduceItems(items: List<Value>, args: List<EvaluatedArg>, span: LangSpan): Value {
     if (items.isEmpty()) throw noSuchElement(span)
     val lambda = lambdaArg(args)
     return items.reduce { acc, item -> callLambda(lambda, listOf(acc, item), span) }
 }
 
-private fun Interpreter.sumOfItems(
-    items: List<Value>,
-    args: List<EvaluatedArg>,
-    span: LangSpan,
-): Value {
+private fun Interpreter.sumOfItems(items: List<Value>, args: List<EvaluatedArg>, span: LangSpan): Value {
     val lambda = lambdaArg(args)
     var total = 0.0
     var floating = false
@@ -417,16 +380,13 @@ private fun sumItems(items: List<Value>): Value {
     }
 }
 
-private fun averageItems(items: List<Value>): Value =
-    if (items.isEmpty()) VDouble(Double.NaN)
-    else VDouble(items.sumOf { it.asDouble() } / items.size)
+private fun averageItems(items: List<Value>): Value = if (items.isEmpty()) {
+    VDouble(Double.NaN)
+} else {
+    VDouble(items.sumOf { it.asDouble() } / items.size)
+}
 
-private fun Interpreter.extremeBy(
-    items: List<Value>,
-    args: List<EvaluatedArg>,
-    span: LangSpan,
-    max: Boolean,
-): Value {
+private fun Interpreter.extremeBy(items: List<Value>, args: List<EvaluatedArg>, span: LangSpan, max: Boolean): Value {
     if (items.isEmpty()) return VNull
     val lambda = lambdaArg(args)
     return items.reduce { best, candidate ->
@@ -463,14 +423,13 @@ private fun Interpreter.extremeItem(items: List<Value>, span: LangSpan, max: Boo
     }
 }
 
-private fun Interpreter.sortedItems(
-    items: List<Value>,
-    span: LangSpan,
-    descending: Boolean,
-): Value {
+private fun Interpreter.sortedItems(items: List<Value>, span: LangSpan, descending: Boolean): Value {
     val sorted = items.sortedWith { a, b ->
-        if (descending) compareOrder(b, a, globalEnv(null), span)
-        else compareOrder(a, b, globalEnv(null), span)
+        if (descending) {
+            compareOrder(b, a, globalEnv(null), span)
+        } else {
+            compareOrder(a, b, globalEnv(null), span)
+        }
     }
     return VList(sorted.toMutableList(), mutable = false)
 }
@@ -498,11 +457,7 @@ private fun distinctItems(items: List<Value>): List<Value> {
     return out
 }
 
-private fun Interpreter.distinctByItems(
-    items: List<Value>,
-    args: List<EvaluatedArg>,
-    span: LangSpan,
-): Value {
+private fun Interpreter.distinctByItems(items: List<Value>, args: List<EvaluatedArg>, span: LangSpan): Value {
     val lambda = lambdaArg(args)
     val seen = mutableListOf<Value>()
     val out = mutableListOf<Value>()
@@ -531,11 +486,7 @@ private fun Interpreter.takeWhileItems(
     return VList(result.toMutableList(), mutable = false)
 }
 
-private fun Interpreter.chunkedItems(
-    items: List<Value>,
-    args: List<EvaluatedArg>,
-    span: LangSpan,
-): Value {
+private fun Interpreter.chunkedItems(items: List<Value>, args: List<EvaluatedArg>, span: LangSpan): Value {
     val size = intArg(args, 0)
     val chunks = items.chunked(size).map { VList(it.toMutableList(), mutable = false) }
     if (args.size >= 2) {
@@ -557,11 +508,7 @@ private fun windowedItems(items: List<Value>, args: List<EvaluatedArg>): Value {
     return VList(windows.toMutableList<Value>(), mutable = false)
 }
 
-private fun Interpreter.groupByItems(
-    items: List<Value>,
-    args: List<EvaluatedArg>,
-    span: LangSpan,
-): Value {
+private fun Interpreter.groupByItems(items: List<Value>, args: List<EvaluatedArg>, span: LangSpan): Value {
     val lambda = args.first().value
     val groups = LinkedHashMap<Value, MutableList<Value>>()
     for (item in items) {
@@ -578,11 +525,7 @@ private fun Interpreter.groupByItems(
     return VMap(map, mutable = false)
 }
 
-private fun Interpreter.associateItems(
-    items: List<Value>,
-    args: List<EvaluatedArg>,
-    span: LangSpan,
-): Value {
+private fun Interpreter.associateItems(items: List<Value>, args: List<EvaluatedArg>, span: LangSpan): Value {
     val lambda = lambdaArg(args)
     val map = LinkedHashMap<Value, Value>()
     for (item in items) {
@@ -594,33 +537,21 @@ private fun Interpreter.associateItems(
     return VMap(map, mutable = false)
 }
 
-private fun Interpreter.associateWithItems(
-    items: List<Value>,
-    args: List<EvaluatedArg>,
-    span: LangSpan,
-): Value {
+private fun Interpreter.associateWithItems(items: List<Value>, args: List<EvaluatedArg>, span: LangSpan): Value {
     val lambda = lambdaArg(args)
     val map = LinkedHashMap<Value, Value>()
     for (item in items) map[item] = callLambda(lambda, listOf(item), span)
     return VMap(map, mutable = false)
 }
 
-private fun Interpreter.associateByItems(
-    items: List<Value>,
-    args: List<EvaluatedArg>,
-    span: LangSpan,
-): Value {
+private fun Interpreter.associateByItems(items: List<Value>, args: List<EvaluatedArg>, span: LangSpan): Value {
     val lambda = lambdaArg(args)
     val map = LinkedHashMap<Value, Value>()
     for (item in items) map[callLambda(lambda, listOf(item), span)] = item
     return VMap(map, mutable = false)
 }
 
-private fun Interpreter.partitionItems(
-    items: List<Value>,
-    args: List<EvaluatedArg>,
-    span: LangSpan,
-): Value {
+private fun Interpreter.partitionItems(items: List<Value>, args: List<EvaluatedArg>, span: LangSpan): Value {
     val lambda = lambdaArg(args)
     val matching = mutableListOf<Value>()
     val rest = mutableListOf<Value>()
@@ -633,11 +564,7 @@ private fun Interpreter.partitionItems(
     )
 }
 
-private fun Interpreter.flatMapItems(
-    items: List<Value>,
-    args: List<EvaluatedArg>,
-    span: LangSpan,
-): Value {
+private fun Interpreter.flatMapItems(items: List<Value>, args: List<EvaluatedArg>, span: LangSpan): Value {
     val lambda = lambdaArg(args)
     val out = mutableListOf<Value>()
     for (item in items) {
@@ -653,11 +580,7 @@ private fun flattenItems(items: List<Value>): Value {
     return VList(out, mutable = false)
 }
 
-private fun Interpreter.joinItems(
-    items: List<Value>,
-    args: List<EvaluatedArg>,
-    span: LangSpan,
-): Value {
+private fun Interpreter.joinItems(items: List<Value>, args: List<EvaluatedArg>, span: LangSpan): Value {
     val named = args.filter { it.name != null }.associate { it.name to it.value }
     val separator = (named["separator"] as? VString)?.value
         ?: (args.getOrNull(0)?.value as? VString)?.value ?: ", "
@@ -685,11 +608,7 @@ private fun getItem(items: List<Value>, args: List<EvaluatedArg>, span: LangSpan
     return items[index]
 }
 
-private fun Interpreter.getOrElseItem(
-    items: List<Value>,
-    args: List<EvaluatedArg>,
-    span: LangSpan,
-): Value {
+private fun Interpreter.getOrElseItem(items: List<Value>, args: List<EvaluatedArg>, span: LangSpan): Value {
     val index = intArg(args, 0)
     return items.getOrNull(index)
         ?: callLambda(lambdaArg(args), listOf(VInt(index)), span)
@@ -743,16 +662,15 @@ private fun setOperation(items: List<Value>, args: List<EvaluatedArg>, op: Strin
     return VSet(result.toMutableSet(), mutable = false)
 }
 
-private fun Interpreter.zipItems(
-    items: List<Value>,
-    args: List<EvaluatedArg>,
-    span: LangSpan,
-): Value {
+private fun Interpreter.zipItems(items: List<Value>, args: List<EvaluatedArg>, span: LangSpan): Value {
     val other = iterableItems(args.first().value) ?: emptyList()
     val transform = args.getOrNull(1)?.value
     val zipped = items.zip(other).map { (a, b) ->
-        if (transform != null) callLambda(transform, listOf(a, b), span)
-        else makePair(listOf(a, b), span)
+        if (transform != null) {
+            callLambda(transform, listOf(a, b), span)
+        } else {
+            makePair(listOf(a, b), span)
+        }
     }
     return VList(zipped.toMutableList(), mutable = false)
 }
@@ -771,85 +689,76 @@ internal class IteratorState(val items: List<Value>, var index: Int)
 
 // -- maps ------------------------------------------------------------------
 
-internal fun Interpreter.mapMember(
-    receiver: VMap,
-    name: String,
-    args: List<EvaluatedArg>,
-    span: LangSpan,
-): Value? = when (name) {
-    "get" -> receiver.entries[args.first().value] ?: VNull
-    "getOrDefault" -> receiver.entries[args.first().value] ?: args[1].value
-    "getOrElse" -> receiver.entries[args.first().value]
-        ?: callLambda(lambdaArg(args), listOf(args.first().value), span)
-    "getOrPut" -> receiver.entries.getOrPut(args.first().value) {
-        callLambda(lambdaArg(args), emptyList(), span)
-    }
-    "put" -> {
-        val previous = receiver.entries[args.first().value]
-        receiver.entries[args.first().value] = args[1].value
-        previous ?: VNull
-    }
-    "putAll" -> {
-        val other = args.first().value as? VMap
-        if (other != null) receiver.entries.putAll(other.entries)
-        VUnit
-    }
-    "remove" -> receiver.entries.remove(args.first().value) ?: VNull
-    "clear" -> {
-        receiver.entries.clear()
-        VUnit
-    }
-    "containsKey" -> VBool(receiver.entries.keys.any { valuesEqual(it, args.first().value) })
-    "containsValue" -> VBool(receiver.entries.values.any { valuesEqual(it, args.first().value) })
-    "contains" -> VBool(receiver.entries.keys.any { valuesEqual(it, args.first().value) })
-    "isEmpty" -> VBool(receiver.entries.isEmpty())
-    "isNotEmpty" -> VBool(receiver.entries.isNotEmpty())
-    "forEach" -> {
-        val lambda = lambdaArg(args)
-        for ((key, value) in receiver.entries) {
-            callLambda(lambda, listOf(makePair(listOf(key, value), span)), span)
+internal fun Interpreter.mapMember(receiver: VMap, name: String, args: List<EvaluatedArg>, span: LangSpan): Value? =
+    when (name) {
+        "get" -> receiver.entries[args.first().value] ?: VNull
+        "getOrDefault" -> receiver.entries[args.first().value] ?: args[1].value
+        "getOrElse" -> receiver.entries[args.first().value]
+            ?: callLambda(lambdaArg(args), listOf(args.first().value), span)
+        "getOrPut" -> receiver.entries.getOrPut(args.first().value) {
+            callLambda(lambdaArg(args), emptyList(), span)
         }
-        VUnit
-    }
-    "map" -> {
-        val lambda = lambdaArg(args)
-        val mapped = receiver.entries.entries.map { (key, value) ->
-            callLambda(lambda, listOf(makePair(listOf(key, value), span)), span)
+        "put" -> {
+            val previous = receiver.entries[args.first().value]
+            receiver.entries[args.first().value] = args[1].value
+            previous ?: VNull
         }
-        VList(mapped.toMutableList(), mutable = false)
-    }
-    "filterKeys" -> filterMap(receiver, args, span, byKey = true)
-    "filterValues" -> filterMap(receiver, args, span, byKey = false)
-    "mapValues" -> mapMap(receiver, args, span, byKey = false)
-    "mapKeys" -> mapMap(receiver, args, span, byKey = true)
-    "toList" -> VList(
-        receiver.entries.entries.map { (k, v) -> makePair(listOf(k, v), span) }.toMutableList(),
-        mutable = false,
-    )
-    "toMutableMap" -> VMap(LinkedHashMap(receiver.entries), mutable = true)
-    "plus" -> {
-        val merged = LinkedHashMap(receiver.entries)
-        val other = args.first().value
-        if (other is VMap) merged.putAll(other.entries)
-        if (other is VObject && other.klass.name == "Pair") {
-            merged[other.fields["first"] ?: VNull] = other.fields["second"] ?: VNull
+        "putAll" -> {
+            val other = args.first().value as? VMap
+            if (other != null) receiver.entries.putAll(other.entries)
+            VUnit
         }
-        VMap(merged, mutable = false)
+        "remove" -> receiver.entries.remove(args.first().value) ?: VNull
+        "clear" -> {
+            receiver.entries.clear()
+            VUnit
+        }
+        "containsKey" -> VBool(receiver.entries.keys.any { valuesEqual(it, args.first().value) })
+        "containsValue" -> VBool(receiver.entries.values.any { valuesEqual(it, args.first().value) })
+        "contains" -> VBool(receiver.entries.keys.any { valuesEqual(it, args.first().value) })
+        "isEmpty" -> VBool(receiver.entries.isEmpty())
+        "isNotEmpty" -> VBool(receiver.entries.isNotEmpty())
+        "forEach" -> {
+            val lambda = lambdaArg(args)
+            for ((key, value) in receiver.entries) {
+                callLambda(lambda, listOf(makePair(listOf(key, value), span)), span)
+            }
+            VUnit
+        }
+        "map" -> {
+            val lambda = lambdaArg(args)
+            val mapped = receiver.entries.entries.map { (key, value) ->
+                callLambda(lambda, listOf(makePair(listOf(key, value), span)), span)
+            }
+            VList(mapped.toMutableList(), mutable = false)
+        }
+        "filterKeys" -> filterMap(receiver, args, span, byKey = true)
+        "filterValues" -> filterMap(receiver, args, span, byKey = false)
+        "mapValues" -> mapMap(receiver, args, span, byKey = false)
+        "mapKeys" -> mapMap(receiver, args, span, byKey = true)
+        "toList" -> VList(
+            receiver.entries.entries.map { (k, v) -> makePair(listOf(k, v), span) }.toMutableList(),
+            mutable = false,
+        )
+        "toMutableMap" -> VMap(LinkedHashMap(receiver.entries), mutable = true)
+        "plus" -> {
+            val merged = LinkedHashMap(receiver.entries)
+            val other = args.first().value
+            if (other is VMap) merged.putAll(other.entries)
+            if (other is VObject && other.klass.name == "Pair") {
+                merged[other.fields["first"] ?: VNull] = other.fields["second"] ?: VNull
+            }
+            VMap(merged, mutable = false)
+        }
+        "minus" -> {
+            val copy = LinkedHashMap(receiver.entries)
+            copy.remove(args.first().value)
+            VMap(copy, mutable = false)
+        }
+        else -> null
     }
-    "minus" -> {
-        val copy = LinkedHashMap(receiver.entries)
-        copy.remove(args.first().value)
-        VMap(copy, mutable = false)
-    }
-    else -> null
-}
 
-private fun Interpreter.filterMap(
-    receiver: VMap,
-    args: List<EvaluatedArg>,
-    span: LangSpan,
-    byKey: Boolean,
-): Value {
+private fun Interpreter.filterMap(receiver: VMap, args: List<EvaluatedArg>, span: LangSpan, byKey: Boolean): Value {
     val lambda = lambdaArg(args)
     val filtered = LinkedHashMap<Value, Value>()
     for ((key, value) in receiver.entries) {
@@ -859,12 +768,7 @@ private fun Interpreter.filterMap(
     return VMap(filtered, mutable = false)
 }
 
-private fun Interpreter.mapMap(
-    receiver: VMap,
-    args: List<EvaluatedArg>,
-    span: LangSpan,
-    byKey: Boolean,
-): Value {
+private fun Interpreter.mapMap(receiver: VMap, args: List<EvaluatedArg>, span: LangSpan, byKey: Boolean): Value {
     val lambda = lambdaArg(args)
     val mapped = LinkedHashMap<Value, Value>()
     for ((key, value) in receiver.entries) {

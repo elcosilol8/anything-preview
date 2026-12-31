@@ -27,10 +27,7 @@ public sealed interface JvmType {
     }
 }
 
-public data class MethodDescriptor(
-    public val parameters: List<JvmType>,
-    public val returnType: JvmType,
-) {
+public data class MethodDescriptor(public val parameters: List<JvmType>, public val returnType: JvmType) {
     public fun display(): String =
         parameters.joinToString(", ", "(", ")") { it.displayName } + ": " + returnType.displayName
 }

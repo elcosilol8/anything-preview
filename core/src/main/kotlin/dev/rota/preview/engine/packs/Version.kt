@@ -50,8 +50,7 @@ public data class SemVer(
     public fun nextMajor(): SemVer = SemVer(major + 1, 0, 0)
     public fun nextMinor(): SemVer = SemVer(major, minor + 1, 0)
 
-    override fun toString(): String =
-        "$major.$minor.$patch" + (prerelease?.let { "-$it" } ?: "")
+    override fun toString(): String = "$major.$minor.$patch" + (prerelease?.let { "-$it" } ?: "")
 
     public companion object {
         /** Parses `1`, `1.2`, `1.2.3`, `1.2.3-alpha.1`; null on garbage. */

@@ -39,7 +39,8 @@ internal class ClickableModifier(
     private val role: Role?,
     private val interactionState: InteractionState?,
     private val onClick: () -> Unit,
-) : SemanticsModifier, PointerInputModifier {
+) : SemanticsModifier,
+    PointerInputModifier {
     override val key: Any = "clickable"
 
     private val detector = TapDetector(
@@ -78,7 +79,8 @@ internal class ToggleableModifier(
     private val enabled: Boolean,
     private val role: Role,
     private val onValueChange: (Boolean) -> Unit,
-) : SemanticsModifier, PointerInputModifier {
+) : SemanticsModifier,
+    PointerInputModifier {
     override val key: Any = "toggleable"
     private val detector = TapDetector(onTap = { if (enabled) onValueChange(!value) })
 
@@ -111,7 +113,8 @@ internal class SelectableModifier(
     private val enabled: Boolean,
     private val role: Role,
     private val onClick: () -> Unit,
-) : SemanticsModifier, PointerInputModifier {
+) : SemanticsModifier,
+    PointerInputModifier {
     override val key: Any = "selectable"
     private val detector = TapDetector(onTap = { if (enabled) onClick() })
 
@@ -135,8 +138,7 @@ internal class SelectableModifier(
 /** Nested scroll dispatch: pre-scroll, child, post-scroll, fling phases. */
 public interface NestedScrollConnection {
     public fun onPreScroll(available: Offset, source: NestedScrollSource): Offset = Offset.Zero
-    public fun onPostScroll(consumed: Offset, available: Offset, source: NestedScrollSource): Offset =
-        Offset.Zero
+    public fun onPostScroll(consumed: Offset, available: Offset, source: NestedScrollSource): Offset = Offset.Zero
 
     public fun onPreFling(available: Offset): Offset = Offset.Zero
     public fun onPostFling(consumed: Offset, available: Offset): Offset = Offset.Zero
@@ -144,9 +146,7 @@ public interface NestedScrollConnection {
 
 public enum class NestedScrollSource { Drag, Fling, Wheel }
 
-public class NestedScrollDispatcher(
-    private val connections: List<NestedScrollConnection>,
-) {
+public class NestedScrollDispatcher(private val connections: List<NestedScrollConnection>) {
     public fun dispatchPreScroll(available: Offset, source: NestedScrollSource): Offset {
         var remaining = available
         var consumed = Offset.Zero
@@ -158,11 +158,7 @@ public class NestedScrollDispatcher(
         return consumed
     }
 
-    public fun dispatchPostScroll(
-        consumed: Offset,
-        available: Offset,
-        source: NestedScrollSource,
-    ): Offset {
+    public fun dispatchPostScroll(consumed: Offset, available: Offset, source: NestedScrollSource): Offset {
         var remaining = available
         var totalConsumed = Offset.Zero
         for (connection in connections) {
@@ -199,9 +195,7 @@ public class NestedScrollDispatcher(
 public fun Modifier.nestedScroll(connection: NestedScrollConnection): Modifier =
     this then NestedScrollModifier(connection)
 
-internal class NestedScrollModifier(
-    public val connection: NestedScrollConnection,
-) : Modifier.Element
+internal class NestedScrollModifier(public val connection: NestedScrollConnection) : Modifier.Element
 
 /** Collects nested-scroll connections from a chain, outer to inner. */
 public fun Modifier.nestedScrollDispatcher(): NestedScrollDispatcher =
@@ -235,7 +229,8 @@ internal class ScrollableModifier(
     private val enabled: Boolean,
     private val clock: VirtualClock?,
     private val nestedScroll: NestedScrollDispatcher?,
-) : SemanticsModifier, PointerInputModifier {
+) : SemanticsModifier,
+    PointerInputModifier {
     override val key: Any = "scrollable"
 
     private val detector = DragDetector(
@@ -248,8 +243,7 @@ internal class ScrollableModifier(
         onDragEnd = { velocity -> fling(velocity) },
     )
 
-    private fun deltaOf(offset: Offset): Float =
-        if (orientation == Orientation.Vertical) offset.y else offset.x
+    private fun deltaOf(offset: Offset): Float = if (orientation == Orientation.Vertical) offset.y else offset.x
 
     private fun consumeDrag(change: Offset) {
         if (!enabled) return
@@ -301,15 +295,11 @@ internal class ScrollableModifier(
     }
 }
 
-public fun Modifier.pointerInput(
-    key: Any? = null,
-    handler: (PointerEvent) -> Boolean,
-): Modifier = this then PointerInputLambdaModifier(key, handler)
+public fun Modifier.pointerInput(key: Any? = null, handler: (PointerEvent) -> Boolean): Modifier =
+    this then PointerInputLambdaModifier(key, handler)
 
-internal class PointerInputLambdaModifier(
-    override val key: Any?,
-    private val handler: (PointerEvent) -> Boolean,
-) : PointerInputModifier {
+internal class PointerInputLambdaModifier(override val key: Any?, private val handler: (PointerEvent) -> Boolean) :
+    PointerInputModifier {
     override fun onPointerEvent(event: PointerEvent): Boolean = handler(event)
 }
 
@@ -337,22 +327,15 @@ public class FocusRequester {
     }
 }
 
-public fun Modifier.focusRequester(requester: FocusRequester): Modifier =
-    this then FocusRequesterModifier(requester)
+public fun Modifier.focusRequester(requester: FocusRequester): Modifier = this then FocusRequesterModifier(requester)
 
-internal class FocusRequesterModifier(
-    public val requester: FocusRequester,
-) : Modifier.Element
+internal class FocusRequesterModifier(public val requester: FocusRequester) : Modifier.Element
 
-public fun Modifier.focusable(
-    enabled: Boolean = true,
-    interactionState: InteractionState? = null,
-): Modifier = this then FocusableModifier(enabled, interactionState)
+public fun Modifier.focusable(enabled: Boolean = true, interactionState: InteractionState? = null): Modifier =
+    this then FocusableModifier(enabled, interactionState)
 
-internal class FocusableModifier(
-    public val enabled: Boolean,
-    public val interactionState: InteractionState?,
-) : SemanticsModifier {
+internal class FocusableModifier(public val enabled: Boolean, public val interactionState: InteractionState?) :
+    SemanticsModifier {
     override fun SemanticsPropertyReceiver.applySemantics() {
         focused = interactionState?.focused?.value ?: false
         disabled = !enabled

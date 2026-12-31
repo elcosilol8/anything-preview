@@ -1,11 +1,8 @@
 package dev.rota.preview.engine.coverage
 
 /** Parse failure with 1-based position; reports are machine-read, so be exact. */
-public class JsonParseException(
-    message: String,
-    public val line: Int,
-    public val column: Int,
-) : IllegalArgumentException("$message at $line:$column")
+public class JsonParseException(message: String, public val line: Int, public val column: Int) :
+    IllegalArgumentException("$message at $line:$column")
 
 /** Recursive-descent JSON parser for [JsonValue]; strict, no trailing garbage. */
 public object JsonParser {
@@ -169,22 +166,17 @@ public object JsonParser {
 public fun JsonValue.Obj.required(name: String): JsonValue =
     fields[name] ?: throw IllegalArgumentException("missing JSON field '$name'")
 
-public fun JsonValue.asString(field: String): String =
-    (this as? JsonValue.Str)?.value
-        ?: throw IllegalArgumentException("JSON field '$field' must be a string")
+public fun JsonValue.asString(field: String): String = (this as? JsonValue.Str)?.value
+    ?: throw IllegalArgumentException("JSON field '$field' must be a string")
 
-public fun JsonValue.asDouble(field: String): Double =
-    (this as? JsonValue.Num)?.value
-        ?: throw IllegalArgumentException("JSON field '$field' must be a number")
+public fun JsonValue.asDouble(field: String): Double = (this as? JsonValue.Num)?.value
+    ?: throw IllegalArgumentException("JSON field '$field' must be a number")
 
-public fun JsonValue.asBool(field: String): Boolean =
-    (this as? JsonValue.Bool)?.value
-        ?: throw IllegalArgumentException("JSON field '$field' must be a boolean")
+public fun JsonValue.asBool(field: String): Boolean = (this as? JsonValue.Bool)?.value
+    ?: throw IllegalArgumentException("JSON field '$field' must be a boolean")
 
-public fun JsonValue.asArray(field: String): List<JsonValue> =
-    (this as? JsonValue.Arr)?.items
-        ?: throw IllegalArgumentException("JSON field '$field' must be an array")
+public fun JsonValue.asArray(field: String): List<JsonValue> = (this as? JsonValue.Arr)?.items
+    ?: throw IllegalArgumentException("JSON field '$field' must be an array")
 
-public fun JsonValue.asObject(field: String): JsonValue.Obj =
-    this as? JsonValue.Obj
-        ?: throw IllegalArgumentException("JSON field '$field' must be an object")
+public fun JsonValue.asObject(field: String): JsonValue.Obj = this as? JsonValue.Obj
+    ?: throw IllegalArgumentException("JSON field '$field' must be an object")

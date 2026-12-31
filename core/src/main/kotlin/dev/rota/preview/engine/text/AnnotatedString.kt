@@ -53,14 +53,9 @@ public data class ParagraphStyle(
 
 public enum class TextDirection { LTR, RTL, CONTENT, CONTENT_OR_LTR, CONTENT_OR_RTL }
 
-public data class SpanRange<T>(
-    public val item: T,
-    public val start: Int,
-    public val end: Int,
-) {
+public data class SpanRange<T>(public val item: T, public val start: Int, public val end: Int) {
     public fun covers(index: Int): Boolean = index in start until end
-    public fun overlaps(rangeStart: Int, rangeEnd: Int): Boolean =
-        start < rangeEnd && rangeStart < end
+    public fun overlaps(rangeStart: Int, rangeEnd: Int): Boolean = start < rangeEnd && rangeStart < end
 }
 
 public class AnnotatedString(
@@ -71,8 +66,7 @@ public class AnnotatedString(
 ) {
     public val length: Int get() = text.length
 
-    public fun spanStylesAt(index: Int): List<SpanStyle> =
-        spanStyles.filter { it.covers(index) }.map { it.item }
+    public fun spanStylesAt(index: Int): List<SpanStyle> = spanStyles.filter { it.covers(index) }.map { it.item }
 
     /** Effective character style at [index] over [base]. */
     public fun styleAt(index: Int, base: TextStyle): SpanStyle {
@@ -83,8 +77,7 @@ public class AnnotatedString(
         return merged
     }
 
-    public fun paragraphStyleAt(index: Int): ParagraphStyle? =
-        paragraphStyles.firstOrNull { it.covers(index) }?.item
+    public fun paragraphStyleAt(index: Int): ParagraphStyle? = paragraphStyles.firstOrNull { it.covers(index) }?.item
 
     public fun annotations(tag: String, start: Int = 0, end: Int = length): List<SpanRange<String>> =
         annotations.filter { it.item.startsWith("$tag:") && it.overlaps(start, end) }
@@ -115,14 +108,13 @@ public class AnnotatedString(
     public fun substring(start: Int, end: Int): AnnotatedString {
         val from = start.coerceIn(0, length)
         val to = end.coerceIn(from, length)
-        fun <T> shift(ranges: List<SpanRange<T>>): List<SpanRange<T>> =
-            ranges.filter { it.overlaps(from, to) }.map {
-                SpanRange(
-                    it.item,
-                    maxOf(it.start, from) - from,
-                    minOf(it.end, to) - from,
-                )
-            }
+        fun <T> shift(ranges: List<SpanRange<T>>): List<SpanRange<T>> = ranges.filter { it.overlaps(from, to) }.map {
+            SpanRange(
+                it.item,
+                maxOf(it.start, from) - from,
+                minOf(it.end, to) - from,
+            )
+        }
         return AnnotatedString(
             text.substring(from, to),
             shift(spanStyles),
@@ -221,11 +213,7 @@ public class AnnotatedStringBuilder internal constructor() {
         annotations += SpanRange("$tag:$value", start, end)
     }
 
-    public fun withAnnotation(
-        tag: String,
-        value: String,
-        block: AnnotatedStringBuilder.() -> Unit,
-    ) {
+    public fun withAnnotation(tag: String, value: String, block: AnnotatedStringBuilder.() -> Unit) {
         val start = text.length
         block()
         addAnnotation(tag, value, start, text.length)

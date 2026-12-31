@@ -73,9 +73,7 @@ public data class KeyEvent(
     public val isAltPressed: Boolean = false,
 )
 
-public class FocusManager(
-    public val root: FocusNode = FocusNode("root", focusable = false),
-) {
+public class FocusManager(public val root: FocusNode = FocusNode("root", focusable = false)) {
     private val focusedHolder: MutableState<FocusNode?> = mutableStateOf(null)
     public val focusedNode: FocusNode? get() = focusedHolder.value
 
@@ -122,22 +120,14 @@ public class FocusManager(
         return next
     }
 
-    private fun sequential(
-        candidates: List<FocusNode>,
-        current: FocusNode?,
-        step: Int,
-    ): FocusNode {
+    private fun sequential(candidates: List<FocusNode>, current: FocusNode?, step: Int): FocusNode {
         if (current == null) return if (step > 0) candidates.first() else candidates.last()
         val index = candidates.indexOf(current)
         if (index < 0) return candidates.first()
         return candidates[(index + step).mod(candidates.size)]
     }
 
-    private fun spatial(
-        candidates: List<FocusNode>,
-        current: FocusNode?,
-        direction: FocusDirection,
-    ): FocusNode? {
+    private fun spatial(candidates: List<FocusNode>, current: FocusNode?, direction: FocusDirection): FocusNode? {
         if (current == null) return candidates.first()
         val from = current.bounds.center
         return candidates
@@ -146,14 +136,13 @@ public class FocusManager(
             .minByOrNull { distanceScore(from, it.bounds.center, direction) }
     }
 
-    private fun isInDirection(from: Offset, to: Offset, direction: FocusDirection): Boolean =
-        when (direction) {
-            FocusDirection.UP -> to.y < from.y
-            FocusDirection.DOWN -> to.y > from.y
-            FocusDirection.LEFT -> to.x < from.x
-            FocusDirection.RIGHT -> to.x > from.x
-            else -> false
-        }
+    private fun isInDirection(from: Offset, to: Offset, direction: FocusDirection): Boolean = when (direction) {
+        FocusDirection.UP -> to.y < from.y
+        FocusDirection.DOWN -> to.y > from.y
+        FocusDirection.LEFT -> to.x < from.x
+        FocusDirection.RIGHT -> to.x > from.x
+        else -> false
+    }
 
     private fun distanceScore(from: Offset, to: Offset, direction: FocusDirection): Float {
         val primary = when (direction) {
@@ -176,8 +165,11 @@ public class FocusManager(
             when (event.key) {
                 "Tab" -> {
                     moveFocus(
-                        if (event.isShiftPressed) FocusDirection.PREVIOUS
-                        else FocusDirection.NEXT,
+                        if (event.isShiftPressed) {
+                            FocusDirection.PREVIOUS
+                        } else {
+                            FocusDirection.NEXT
+                        },
                     )
                     return true
                 }

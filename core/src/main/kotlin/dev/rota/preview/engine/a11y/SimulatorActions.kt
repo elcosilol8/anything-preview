@@ -37,21 +37,19 @@ private fun InteractionSimulator.setExpanded(id: String, expanded: Boolean): Sim
 }
 
 /** Keyboard model: tab order, activation, slider arrows, editing. */
-public fun InteractionSimulator.key(key: Key): SimResult {
-    return when (key) {
-        Key.TAB, Key.ARROW_DOWN, Key.ARROW_RIGHT -> {
-            if (adjustSlider(key)) SimResult.Ok else focusNextOrReject()
-        }
-        Key.SHIFT_TAB, Key.ARROW_UP, Key.ARROW_LEFT -> {
-            if (adjustSlider(key)) SimResult.Ok else focusPreviousOrReject()
-        }
-        Key.ENTER, Key.SPACE -> activateFocused()
-        Key.ESCAPE -> clearFocus()
-        Key.HOME -> focusEdge(first = true)
-        Key.END -> focusEdge(first = false)
-        Key.BACKSPACE -> editFocused(backspace = true)
-        Key.DELETE -> editFocused(backspace = false)
+public fun InteractionSimulator.key(key: Key): SimResult = when (key) {
+    Key.TAB, Key.ARROW_DOWN, Key.ARROW_RIGHT -> {
+        if (adjustSlider(key)) SimResult.Ok else focusNextOrReject()
     }
+    Key.SHIFT_TAB, Key.ARROW_UP, Key.ARROW_LEFT -> {
+        if (adjustSlider(key)) SimResult.Ok else focusPreviousOrReject()
+    }
+    Key.ENTER, Key.SPACE -> activateFocused()
+    Key.ESCAPE -> clearFocus()
+    Key.HOME -> focusEdge(first = true)
+    Key.END -> focusEdge(first = false)
+    Key.BACKSPACE -> editFocused(backspace = true)
+    Key.DELETE -> editFocused(backspace = false)
 }
 
 private fun InteractionSimulator.adjustSlider(key: Key): Boolean {
@@ -98,10 +96,9 @@ private fun InteractionSimulator.editFocused(backspace: Boolean): SimResult {
 }
 
 /** Announcements a live region would speak for the current tree. */
-public fun InteractionSimulator.liveAnnouncements(): List<String> =
-    root.flatten()
-        .filter { it.liveRegion != LiveRegion.NONE }
-        .mapNotNull { it.accessibleName }
+public fun InteractionSimulator.liveAnnouncements(): List<String> = root.flatten()
+    .filter { it.liveRegion != LiveRegion.NONE }
+    .mapNotNull { it.accessibleName }
 
 /** Replaces the tree (hot reload) keeping focus when the id survives. */
 public fun InteractionSimulator.replaceTree(newRoot: SemanticsNode) {

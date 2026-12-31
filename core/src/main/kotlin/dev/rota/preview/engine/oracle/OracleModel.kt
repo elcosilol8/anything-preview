@@ -52,12 +52,7 @@ public data class RenderRequest(
 }
 
 /** Integer pixel rectangle; the L1 comparison unit (±1 px per edge). */
-public data class IntRect(
-    public val left: Int,
-    public val top: Int,
-    public val right: Int,
-    public val bottom: Int,
-) {
+public data class IntRect(public val left: Int, public val top: Int, public val right: Int, public val bottom: Int) {
     public val width: Int get() = right - left
     public val height: Int get() = bottom - top
     public val area: Long get() = width.toLong() * height.toLong()
@@ -151,7 +146,5 @@ public interface OracleRenderer {
 }
 
 /** Thrown by adapters whose external engine is not on the classpath. */
-public class OracleUnavailableException(
-    public val oracleId: String,
-    reason: String,
-) : IllegalStateException("oracle '$oracleId' unavailable: $reason")
+public class OracleUnavailableException(public val oracleId: String, reason: String) :
+    IllegalStateException("oracle '$oracleId' unavailable: $reason")

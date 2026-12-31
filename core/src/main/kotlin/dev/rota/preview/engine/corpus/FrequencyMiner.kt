@@ -17,22 +17,17 @@ import dev.rota.preview.xml.XmlParser
  * like a component counts too) and that bias is declared: weights are for
  * prioritization, not for the denominator.
  */
-public data class FrequencyTable(
-    public val counts: Map<String, Int>,
-    public val totalObservations: Int,
-) {
+public data class FrequencyTable(public val counts: Map<String, Int>, public val totalObservations: Int) {
     /** Count / total, in (0, 1]; empty when nothing was observed. */
-    public fun normalized(): Map<String, Double> =
-        if (totalObservations == 0) {
-            emptyMap()
-        } else {
-            counts.mapValues { (_, count) -> count.toDouble() / totalObservations }
-        }
+    public fun normalized(): Map<String, Double> = if (totalObservations == 0) {
+        emptyMap()
+    } else {
+        counts.mapValues { (_, count) -> count.toDouble() / totalObservations }
+    }
 
-    public fun top(limit: Int): List<Pair<String, Int>> =
-        counts.entries.sortedWith(
-            compareByDescending<Map.Entry<String, Int>> { it.value }.thenBy { it.key },
-        ).take(limit).map { it.key to it.value }
+    public fun top(limit: Int): List<Pair<String, Int>> = counts.entries.sortedWith(
+        compareByDescending<Map.Entry<String, Int>> { it.value }.thenBy { it.key },
+    ).take(limit).map { it.key to it.value }
 
     public operator fun get(name: String): Int = counts[name] ?: 0
 }
@@ -136,33 +131,33 @@ public object FrequencyMiner {
     }
 
     /** Values that look like enum/flag tokens rather than free text. */
-    private fun isEnumLike(value: String): Boolean =
-        value.isNotEmpty() && value.length <= MAX_ENUM_VALUE_LENGTH &&
-            value.all { it.isLetterOrDigit() || it == '_' || it == '|' }
+    private fun isEnumLike(value: String): Boolean = value.isNotEmpty() &&
+        value.length <= MAX_ENUM_VALUE_LENGTH &&
+        value.all { it.isLetterOrDigit() || it == '_' || it == '|' }
 
-    private fun mineCompose(
-        source: String,
-        components: Counter,
-        modifiers: Counter,
-        namedArguments: Counter,
-    ) {
+    private fun mineCompose(source: String, components: Counter, modifiers: Counter, namedArguments: Counter) {
         val tokens = lex(source)
         for (index in tokens.indices) {
             val token = tokens[index]
             val next = tokens.getOrNull(index + 1)
             val previous = tokens.getOrNull(index - 1)
             when {
-                token.isIdentifier && next == "(" && token.first().isUpperCase() &&
+                token.isIdentifier &&
+                    next == "(" &&
+                    token.first().isUpperCase() &&
                     previous != "." -> components.add(token)
                 token.isIdentifier && next == "(" && previous == "." -> modifiers.add(token)
-                token.isIdentifier && next == "=" && previous != "." &&
+                token.isIdentifier &&
+                    next == "=" &&
+                    previous != "." &&
                     token !in KEYWORDS -> namedArguments.add(token)
             }
         }
     }
 
     private val String.isIdentifier: Boolean
-        get() = isNotEmpty() && (first().isLetter() || first() == '_') &&
+        get() = isNotEmpty() &&
+            (first().isLetter() || first() == '_') &&
             all { it.isLetterOrDigit() || it == '_' }
 
     private val KEYWORDS: Set<String> = setOf(

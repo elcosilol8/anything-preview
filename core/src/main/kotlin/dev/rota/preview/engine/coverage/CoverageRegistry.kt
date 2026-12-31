@@ -38,8 +38,7 @@ public class CoverageRegistry(public val denominator: SurfaceDenominator) {
         return ClaimResult.Accepted
     }
 
-    public fun registerAll(evidence: Iterable<OracleEvidence>): List<ClaimResult> =
-        evidence.map { register(it) }
+    public fun registerAll(evidence: Iterable<OracleEvidence>): List<ClaimResult> = evidence.map { register(it) }
 
     /**
      * Asserts coverage of [entryId] at [level] backed by [evidence]. This is
@@ -60,15 +59,13 @@ public class CoverageRegistry(public val denominator: SurfaceDenominator) {
         return register(evidence)
     }
 
-    public fun evidenceFor(entryId: String): List<OracleEvidence> =
-        evidenceByEntry[entryId]?.toList() ?: emptyList()
+    public fun evidenceFor(entryId: String): List<OracleEvidence> = evidenceByEntry[entryId]?.toList() ?: emptyList()
 
     /** Highest level proven for [entryId], or null when nothing passes. */
     public fun provenLevel(entryId: String): FidelityLevel? =
         evidenceFor(entryId).filter { it.passed }.maxByOrNull { it.level.rank }?.level
 
-    public fun isCovered(entryId: String, level: FidelityLevel): Boolean =
-        evidenceFor(entryId).any { it.proves(level) }
+    public fun isCovered(entryId: String, level: FidelityLevel): Boolean = evidenceFor(entryId).any { it.proves(level) }
 
     /** True when some test ran against an oracle for this entry, pass or fail. */
     public fun wasAttempted(entryId: String): Boolean = evidenceFor(entryId).isNotEmpty()

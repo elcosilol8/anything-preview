@@ -35,8 +35,7 @@ public value class ArgbColor(public val packed: Long) {
     public fun withAlphaF(alpha: Float): ArgbColor = withAlpha((alpha.coerceIn(0f, 1f) * 255f).roundToInt())
 
     /** Multiplies alpha by [factor] in `0..1` (layer alpha). */
-    public fun modulateAlpha(factor: Float): ArgbColor =
-        withAlpha((alpha * factor.coerceIn(0f, 1f)).roundToInt())
+    public fun modulateAlpha(factor: Float): ArgbColor = withAlpha((alpha * factor.coerceIn(0f, 1f)).roundToInt())
 
     /** Straight-alpha linear interpolation towards [other]. */
     public fun lerp(other: ArgbColor, t: Float): ArgbColor {
@@ -64,8 +63,7 @@ public value class ArgbColor(public val packed: Long) {
     }
 
     /** Black or white, whichever contrasts more on top of this color. */
-    public fun readableOnColor(): ArgbColor =
-        if (contrastRatio(BLACK) >= contrastRatio(WHITE)) BLACK else WHITE
+    public fun readableOnColor(): ArgbColor = if (contrastRatio(BLACK) >= contrastRatio(WHITE)) BLACK else WHITE
 
     /** Lightens towards white by [amount] in `0..1`, keeping alpha. */
     public fun lighten(amount: Float): ArgbColor = lerp(WHITE.withAlpha(alpha), amount)

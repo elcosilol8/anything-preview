@@ -162,10 +162,7 @@ public sealed interface PaintStyle {
 }
 
 /** Dash pattern in px: alternating on/off lengths plus a phase offset. */
-public data class DashPattern(
-    public val intervals: List<Float>,
-    public val phase: Float = 0f,
-) {
+public data class DashPattern(public val intervals: List<Float>, public val phase: Float = 0f) {
     init {
         require(intervals.isNotEmpty() && intervals.all { it > 0f }) { "dash intervals must be positive" }
         require(intervals.size % 2 == 0) { "dash intervals must come in on/off pairs" }
@@ -186,8 +183,7 @@ public data class DashPattern(
     }
 
     public companion object {
-        public fun dashed(on: Float, off: Float, phase: Float = 0f): DashPattern =
-            DashPattern(listOf(on, off), phase)
+        public fun dashed(on: Float, off: Float, phase: Float = 0f): DashPattern = DashPattern(listOf(on, off), phase)
     }
 }
 
@@ -255,7 +251,6 @@ public data class Paint(
     public companion object {
         public fun solid(color: ArgbColor): Paint = Paint(Brush.Solid(color))
 
-        public fun stroke(color: ArgbColor, width: Float): Paint =
-            Paint(Brush.Solid(color), PaintStyle.Stroke(width))
+        public fun stroke(color: ArgbColor, width: Float): Paint = Paint(Brush.Solid(color), PaintStyle.Stroke(width))
     }
 }

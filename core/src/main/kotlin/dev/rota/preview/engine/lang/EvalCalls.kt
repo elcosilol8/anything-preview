@@ -31,12 +31,7 @@ internal fun Interpreter.evalCall(expr: CallExpr, env: Env): Value {
     return invokeValue(target, args, env, expr.span, label = null)
 }
 
-internal fun Interpreter.namedCall(
-    name: String,
-    args: List<EvaluatedArg>,
-    env: Env,
-    span: LangSpan,
-): Value {
+internal fun Interpreter.namedCall(name: String, args: List<EvaluatedArg>, env: Env, span: LangSpan): Value {
     env.lookup(name)?.let { slot ->
         val value = readSlot(slot, span)
         if (value is VLambda || value is VFunction || value is VNative || value is VClassRef) {
@@ -98,10 +93,7 @@ internal fun Interpreter.overloadScore(params: List<Param>, args: List<Evaluated
 }
 
 /** Maps parameters to argument values, or null when arity/names mismatch. */
-internal fun tryBind(
-    params: List<Param>,
-    args: List<EvaluatedArg>,
-): Map<Param, List<Value>>? {
+internal fun tryBind(params: List<Param>, args: List<EvaluatedArg>): Map<Param, List<Value>>? {
     val bound = mutableMapOf<Param, MutableList<Value>>()
     val positional = ArrayDeque(args.filter { it.name == null })
     for (arg in args.filter { it.name != null }) {
@@ -240,12 +232,7 @@ internal fun Interpreter.invokeLambda(
     }
 }
 
-private fun Interpreter.bindLambdaParams(
-    params: List<Param>,
-    positional: List<Value>,
-    scope: Env,
-    span: LangSpan,
-) {
+private fun Interpreter.bindLambdaParams(params: List<Param>, positional: List<Value>, scope: Env, span: LangSpan) {
     params.forEachIndexed { index, param ->
         val value = positional.getOrNull(index) ?: VNull
         if (param.name.contains(',')) {
@@ -349,12 +336,7 @@ public data class PropertyRef(public val name: String)
 
 // -- construction ----------------------------------------------------------
 
-internal fun Interpreter.construct(
-    klass: LangClass,
-    args: List<EvaluatedArg>,
-    env: Env,
-    span: LangSpan,
-): Value {
+internal fun Interpreter.construct(klass: LangClass, args: List<EvaluatedArg>, env: Env, span: LangSpan): Value {
     klass.nativeCtor?.let { ctor ->
         val scope = Env()
         scope.file = env.file
@@ -432,12 +414,7 @@ private fun Interpreter.initializeInstance(
     runInitializers(obj, klass, scope, span)
 }
 
-private fun Interpreter.initializeSupertypes(
-    obj: VObject,
-    klass: LangClass,
-    scope: Env,
-    span: LangSpan,
-) {
+private fun Interpreter.initializeSupertypes(obj: VObject, klass: LangClass, scope: Env, span: LangSpan) {
     for (superType in klass.supertypes) {
         val parent = resolveClass(superType.type.name, klass.file) ?: continue
         when {
@@ -483,12 +460,7 @@ private fun Interpreter.runInitializers(
     }
 }
 
-private fun Interpreter.initializeProperty(
-    obj: VObject,
-    decl: PropertyDecl,
-    scope: Env,
-    span: LangSpan,
-) {
+private fun Interpreter.initializeProperty(obj: VObject, decl: PropertyDecl, scope: Env, span: LangSpan) {
     if (decl.receiver != null) return
     when {
         decl.delegate != null -> {
@@ -562,7 +534,7 @@ internal fun Interpreter.readTopProperty(prop: TopProperty, env: Env): Value {
 internal fun Interpreter.writeTopProperty(name: String, value: Value, span: LangSpan): Boolean {
     val prop = topProperties.firstOrNull { it.decl.name == name && it.decl.receiver == null }
         ?: return false
-    if (!prop.decl.mutable) throw LangRuntimeException("val '${name}' cannot be reassigned", span)
+    if (!prop.decl.mutable) throw LangRuntimeException("val '$name' cannot be reassigned", span)
     val delegate = prop.delegateValue
     if (prop.decl.delegate != null && delegate != null) {
         callDelegate(delegate, "setValue", null, name, value, span)

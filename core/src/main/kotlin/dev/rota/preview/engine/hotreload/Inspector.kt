@@ -60,9 +60,14 @@ public fun inferPropKind(name: String, value: String): PropKind {
     return when {
         lower.contains("color") || lower.contains("tint") || lower == "background" -> PropKind.COLOR
         value.toBooleanStrictOrNull() != null -> PropKind.BOOLEAN
-        lower.endsWith("dp") || lower.contains("padding") || lower.contains("margin") ||
-            lower.contains("width") || lower.contains("height") || lower.contains("size") ||
-            lower.contains("radius") || lower.contains("elevation") -> PropKind.DP
+        lower.endsWith("dp") ||
+            lower.contains("padding") ||
+            lower.contains("margin") ||
+            lower.contains("width") ||
+            lower.contains("height") ||
+            lower.contains("size") ||
+            lower.contains("radius") ||
+            lower.contains("elevation") -> PropKind.DP
         lower.contains("textsize") || lower.contains("fontsize") -> PropKind.SP
         value.toIntOrNull() != null -> PropKind.INT
         value.toFloatOrNull() != null -> PropKind.FLOAT
@@ -174,9 +179,7 @@ public enum class SourceLanguage { XML, KOTLIN }
  * edit replaces just the value; otherwise it inserts a new attribute /
  * named argument after the node's opening token.
  */
-public class InspectorWriter(
-    private val schema: InspectorSchema = InspectorSchema.defaults(),
-) {
+public class InspectorWriter(private val schema: InspectorSchema = InspectorSchema.defaults()) {
     public sealed interface WriteResult {
         public data class Edit(public val edit: SourceEdit) : WriteResult
         public data class Invalid(public val reason: String) : WriteResult
