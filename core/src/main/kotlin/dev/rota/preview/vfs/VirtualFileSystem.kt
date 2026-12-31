@@ -220,17 +220,13 @@ public class GlobPattern(pattern: String) {
 
     private fun matchFrom(patternIndex: Int, pathSegments: List<String>, pathIndex: Int): Boolean = when {
         patternIndex == segments.size -> pathIndex == pathSegments.size
-
         segments[patternIndex] == "**" ->
             // ** matches zero or more whole segments.
             (pathIndex..pathSegments.size).any { skip ->
                 matchFrom(patternIndex + 1, pathSegments, skip)
             }
-
         pathIndex >= pathSegments.size -> false
-
         !segmentMatches(segments[patternIndex], pathSegments[pathIndex]) -> false
-
         else -> matchFrom(patternIndex + 1, pathSegments, pathIndex + 1)
     }
 
@@ -246,19 +242,16 @@ public class GlobPattern(pattern: String) {
                     p++
                     v++
                 }
-
                 p < pattern.length && pattern[p] == '*' -> {
                     starPattern = p
                     starValue = v
                     p++
                 }
-
                 starPattern >= 0 -> {
                     p = starPattern + 1
                     starValue++
                     v = starValue
                 }
-
                 else -> return false
             }
         }

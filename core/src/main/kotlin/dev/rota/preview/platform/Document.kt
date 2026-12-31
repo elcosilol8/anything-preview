@@ -299,16 +299,11 @@ public object IncrementalSupport {
      */
     public fun mapOffset(offset: Int, change: DocumentChange, biasAfter: Boolean = false): Int? = when {
         offset < change.range.start -> offset
-
         offset > change.range.end -> offset + change.delta
-
         offset == change.range.start && change.range.isEmpty ->
             if (biasAfter) offset + change.insertedText.length else offset
-
         offset == change.range.start -> offset
-
         offset == change.range.end -> change.range.start + change.insertedText.length
-
         else -> null
     }
 

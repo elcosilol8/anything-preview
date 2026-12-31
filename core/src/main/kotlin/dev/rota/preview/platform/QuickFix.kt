@@ -63,10 +63,8 @@ public data class WorkspaceEdit(
             when (op) {
                 is FileOperation.Create ->
                     if (op.id in documents) problems += "cannot create ${op.id}: already exists"
-
                 is FileOperation.Delete ->
                     if (op.id !in documents) problems += "cannot delete ${op.id}: does not exist"
-
                 is FileOperation.Rename -> {
                     if (op.from !in documents) problems += "cannot rename ${op.from}: does not exist"
                     if (op.to in documents) problems += "cannot rename to ${op.to}: already exists"
@@ -100,9 +98,7 @@ public data class WorkspaceEdit(
         for (op in fileOperations) {
             when (op) {
                 is FileOperation.Create -> result[op.id] = DocumentSnapshot(op.id, 0, op.initialText)
-
                 is FileOperation.Delete -> result.remove(op.id)
-
                 is FileOperation.Rename -> {
                     val snapshot = result.remove(op.from)!!
                     result[op.to] = DocumentSnapshot(op.to, snapshot.version + 1, snapshot.text)

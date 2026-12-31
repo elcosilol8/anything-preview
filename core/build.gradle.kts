@@ -28,14 +28,22 @@ tasks.test {
     dependsOn("verifyMainRunners")
 }
 
-// The four historical suites are `fun main` runners with their own check
+// The twelve historical suites are `fun main` runners with their own check
 // counters. They are not renamed or rewritten; Gradle runs each one in its
 // own JVM and a non-zero exit fails `test`.
 val mainRunners = mapOf(
     "verifyComposePreview" to "dev.rota.preview.compose.ComposePreviewTestKt",
+    "verifyComposeExpansion" to "dev.rota.preview.compose.expansion.ComposeExpansionTestKt",
     "verifyXmlPreview" to "dev.rota.preview.xml.PreviewXmlTestKt",
+    "verifyXmlExpansion" to "dev.rota.preview.xml.expansion.XmlExpansionTestKt",
     "verifyPlatform" to "dev.rota.preview.platform.PlatformTestMainKt",
+    "verifyLaneBParser" to "dev.rota.preview.platform.expansion.laneb.parser.ParserExpansionTestKt",
+    "verifyLaneBQuickFix" to "dev.rota.preview.platform.expansion.laneb.quickfix.QuickFixExpansionTestKt",
+    "verifyLaneC" to "dev.rota.preview.platform.expansion.LaneCTestMainKt",
     "verifyLaneD" to "dev.rota.preview.laned.LaneDTestsKt",
+    "verifyLaneDExpansion" to "dev.rota.preview.tasks.expansion.ExpansionLaneDTestKt",
+    "verifyLaneEVfs" to "dev.rota.preview.lanee.LaneEVfsTestsKt",
+    "verifyLaneEAnalysis" to "dev.rota.preview.lanee.LaneEAnalysisTestsKt",
 )
 mainRunners.forEach { (name, mainClass) ->
     tasks.register<JavaExec>(name) {

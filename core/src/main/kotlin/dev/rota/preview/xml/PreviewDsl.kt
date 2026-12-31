@@ -101,7 +101,6 @@ public class PreviewBuilder {
                 resourcesBuilder.include(parsed.value)
                 PreviewResult.Success(Unit, parsed.diagnostics)
             }
-
             is PreviewResult.Failure -> parsed
         }
 
@@ -155,7 +154,6 @@ public class PreviewBuilder {
                         result.value.copy(diagnostics = result.diagnostics),
                         result.diagnostics,
                     )
-
                 is PreviewResult.Failure -> result
             }
         }
@@ -190,7 +188,6 @@ public fun previewXml(
                 ),
                 result.diagnostics,
             )
-
             is PreviewResult.Failure -> result
         }
     }

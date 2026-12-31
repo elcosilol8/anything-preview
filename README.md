@@ -46,9 +46,17 @@ Versiones fijadas en `gradle/libs.versions.toml` + wrapper:
 # APK: androidApp/build/outputs/apk/debug/androidApp-debug.apk
 ```
 
-`:core:test` corre los tests JUnit nuevos **y** las cuatro suites históricas
-`fun main` (Compose, XML, plataforma, lane D) sin renombrarlas, vía las
-tareas `verify*` de `core/build.gradle.kts`.
+`:core:test` corre los tests JUnit nuevos **y** las doce suites históricas
+`fun main` (Compose/XML + expansiones, plataforma, lanes B/C/D/E) sin
+renombrarlas, vía las tareas `verify*` de `core/build.gradle.kts`.
+
+## Escala
+
+402 archivos Kotlin del paquete de expansión, 250.217 líneas
+producción+tests en `:core` (más la app y tests JUnit). Expansión por
+lanes: 01+02: 47.006 · 03+04: 46.973 · 05+06: 47.430 · 07+08: 47.236 ·
+09+10: 46.827, sobre la base original de 14.745. DSL Kotlin en todas las
+APIs.
 
 ### Nota de compatibilidad (honesta)
 

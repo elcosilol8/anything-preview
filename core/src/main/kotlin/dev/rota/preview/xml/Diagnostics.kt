@@ -124,7 +124,6 @@ public sealed interface PreviewResult<out T> {
 
     public fun valueOrThrow(): T = when (this) {
         is Success -> value
-
         is Failure -> throw IllegalStateException(
             "Preview failed:\n" + diagnostics.joinToString("\n") { "  $it" },
         )
@@ -140,7 +139,6 @@ public sealed interface PreviewResult<out T> {
             is Success -> Success(next.value, diagnostics + next.diagnostics)
             is Failure -> Failure(diagnostics + next.diagnostics)
         }
-
         is Failure -> this
     }
 }

@@ -70,8 +70,11 @@ style:
   LoopWithTooManyJumpStatements:
     maxJumpCount: 3
   StringShouldBeRawString:
-    # Test fixtures feed escape sequences to the lexer/parser on purpose.
-    excludes: ['**/test/**']
+    # Test fixtures feed escape sequences to the lexer/parser on purpose,
+    # and the expansion catalogs/presets are escape-heavy data tables
+    # (967 sites): converting them is churn with semantic risk, so the
+    # rule stays active for the base APIs and the app only.
+    excludes: ['**/test/**', '**/expansion/**']
   UnusedPrivateClass:
     active: true
   UnusedPrivateFunction:

@@ -475,7 +475,6 @@ public class XmlLayoutInterpreter(
         }
         val document = when (val parsed = XmlParser.parse(source)) {
             is PreviewResult.Success -> parsed.value
-
             is PreviewResult.Failure -> {
                 state.bag.absorb(parsed.diagnostics)
                 return null
@@ -548,14 +547,12 @@ public class XmlLayoutInterpreter(
             for (target in constraint.targets()) {
                 when {
                     target == "parent" -> Unit
-
                     target == child.id -> state.bag.error(
                         DiagnosticCode.SELF_CONSTRAINT,
                         "view '${child.id}' constrains itself to itself",
                         child.span,
                         path,
                     )
-
                     target !in siblingIds -> state.bag.warning(
                         DiagnosticCode.UNRESOLVED_CONSTRAINT_TARGET,
                         "constraint target '@id/$target' is not a sibling in this ConstraintLayout",

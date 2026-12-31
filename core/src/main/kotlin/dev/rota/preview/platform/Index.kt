@@ -183,11 +183,9 @@ public class InMemoryIndex {
         require(limit > 0) { "limit must be > 0" }
         val candidates: Collection<IndexEntry> = when (query) {
             is IndexQuery.Exact -> byKey[query.key] ?: emptyList()
-
             is IndexQuery.And -> query.parts.filterIsInstance<IndexQuery.Exact>()
                 .firstOrNull()?.let { byKey[it.key] ?: emptyList() }
                 ?: buckets.values.flatMap { it.entries }
-
             else -> buckets.values.flatMap { it.entries }
         }
         return candidates

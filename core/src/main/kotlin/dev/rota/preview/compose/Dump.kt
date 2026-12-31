@@ -34,28 +34,21 @@ public fun UiNode.dump(): String {
 /** The node's most identifying payload, for dumps. */
 private fun UiNode.headline(): String? = when (this) {
     is UiNode.Text -> PropValue.Str(text).render()
-
     is UiNode.Column -> listOfNotNull(
         verticalArrangement?.let { "verticalArrangement=Arrangement.$it" },
         horizontalAlignment?.let { "horizontalAlignment=Alignment.${it.name}" },
     ).joinToString(" ").ifEmpty { null }
-
     is UiNode.Row -> listOfNotNull(
         horizontalArrangement?.let { "horizontalArrangement=Arrangement.$it" },
         verticalAlignment?.let { "verticalAlignment=Alignment.${it.name}" },
     ).joinToString(" ").ifEmpty { null }
-
     is UiNode.Box -> contentAlignment?.let { "contentAlignment=Alignment.${it.name}" }
-
     is UiNode.Button -> if (enabled) null else "enabled=false"
-
     is UiNode.Surface -> color?.let { "color=$it" }
-
     is UiNode.Divider -> listOfNotNull(
         thickness?.let { "thickness=$it" },
         color?.let { "color=$it" },
     ).joinToString(" ").ifEmpty { null }
-
     else -> null
 }
 
@@ -70,7 +63,6 @@ private fun UiNode.displayProps(): Map<String, PropValue> {
             textAlign?.let { out["textAlign"] = PropValue.EnumVal("TextAlign.${it.name}") }
             maxLines?.let { out["maxLines"] = PropValue.Num(it.toDouble()) }
         }
-
         else -> Unit
     }
     out.putAll(props)
@@ -88,19 +80,12 @@ public fun UiNode.toJson(): String {
         for (c in value) {
             when (c) {
                 '"' -> out.append("\\\"")
-
                 '\\' -> out.append("\\\\")
-
                 '\n' -> out.append("\\n")
-
                 '\r' -> out.append("\\r")
-
                 '\t' -> out.append("\\t")
-
                 '\b' -> out.append("\\b")
-
                 '\u000C' -> out.append("\\f")
-
                 else -> if (c.code < 0x20) {
                     out.append("\\u").append(c.code.toString(16).padStart(4, '0'))
                 } else {
@@ -113,15 +98,10 @@ public fun UiNode.toJson(): String {
     fun writeProp(value: PropValue) {
         when (value) {
             is PropValue.Str -> writeString(value.value)
-
             is PropValue.Num -> out.append(formatNumber(value.value))
-
             is PropValue.Bool -> out.append(value.value)
-
             is PropValue.DpVal -> out.append("{\"dp\":").append(formatNumber(value.value.value)).append('}')
-
             is PropValue.SpVal -> out.append("{\"sp\":").append(formatNumber(value.value.value)).append('}')
-
             is PropValue.ColorVal -> {
                 out.append("{\"color\":")
                 writeString(value.value.toHex())
@@ -131,13 +111,11 @@ public fun UiNode.toJson(): String {
                 }
                 out.append('}')
             }
-
             is PropValue.EnumVal -> {
                 out.append("{\"enum\":")
                 writeString(value.path)
                 out.append('}')
             }
-
             is PropValue.ListVal -> {
                 out.append('[')
                 value.values.forEachIndexed { index, item ->
@@ -146,7 +124,6 @@ public fun UiNode.toJson(): String {
                 }
                 out.append(']')
             }
-
             PropValue.Null -> out.append("null")
         }
     }

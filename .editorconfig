@@ -16,3 +16,6 @@ ktlint_code_style = intellij_idea
 ktlint_standard_filename = disabled
 ktlint_standard_no-wildcard-imports = disabled
 ktlint_function_naming_ignore_when_annotated_with = Composable
+# ktlint 2.0 new rule: disabled to avoid mass churn over the verified
+# 250k-line expansion, which follows the ktlint 1.5 house style.
+ktlint_standard_blank-line-between-when-conditions = disabled
