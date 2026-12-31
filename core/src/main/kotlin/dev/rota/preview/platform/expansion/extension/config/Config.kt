@@ -149,8 +149,8 @@ public class ConfigSchema(public val ownerId: String, public val fields: List<Co
     }
 
     private fun checkRegex(value: String): String? = try {
-        Regex(value).matches("")
-        null
+        val compiled = Regex(value)
+        if (compiled.pattern != value) "invalid regex" else null
     } catch (t: Throwable) {
         if (t is VirtualMachineError) throw t
         "invalid regex: " + (t.message ?: "error")
