@@ -39,6 +39,7 @@ import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.layout.wrapContentHeight
 import androidx.compose.foundation.layout.wrapContentSize
 import androidx.compose.foundation.layout.wrapContentWidth
+import androidx.compose.foundation.progressSemantics
 import androidx.compose.foundation.relocation.BringIntoViewRequester
 import androidx.compose.foundation.relocation.bringIntoViewRequester
 import androidx.compose.foundation.rememberScrollState
@@ -73,7 +74,6 @@ import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.progressSemantics
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.state.ToggleableState
 import androidx.compose.ui.unit.Dp
@@ -252,6 +252,7 @@ private fun Modifier.applyPlatformSpec(spec: ModifierSpec, declared: DrawSize): 
 }
 
 /** Insets and recorded-draw specs, split from the platform specs. */
+@Composable
 private fun Modifier.applyDrawSpec(spec: ModifierSpec, declared: DrawSize): Modifier? = when (spec) {
     is ModifierSpec.WindowInsetsPadding -> when (spec.name) {
         "statusBarsPadding" -> statusBarsPadding()
@@ -272,7 +273,8 @@ private fun Modifier.applyDrawSpec(spec: ModifierSpec, declared: DrawSize): Modi
     // drawContent() markers paint the wrapped content in place.
     is ModifierSpec.DrawBehind -> drawBehind { replayDrawCommands(spec.commands, declared) }
     is ModifierSpec.DrawWithContent -> drawWithContent {
-        replayDrawCommands(spec.commands, declared) { drawContent() }
+        val scope = this
+        replayDrawCommands(spec.commands, declared) { scope.drawContent() }
     }
 
     is ModifierSpec.DrawWithCache -> drawWithCache {
