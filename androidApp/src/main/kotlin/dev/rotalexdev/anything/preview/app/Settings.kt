@@ -60,10 +60,10 @@ public object SettingsSerializer : Serializer<SettingsProto> {
     override val defaultValue: SettingsProto = AppSettings().toProto()
 
     override suspend fun readFrom(input: InputStream): SettingsProto = try {
-            SettingsProto.ADAPTER.decode(input.readBytes())
-        } catch (error: IOException) {
-            throw CorruptionException("Settings file is not a valid SettingsProto", error)
-        }
+        SettingsProto.ADAPTER.decode(input.readBytes())
+    } catch (error: IOException) {
+        throw CorruptionException("Settings file is not a valid SettingsProto", error)
+    }
 
     override suspend fun writeTo(value: SettingsProto, output: OutputStream) {
         output.write(SettingsProto.ADAPTER.encode(value))
