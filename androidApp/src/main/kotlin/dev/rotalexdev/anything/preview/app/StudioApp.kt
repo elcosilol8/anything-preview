@@ -20,10 +20,8 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.Density
@@ -34,7 +32,6 @@ import androidx.navigation3.runtime.rememberNavBackStack
 import androidx.navigation3.ui.NavDisplay
 import androidx.savedstate.serialization.SavedStateConfiguration
 import java.io.File
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.modules.SerializersModule
@@ -142,30 +139,6 @@ private fun StudioNavigation(controller: StudioController, repository: SettingsR
     )
 }
 
-/**
- * Applies the persisted default frontend and logs visibility to the
- * studio. The first emission applies as-is; later emissions apply only
- * the field that actually changed in settings, so switching frontend
- * or toggling logs inside the studio is never undone by an unrelated
- * settings write (for example a theme change). If the repository
- * starts from defaults and the persisted values arrive in a second
- * emission, that change is picked up the same way.
- */
-@Composable
-private fun ApplyInitialSettings(controller: StudioController, settings: AppSettings) {
-    var applied by remember { mutableStateOf<AppSettings?>(null) }
-    LaunchedEffect(settings.defaultFrontend, settings.logsOpen) {
-        val previous = applied
-        if (previous == null || previous.defaultFrontend != settings.defaultFrontend) {
-            if (settings.defaultFrontend.available) controller.frontend = settings.defaultFrontend
-        }
-        if (previous == null || previous.logsOpen != settings.logsOpen) {
-            controller.logsOpen = settings.logsOpen
-        }
-        applied = settings
-    }
-}
-
 @Composable
 private fun StudioScreen(
     controller: StudioController,
@@ -208,23 +181,6 @@ private fun StudioScreen(
                     StudioLayoutMode.Expanded -> ExpandedStudio(controller, settings.codeFontSize)
                 }
             }
-        }
-    }
-}
-
-/**
- * Debounced auto-run: a source edit restarts the wait, and the run
- * only fires while the source is still dirty, so sample loads, clicks
- * and the run itself (which does not change the source) never loop.
- */
-@Composable
-private fun AutoRunEffect(controller: StudioController, autoRun: Boolean) {
-    val source = controller.source
-    val frontend = controller.frontend
-    LaunchedEffect(autoRun, frontend, source) {
-        if (autoRun && controller.dirty) {
-            delay(600)
-            if (controller.dirty) controller.runCurrent(reset = false)
         }
     }
 }
