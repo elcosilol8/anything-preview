@@ -1,0 +1,427 @@
+package dev.rota.preview.unified.render
+
+import dev.rota.preview.unified.ir.Bounds
+import dev.rota.preview.unified.ir.Insets
+import dev.rota.preview.unified.ir.NodeKind
+import dev.rota.preview.unified.ir.NodeKinds
+import dev.rota.preview.unified.ir.SizeSpec
+import dev.rota.preview.unified.ir.UiNode
+import dev.rota.preview.unified.ir.Viewport
+import kotlin.math.max
+
+/**
+ * Layout over the unified IR: constraints down, sizes up, offsets down —
+ * the same single-pass protocol Compose and Android measure use, expressed
+ * as registrable [LayoutStrategy]s instead of a `when` over node classes.
+ *
+ * [LayoutEngine] owns the cross-cutting rules every node obeys (style
+ * width/height spec, padding) and delegates child arrangement to the
+ * strategy registered for the node's kind (or its `layout` prop). A new
+ * container kind is a registration, not an edit to this file:
+ *
+ * ```
+ * val layouts = layoutStrategies {
+ *     includeDefaults()
+ *     mapKind(NodeKind("acme.masonry"), "grid")
+ *     strategy("acme.masonry") { node, constraints, scope -> ... }
+ * }
+ * val placed = LayoutEngine(layouts).layout(root, viewport)
+ * ```
+ */
+
+/**
+ * Size constraints in dp. A max of [Double.POSITIVE_INFINITY] means
+ * unbounded on that axis (scrollable content, intrinsic measurement).
+ */
+public data class Constraints(
+    public val minWidth: Double = 0.0,
+    public val maxWidth: Double = Double.POSITIVE_INFINITY,
+    public val minHeight: Double = 0.0,
+    public val maxHeight: Double = Double.POSITIVE_INFINITY,
+) {
+    init {
+        require(minWidth >= 0.0 && minHeight >= 0.0) { "constraint minimums must be >= 0" }
+        require(maxWidth >= minWidth) { "maxWidth ($maxWidth) < minWidth ($minWidth)" }
+        require(maxHeight >= minHeight) { "maxHeight ($maxHeight) < minHeight ($minHeight)" }
+    }
+
+    public val hasBoundedWidth: Boolean get() = maxWidth.isFinite()
+    public val hasBoundedHeight: Boolean get() = maxHeight.isFinite()
+    public val hasTightWidth: Boolean get() = minWidth == maxWidth
+    public val hasTightHeight: Boolean get() = minHeight == maxHeight
+
+    /** Clamps [size] into these constraints. */
+    public fun constrain(size: Size): Size = Size(
+        width = size.width.coerceIn(minWidth, maxWidth),
+        height = size.height.coerceIn(minHeight, maxHeight),
+    )
+
+    public fun constrainWidth(width: Double): Double = width.coerceIn(minWidth, maxWidth)
+
+    public fun constrainHeight(height: Double): Double = height.coerceIn(minHeight, maxHeight)
+
+    /** Same maximums, zero minimums: "at most this big". */
+    public fun loosen(): Constraints = copy(minWidth = 0.0, minHeight = 0.0)
+
+    /** Constraints shrunk by [insets] (padding): content gets what remains. */
+    public fun deflate(insets: Insets): Constraints {
+        val horizontal = insets.horizontal
+        val vertical = insets.vertical
+        return Constraints(
+            minWidth = max(0.0, minWidth - horizontal),
+            maxWidth = if (hasBoundedWidth) max(0.0, maxWidth - horizontal) else maxWidth,
+            minHeight = max(0.0, minHeight - vertical),
+            maxHeight = if (hasBoundedHeight) max(0.0, maxHeight - vertical) else maxHeight,
+        )
+    }
+
+    public companion object {
+        /** Exactly [size]. */
+        public fun tight(size: Size): Constraints = Constraints(size.width, size.width, size.height, size.height)
+
+        /** At most [size]. */
+        public fun loose(size: Size): Constraints = Constraints(maxWidth = size.width, maxHeight = size.height)
+    }
+}
+
+/** A measured node: its [size] and its children placed relative to its top-left. */
+public class MeasuredNode(
+    public val node: UiNode,
+    public val size: Size,
+    public val children: List<PlacedChild> = emptyList(),
+) {
+    /** Resolves this subtree to absolute [PlacedNode]s with [origin] as top-left. */
+    public fun placeAt(origin: Point): PlacedNode = PlacedNode(
+        node = node,
+        bounds = Bounds(origin.x, origin.y, size.width, size.height),
+        children = children.map { it.measured.placeAt(origin + it.offset) },
+    )
+}
+
+/** A measured child plus its offset inside the parent. */
+public data class PlacedChild(public val offset: Point, public val measured: MeasuredNode)
+
+/** A node with absolute [bounds] in viewport coordinates. */
+public class PlacedNode(
+    public val node: UiNode,
+    public val bounds: Bounds,
+    public val children: List<PlacedNode> = emptyList(),
+) {
+    /** Pre-order traversal of this subtree, starting with this node. */
+    public fun walk(): Sequence<PlacedNode> = sequence {
+        yield(this@PlacedNode)
+        for (child in children) yieldAll(child.walk())
+    }
+
+    /** Bounds by node id for every node that declared one (first wins on duplicates). */
+    public fun boundsById(): Map<String, Bounds> {
+        val result = LinkedHashMap<String, Bounds>()
+        for (placed in walk()) {
+            val id = placed.node.id ?: continue
+            if (id !in result) result[id] = placed.bounds
+        }
+        return result
+    }
+
+    public fun findById(id: String): PlacedNode? = walk().firstOrNull { it.node.id == id }
+}
+
+/**
+ * What a [LayoutStrategy] can do while measuring: measure children through
+ * the engine (so their own padding/size-spec/strategy apply) and read the
+ * environment (density, font scale, text measurement).
+ */
+public interface MeasureScope {
+    public val density: Float
+    public val fontScale: Float
+    public val textMeasurer: TextMeasurer
+
+    /** Measures [child] under [constraints] with the full engine rules. */
+    public fun measure(child: UiNode, constraints: Constraints): MeasuredNode
+}
+
+/**
+ * Arranges a node's children and reports the node's content size.
+ *
+ * Contract: [constraints] already account for the node's padding and
+ * width/height spec (the engine applies those), child offsets are relative
+ * to the content-box top-left, and the returned size should satisfy
+ * [constraints] (the engine clamps defensively; children may then overflow,
+ * which paint can clip). Child margins are the strategy's business: read
+ * [marginInsets] and include them in the space a child occupies.
+ */
+public fun interface LayoutStrategy {
+    public fun measure(node: UiNode, constraints: Constraints, scope: MeasureScope): MeasuredNode
+}
+
+/** Deterministic text measurement shared by layout (sizing) and paint (wrapping). */
+public interface TextMeasurer {
+    /**
+     * Size of [text] rendered with [paint], wrapped to [maxWidth] dp
+     * (unbounded when infinite), honoring maxLines/ellipsis.
+     */
+    public fun measure(text: String, paint: TextPaint, maxWidth: Double): Size
+
+    /** The wrapped lines [measure] accounts for; paint surfaces may reuse them. */
+    public fun wrap(text: String, paint: TextPaint, maxWidth: Double): List<String>
+}
+
+/**
+ * Font-free deterministic measurer: average glyph advance is a fixed
+ * fraction of font size (wider when bold), wrapping is greedy by words with
+ * hard-breaking of overlong words. It is an approximation by design — a
+ * preview must size identically on every machine, which real font metrics
+ * do not guarantee. A surface with real fonts can inject its own
+ * [TextMeasurer] into [LayoutEngine]/[Renderer].
+ */
+public class DeterministicTextMeasurer(
+    public val charWidthFactor: Double = 0.52,
+    public val boldCharWidthFactor: Double = 0.56,
+) : TextMeasurer {
+    override fun measure(text: String, paint: TextPaint, maxWidth: Double): Size {
+        if (text.isEmpty()) return Size(0.0, paint.effectiveLineHeight)
+        val lines = wrap(text, paint, maxWidth)
+        val charWidth = charWidth(paint)
+        val width = lines.maxOf { it.length * charWidth }
+        return Size(width, lines.size * paint.effectiveLineHeight)
+    }
+
+    override fun wrap(text: String, paint: TextPaint, maxWidth: Double): List<String> {
+        if (text.isEmpty()) return listOf("")
+        val charWidth = charWidth(paint)
+        val maxChars = if (maxWidth.isFinite()) {
+            max(1, (maxWidth / charWidth).toInt())
+        } else {
+            Int.MAX_VALUE
+        }
+        val lines = mutableListOf<String>()
+        for (paragraph in text.split('\n')) {
+            wrapParagraph(paragraph, maxChars, lines)
+        }
+        if (lines.size <= paint.maxLines) return lines
+        val kept = lines.take(paint.maxLines).toMutableList()
+        if (paint.ellipsis && kept.isNotEmpty()) {
+            val last = kept.last()
+            kept[kept.lastIndex] = if (last.length >= maxChars && maxChars >= 1) {
+                last.take(max(0, maxChars - 1)) + "…"
+            } else {
+                "$last…"
+            }
+        }
+        return kept
+    }
+
+    private fun charWidth(paint: TextPaint): Double =
+        paint.fontSize * if (paint.bold) boldCharWidthFactor else charWidthFactor
+
+    private fun wrapParagraph(paragraph: String, maxChars: Int, out: MutableList<String>) {
+        if (paragraph.isEmpty()) {
+            out += ""
+            return
+        }
+        var line = StringBuilder()
+        fun flush() {
+            out += line.toString()
+            line = StringBuilder()
+        }
+        for (word in paragraph.split(' ')) {
+            var remaining = word
+            // Hard-break words longer than a whole line.
+            while (remaining.length > maxChars) {
+                if (line.isNotEmpty()) flush()
+                out += remaining.take(maxChars)
+                remaining = remaining.drop(maxChars)
+            }
+            when {
+                line.isEmpty() -> line.append(remaining)
+                line.length + 1 + remaining.length <= maxChars -> line.append(' ').append(remaining)
+                else -> {
+                    flush()
+                    line.append(remaining)
+                }
+            }
+        }
+        flush()
+    }
+}
+
+/**
+ * Registry of layout strategies by id, plus the kind → strategy mapping.
+ * Resolution order for a node: its `layout` prop, then the kind mapping,
+ * then [fallbackId] for containers / leaf for childless nodes. An unknown
+ * `layout` prop falls back instead of crashing the preview; the node still
+ * renders, and coverage tooling can flag the unknown id separately.
+ */
+public class LayoutRegistry internal constructor(
+    private val strategies: Map<String, LayoutStrategy>,
+    private val kindMapping: Map<NodeKind, String>,
+    public val fallbackId: String,
+) {
+    public val strategyIds: Set<String> get() = strategies.keys
+
+    public operator fun get(id: String): LayoutStrategy? = strategies[id]
+
+    /** The strategy that will measure [node]. */
+    public fun strategyFor(node: UiNode): LayoutStrategy {
+        val explicit = node.propString("layout")
+        if (explicit != null) strategies[explicit]?.let { return it }
+        kindMapping[node.kind]?.let { id -> strategies[id]?.let { return it } }
+        val fallback = if (node.children.isEmpty()) LEAF_ID else fallbackId
+        return strategies[fallback]
+            ?: strategies.values.firstOrNull()
+            ?: error("LayoutRegistry has no strategies; call includeDefaults() or register one")
+    }
+
+    public companion object {
+        public const val FLEX_ROW_ID: String = "flex-row"
+        public const val FLEX_COLUMN_ID: String = "flex-column"
+        public const val STACK_ID: String = "stack"
+        public const val GRID_ID: String = "grid"
+        public const val LEAF_ID: String = "leaf"
+
+        /** Registry with the built-in flex/stack/grid/leaf strategies and kind mapping. */
+        public fun defaults(): LayoutRegistry = layoutStrategies { includeDefaults() }
+    }
+}
+
+/** Builds a [LayoutRegistry]; see [LayoutRegistry] for resolution rules. */
+public fun layoutStrategies(block: LayoutRegistryBuilder.() -> Unit): LayoutRegistry =
+    LayoutRegistryBuilder().apply(block).build()
+
+@PaintDsl
+public class LayoutRegistryBuilder internal constructor() {
+    private val strategies: MutableMap<String, LayoutStrategy> = LinkedHashMap()
+    private val kindMapping: MutableMap<NodeKind, String> = LinkedHashMap()
+    private var fallbackId: String = LayoutRegistry.FLEX_COLUMN_ID
+
+    internal fun build(): LayoutRegistry =
+        LayoutRegistry(LinkedHashMap(strategies), LinkedHashMap(kindMapping), fallbackId)
+
+    /** Registers [strategy] under [id]; duplicate ids are an error unless [replace]. */
+    public fun register(id: String, strategy: LayoutStrategy, replace: Boolean = false) {
+        require(id.isNotBlank()) { "strategy id must not be blank" }
+        require(replace || id !in strategies) {
+            "Duplicate layout strategy '$id'; pass replace = true to override"
+        }
+        strategies[id] = strategy
+    }
+
+    /** Registers a strategy from a lambda: `strategy("masonry") { node, c, scope -> ... }`. */
+    public fun strategy(id: String, replace: Boolean = false, measure: LayoutStrategy) {
+        register(id, measure, replace)
+    }
+
+    /** Maps a node [kind] to a strategy [id] (the strategy may register later). */
+    public fun mapKind(kind: NodeKind, id: String) {
+        kindMapping[kind] = id
+    }
+
+    /** Strategy for unmapped containers (default: flex-column). */
+    public fun fallback(id: String) {
+        fallbackId = id
+    }
+
+    /** Built-in strategies and the shared-kind mapping; call once, then customize. */
+    public fun includeDefaults() {
+        register(LayoutRegistry.FLEX_ROW_ID, FlexLayout(horizontal = true), replace = true)
+        register(LayoutRegistry.FLEX_COLUMN_ID, FlexLayout(horizontal = false), replace = true)
+        register(LayoutRegistry.STACK_ID, StackLayout, replace = true)
+        register(LayoutRegistry.GRID_ID, GridLayout, replace = true)
+        register(LayoutRegistry.LEAF_ID, LeafLayout, replace = true)
+
+        mapKind(NodeKinds.Row, LayoutRegistry.FLEX_ROW_ID)
+        mapKind(NodeKinds.Column, LayoutRegistry.FLEX_COLUMN_ID)
+        mapKind(NodeKinds.List, LayoutRegistry.FLEX_COLUMN_ID)
+        mapKind(NodeKinds.Scroll, LayoutRegistry.FLEX_COLUMN_ID)
+        mapKind(NodeKinds.Box, LayoutRegistry.STACK_ID)
+        mapKind(NodeKinds.Stack, LayoutRegistry.STACK_ID)
+        mapKind(NodeKinds.Surface, LayoutRegistry.STACK_ID)
+        mapKind(NodeKinds.Card, LayoutRegistry.STACK_ID)
+        mapKind(NodeKinds.Scaffold, LayoutRegistry.STACK_ID)
+        mapKind(NodeKinds.Dialog, LayoutRegistry.STACK_ID)
+        mapKind(NodeKinds.Button, LayoutRegistry.STACK_ID)
+        mapKind(NodeKinds.Chip, LayoutRegistry.STACK_ID)
+        mapKind(NodeKinds.Grid, LayoutRegistry.GRID_ID)
+    }
+}
+
+/**
+ * Measures and places an IR tree. Owns padding and the style width/height
+ * spec for every node; strategies only arrange children inside the content
+ * box. Stateless and reusable across trees with the same environment.
+ */
+public class LayoutEngine(
+    public val registry: LayoutRegistry = LayoutRegistry.defaults(),
+    public val textMeasurer: TextMeasurer = DeterministicTextMeasurer(),
+    public val density: Float = 1f,
+    public val fontScale: Float = 1f,
+) {
+    /** Lays [root] out in [viewport]; the root may use the full viewport size. */
+    public fun layout(root: UiNode, viewport: Viewport): PlacedNode {
+        val constraints = Constraints(
+            maxWidth = viewport.widthDp,
+            maxHeight = viewport.heightDp,
+        )
+        return measure(root, constraints).placeAt(Point.ZERO)
+    }
+
+    /** Measures [node] under [constraints] (padding and size spec applied). */
+    public fun measure(node: UiNode, constraints: Constraints): MeasuredNode {
+        val padding = node.paddingInsets
+        val specified = applySizeSpec(node, constraints)
+        val contentConstraints = specified.deflate(padding)
+        val scope = EngineScope()
+        val content = registry.strategyFor(node).measure(node, contentConstraints, scope)
+        val total = specified.constrain(
+            Size(
+                width = content.size.width + padding.horizontal,
+                height = content.size.height + padding.vertical,
+            ),
+        )
+        val children = content.children.map { child ->
+            PlacedChild(
+                offset = Point(child.offset.x + padding.left, child.offset.y + padding.top),
+                measured = child.measured,
+            )
+        }
+        return MeasuredNode(node, total, children)
+    }
+
+    /**
+     * Tightens [constraints] per the node's style width/height spec:
+     * Fixed pins the axis, Fill pins it to the offered max (when bounded),
+     * Fraction pins it to a share of the offered max, Wrap leaves it loose.
+     */
+    private fun applySizeSpec(node: UiNode, constraints: Constraints): Constraints {
+        var result = constraints
+        result = applyAxisSpec(node.style.width, result, horizontal = true)
+        result = applyAxisSpec(node.style.height, result, horizontal = false)
+        return result
+    }
+
+    private fun applyAxisSpec(spec: SizeSpec?, constraints: Constraints, horizontal: Boolean): Constraints {
+        val maxOffered = if (horizontal) constraints.maxWidth else constraints.maxHeight
+        val pinned: Double? = when (spec) {
+            null, SizeSpec.Wrap -> null
+            is SizeSpec.Fixed -> spec.dp
+            SizeSpec.Fill -> if (maxOffered.isFinite()) maxOffered else null
+            is SizeSpec.Fraction -> if (maxOffered.isFinite()) maxOffered * spec.fraction else null
+        }
+        if (pinned == null) return constraints
+        val clamped = if (horizontal) constraints.constrainWidth(pinned) else constraints.constrainHeight(pinned)
+        return if (horizontal) {
+            constraints.copy(minWidth = clamped, maxWidth = clamped)
+        } else {
+            constraints.copy(minHeight = clamped, maxHeight = clamped)
+        }
+    }
+
+    private inner class EngineScope : MeasureScope {
+        override val density: Float get() = this@LayoutEngine.density
+        override val fontScale: Float get() = this@LayoutEngine.fontScale
+        override val textMeasurer: TextMeasurer get() = this@LayoutEngine.textMeasurer
+
+        override fun measure(child: UiNode, constraints: Constraints): MeasuredNode =
+            this@LayoutEngine.measure(child, constraints)
+    }
+}

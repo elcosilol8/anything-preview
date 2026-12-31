@@ -116,3 +116,18 @@ artifact (`preview-apis-debug-apk-<sha>`).
   segmentos, 10 check semántico. No mezclar con Lutter.
 - RotaBlock: 03 proyección incremental, 04 intentions, 06 paleta por tipos,
   07 símbolos, 09 documentos, 10 diagnósticos.
+
+## Unificación (en curso)
+
+Los dos intérpretes están convergiendo a una sola superficie en
+`dev.rota.preview.unified`: IR único abierto, SPI de frontend registrable
+(`FrontendId` en vez del enum cerrado `SourceKind`), DSL `preview{}`
+unificado, runtime/render genéricos, adaptadores XML/Compose y cobertura
+por frontend con denominador declarado y evidencia contra oráculo
+(niveles L0–L5; sin evidencia externa, no cuenta). Las fronteras entre
+paquetes las vigila un test que lee las fuentes.
+
+Arquitectura destino, cómo agregar un frontend nuevo y qué falta todavía
+(módulos Gradle, evidencia real contra oráculo, licencia pendiente de
+decisión): `docs/unificacion.md`. Contrato entre carriles:
+`docs/unificacion-contrato.md`.
