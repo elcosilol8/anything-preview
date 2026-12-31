@@ -319,6 +319,7 @@ public class TaskGraph(definitions: Collection<TaskDefinition>) {
                             "Dependency cycle: ${cycle.joinToString(" -> ")}",
                         )
                     }
+
                     0 -> visit(dependency)
                 }
             }

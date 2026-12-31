@@ -209,10 +209,14 @@ public class InMemoryVfs(private val maxJournalEvents: Int = DEFAULT_JOURNAL_EVE
             val merged: VfsEvent? =
                 when {
                     previous is VfsEvent.Created && event is VfsEvent.Modified -> previous
+
                     previous is VfsEvent.Created && event is VfsEvent.Deleted -> null
+
                     previous is VfsEvent.Modified && event is VfsEvent.Deleted -> event
+
                     previous is VfsEvent.Deleted && event is VfsEvent.Created ->
                         VfsEvent.Modified(event.seq, event.path, 0)
+
                     else -> event
                 }
             if (merged == null) {

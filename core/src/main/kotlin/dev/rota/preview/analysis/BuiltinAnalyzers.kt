@@ -1,6 +1,6 @@
 package dev.rota.preview.analysis
 
-/**
+/*
  * Small built-in analyzers. They are deliberately language-agnostic text
  * checks: they prove the pipeline (spans, severities, quick fixes, caching)
  * and are useful on XML/Kotlin preview sources alike. Real language checks

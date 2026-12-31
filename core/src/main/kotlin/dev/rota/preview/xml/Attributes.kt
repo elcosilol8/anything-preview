@@ -73,8 +73,11 @@ internal class AttributeReader(
 
     fun visibility(): Visibility = when (val value = rawString("visibility")?.trim()) {
         null, "visible" -> Visibility.VISIBLE
+
         "invisible" -> Visibility.INVISIBLE
+
         "gone" -> Visibility.GONE
+
         else -> {
             bag.warning(
                 DiagnosticCode.INVALID_ATTRIBUTE_VALUE,
@@ -88,7 +91,9 @@ internal class AttributeReader(
 
     fun orientation(): Orientation = when (val value = rawString("orientation")?.trim()) {
         null, "horizontal" -> Orientation.HORIZONTAL
+
         "vertical" -> Orientation.VERTICAL
+
         else -> {
             bag.warning(
                 DiagnosticCode.INVALID_ATTRIBUTE_VALUE,
@@ -133,8 +138,10 @@ internal class AttributeReader(
                         ?: Background.Themed(ref.name)
                 }
             }
+
             ref != null && ref.type == ResourceType.DRAWABLE ->
                 resolver.resolveDrawableName(trimmed, span, path)?.let { Background.Drawable(it) }
+
             else -> resolver.resolveColor(trimmed, span, path)?.let { Background.Color(it) }
         }
     }

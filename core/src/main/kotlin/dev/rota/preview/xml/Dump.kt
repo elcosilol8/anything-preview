@@ -29,14 +29,22 @@ private fun UiNode.dumpInto(out: StringBuilder, depth: Int) {
     (common.background as? Background.Drawable)?.let { out.append(" bg=@drawable/").append(it.name) }
     when (this) {
         is LinearNode -> out.append(" orientation=").append(orientation.name.lowercase())
+
         is TextNode -> out.append(" text=\"").append(text.escapeForDump()).append('"')
+
         is ButtonNode -> out.append(" text=\"").append(text.escapeForDump()).append('"')
+
         is EditTextNode -> hint?.let { out.append(" hint=\"").append(it.escapeForDump()).append('"') }
+
         is CompoundNode -> out.append(" text=\"").append(text.escapeForDump())
             .append("\" checked=").append(checked)
+
         is ImageNode -> source?.let { out.append(" src=@drawable/").append(it) }
+
         is ProgressNode -> out.append(" progress=").append(progress).append('/').append(max)
+
         is UnknownNode -> out.append(" (unmodeled)")
+
         else -> Unit
     }
     out.append('\n')
@@ -84,10 +92,14 @@ private fun PlacedNode.writeJson(out: StringBuilder) {
     out.append(",\"height\":").append(rect.height.fmt())
     when (val n = node) {
         is TextNode -> out.append(",\"text\":").append(jsonString(n.text))
+
         is ButtonNode -> out.append(",\"text\":").append(jsonString(n.text))
+
         is CompoundNode -> out.append(",\"text\":").append(jsonString(n.text))
             .append(",\"checked\":").append(n.checked)
+
         is ImageNode -> n.source?.let { out.append(",\"src\":").append(jsonString(it)) }
+
         else -> Unit
     }
     if (children.isNotEmpty()) {

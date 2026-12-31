@@ -137,10 +137,12 @@ internal class Evaluator(
                     callFunction(Value.VFunction(entry, global), entryArguments(entry, global), entry.span)
                     roots = frames.removeLast().toList()
                 }
+
                 program.functions.isNotEmpty() && topLevel.isEmpty() -> throw NoEntryPointException(
                     "no preview entry point: annotate a function with @Preview, " +
                         "name it *Preview*, or leave a single function",
                 )
+
                 else -> Unit // statements ran, emitted nothing: empty preview
             }
         }
@@ -161,7 +163,9 @@ internal class Evaluator(
     private fun entryArguments(entry: FunDeclStmt, global: Env): List<Value> = entry.params.map { param ->
         when {
             config.inputs.containsKey(param.name) -> fromKotlin(config.inputs[param.name])
+
             param.defaultValue != null -> eval(param.defaultValue, global)
+
             else -> throw EvalException(
                 "preview entry '${entry.name}' needs input '${param.name}' " +
                     "(provide it via PreviewConfig.inputs or a default value)",
@@ -172,7 +176,9 @@ internal class Evaluator(
 
     private fun wrapRoots(roots: List<UiNode>): UiNode = when (roots.size) {
         0 -> UiNode.Fragment()
+
         1 -> roots.single()
+
         else -> {
             // Re-path children under the fragment and remap click ids to match.
             val wrapped = UiNode.Fragment(children = roots).assignPathIds()
@@ -240,24 +246,33 @@ internal class Evaluator(
                 env.define(stmt.name, Value.VFunction(stmt, env))
                 Value.VUnit
             }
+
             is ValDeclStmt -> {
                 when {
                     stmt.delegate != null ->
                         env.define(stmt.name, eval(stmt.delegate, env), delegated = true)
+
                     stmt.initializer != null ->
                         env.define(stmt.name, eval(stmt.initializer, env))
+
                     else -> env.define(stmt.name, Value.VNull)
                 }
                 Value.VUnit
             }
+
             is AssignStmt -> {
                 assign(stmt, env)
                 Value.VUnit
             }
+
             is ExprStmt -> eval(stmt.expr, env)
+
             is ReturnStmt -> throw ReturnSignal(stmt.expr?.let { eval(it, env) } ?: Value.VUnit)
+
             is BreakStmt -> throw BreakSignal
+
             is ContinueStmt -> throw ContinueSignal
+
             is ForStmt -> {
                 val iterable = eval(stmt.iterable, env)
                 for (item in iterate(iterable, stmt.span)) {
@@ -274,6 +289,7 @@ internal class Evaluator(
                 }
                 Value.VUnit
             }
+
             is WhileStmt -> {
                 var first = true
                 while (true) {
@@ -308,6 +324,7 @@ internal class Evaluator(
             is NameExpr -> if (!env.assign(target.name, value)) {
                 throw EvalException("cannot assign to unknown variable '${target.name}'", target.span)
             }
+
             is MemberExpr -> {
                 val receiver = eval(target.receiver, env)
                 if (receiver is Value.VState && target.name == "value") {
@@ -316,6 +333,7 @@ internal class Evaluator(
                     throw EvalException("cannot assign to member '${target.name}'", target.span)
                 }
             }
+
             is IndexExpr -> {
                 val receiver = eval(target.receiver, env)
                 val index = eval(target.index, env)
@@ -327,10 +345,13 @@ internal class Evaluator(
                         }
                         receiver.items[i] = value
                     }
+
                     is Value.VMap -> receiver.entries[index] = value
+
                     else -> throw EvalException("indexed assignment needs a list or map", target.span)
                 }
             }
+
             else -> throw EvalException("invalid assignment target", stmt.span)
         }
     }
@@ -349,6 +370,7 @@ internal class Evaluator(
                 LiteralValue.Null -> Value.VNull
                 LiteralValue.UnitLit -> Value.VUnit
             }
+
             is TemplateExpr -> Value.VStr(
                 expr.parts.joinToString("") { part ->
                     when (part) {
@@ -357,18 +379,28 @@ internal class Evaluator(
                     }
                 },
             )
+
             is NameExpr -> evalName(expr, env)
+
             is MemberExpr -> evalMember(expr, env)
+
             is IndexExpr -> evalIndex(expr, env)
+
             is CallExpr -> evalCall(expr, env)
+
             is LambdaExpr -> Value.VLambda(expr.params, expr.implicitIt, expr.body, env)
+
             is BinaryExpr -> evalBinary(expr, env)
+
             is UnaryExpr -> evalUnary(expr, env)
+
             is IfExpr -> {
                 val branch = if (truthy(eval(expr.condition, env), expr.span)) expr.thenBody else expr.elseBody
                 if (branch == null) Value.VUnit else executeBlock(branch, env)
             }
+
             is WhenExpr -> evalWhen(expr, env)
+
             is ListExpr -> Value.VList(expr.elements.mapTo(ArrayList()) { eval(it, env) })
         }
     }
@@ -381,6 +413,7 @@ internal class Evaluator(
             "RectangleShape", "CutCornerShape", "Dp", "Int", "String", "Boolean",
             "Float", "Double", "Long", "List", "Unit", "Any",
             -> Value.VRoot(expr.name)
+
             else -> throw EvalException("unknown name '${expr.name}'", expr.span)
         }
     }
@@ -420,13 +453,17 @@ internal class Evaluator(
                 receiver.items.getOrNull(i)
                     ?: throw EvalException("index $i out of bounds (size ${receiver.items.size})", expr.span)
             }
+
             is Value.VStr -> {
                 val i = intOf(index, expr.span)
                 receiver.value.getOrNull(i)?.let { Value.VStr(it.toString()) }
                     ?: throw EvalException("index $i out of bounds (length ${receiver.value.length})", expr.span)
             }
+
             is Value.VMap -> receiver.entries[index] ?: Value.VNull
+
             Value.VNull -> throw EvalException("cannot index null", expr.span)
+
             else -> throw EvalException("value of type ${typeName(receiver)} is not indexable", expr.span)
         }
     }
@@ -451,13 +488,17 @@ internal class Evaluator(
                 is Value.VSp -> Value.VSp(Sp(-value.value.value))
                 else -> throw EvalException("unary '-' needs a number, got ${typeName(value)}", expr.span)
             }
+
             "+" -> value
+
             "!" -> Value.VBool(!truthy(value, expr.span))
+
             "!!" -> if (value == Value.VNull) {
                 throw EvalException("null asserted with !!", expr.span)
             } else {
                 value
             }
+
             else -> throw EvalException("unsupported unary operator '${expr.op}'", expr.span)
         }
     }
@@ -473,21 +514,26 @@ internal class Evaluator(
                 if (!truthy(eval(expr.left, env), expr.span)) return Value.VBool(false)
                 return Value.VBool(truthy(eval(expr.right, env), expr.span))
             }
+
             BinaryOp.Or -> {
                 if (truthy(eval(expr.left, env), expr.span)) return Value.VBool(true)
                 return Value.VBool(truthy(eval(expr.right, env), expr.span))
             }
+
             BinaryOp.Elvis -> {
                 val left = eval(expr.left, env)
                 return if (left == Value.VNull) eval(expr.right, env) else left
             }
+
             else -> Unit
         }
         val left = eval(expr.left, env)
         val right = eval(expr.right, env)
         return when (expr.op) {
             BinaryOp.Eq -> Value.VBool(valuesEqual(left, right))
+
             BinaryOp.NotEq -> Value.VBool(!valuesEqual(left, right))
+
             BinaryOp.Lt, BinaryOp.Gt, BinaryOp.LtEq, BinaryOp.GtEq -> {
                 val cmp = compare(left, right, expr.span)
                 Value.VBool(
@@ -499,36 +545,55 @@ internal class Evaluator(
                     },
                 )
             }
+
             BinaryOp.In -> Value.VBool(contains(right, left, expr.span))
+
             BinaryOp.NotIn -> Value.VBool(!contains(right, left, expr.span))
+
             BinaryOp.Is -> Value.VBool(isType(left, renderValue(right)))
+
             BinaryOp.NotIs -> Value.VBool(!isType(left, renderValue(right)))
+
             BinaryOp.RangeTo -> Value.VRange(longOf(left, expr.span), longOf(right, expr.span), inclusive = true)
+
             BinaryOp.RangeUntil -> Value.VRange(longOf(left, expr.span), longOf(right, expr.span), inclusive = false)
+
             BinaryOp.Add, BinaryOp.Sub, BinaryOp.Mul, BinaryOp.Div, BinaryOp.Mod ->
                 arithmetic(expr.op.symbol, left, right, expr.span)
+
             BinaryOp.Infix -> evalInfix(expr.infixName ?: "", left, right, expr.span)
+
             BinaryOp.And, BinaryOp.Or, BinaryOp.Elvis -> error("handled above")
         }
     }
 
     private fun evalInfix(name: String, left: Value, right: Value, span: SourceSpan): Value = when (name) {
         "until" -> Value.VRange(longOf(left, span), longOf(right, span), inclusive = false)
+
         "downTo" -> Value.VRange(longOf(left, span), longOf(right, span), inclusive = true, step = -1)
+
         "step" -> when (left) {
             is Value.VRange -> {
                 val step = longOf(right, span)
                 if (step == 0L) throw EvalException("range step cannot be zero", span)
                 left.copy(step = if (left.step < 0) -abs(step) else abs(step))
             }
+
             else -> throw EvalException("'step' needs a range", span)
         }
+
         "to" -> Value.VPair(left, right)
+
         "shl" -> Value.VNum((longOf(left, span) shl intOf(right, span)).toDouble(), true)
+
         "shr" -> Value.VNum((longOf(left, span) shr intOf(right, span)).toDouble(), true)
+
         "and" -> Value.VNum((longOf(left, span) and longOf(right, span)).toDouble(), true)
+
         "or" -> Value.VNum((longOf(left, span) or longOf(right, span)).toDouble(), true)
+
         "xor" -> Value.VNum((longOf(left, span) xor longOf(right, span)).toDouble(), true)
+
         else -> throw EvalException("unsupported infix function '$name'", span)
     }
 
@@ -551,29 +616,36 @@ internal class Evaluator(
 
     private fun memberValue(receiver: Value, name: String, span: SourceSpan): Value = when (receiver) {
         is Value.VRoot -> rootMember(receiver.path, name, span)
+
         is Value.VEnum -> Value.VEnum("${receiver.path}.$name")
+
         is Value.VModifier -> applyModifier(receiver, name, ArgBag(emptyList()), span)
+
         is Value.VNum -> when (name) {
             "dp" -> Value.VDp(Dp(receiver.value))
             "sp" -> Value.VSp(Sp(receiver.value))
             else -> throw EvalException("number has no member '$name'", span)
         }
+
         is Value.VDp -> if (name == "value") {
             Value.VNum(receiver.value.value)
         } else {
             throw EvalException("Dp has no member '$name'", span)
         }
+
         is Value.VSp -> if (name == "value") {
             Value.VNum(receiver.value.value)
         } else {
             throw EvalException("Sp has no member '$name'", span)
         }
+
         is Value.VStr -> when (name) {
             "length" -> Value.VNum(receiver.value.length.toDouble(), true)
             "isEmpty" -> Value.VBool(receiver.value.isEmpty())
             "isNotEmpty" -> Value.VBool(receiver.value.isNotEmpty())
             else -> throw EvalException("String has no member '$name' (call it as a function?)", span)
         }
+
         is Value.VList -> when (name) {
             "size" -> Value.VNum(receiver.items.size.toDouble(), true)
             "isEmpty" -> Value.VBool(receiver.items.isEmpty())
@@ -582,22 +654,26 @@ internal class Evaluator(
             "lastIndex" -> Value.VNum((receiver.items.size - 1).toDouble(), true)
             else -> throw EvalException("List has no member '$name'", span)
         }
+
         is Value.VMap -> when (name) {
             "size" -> Value.VNum(receiver.entries.size.toDouble(), true)
             "keys" -> Value.VList(receiver.entries.keys.toMutableList())
             "values" -> Value.VList(receiver.entries.values.toMutableList())
             else -> throw EvalException("Map has no member '$name'", span)
         }
+
         is Value.VState -> if (name == "value") {
             receiver.value
         } else {
             throw EvalException("state has no member '$name'", span)
         }
+
         is Value.VPair -> when (name) {
             "first" -> receiver.first
             "second" -> receiver.second
             else -> throw EvalException("Pair has no member '$name'", span)
         }
+
         is Value.VColor -> when (name) {
             "red" -> Value.VNum(receiver.value.red / 255.0)
             "green" -> Value.VNum(receiver.value.green / 255.0)
@@ -605,16 +681,21 @@ internal class Evaluator(
             "alpha" -> Value.VNum(receiver.value.alpha / 255.0)
             else -> throw EvalException("Color has no member '$name'", span)
         }
+
         else -> throw EvalException("${typeName(receiver)} has no member '$name'", span)
     }
 
     private fun rootMember(path: String, name: String, span: SourceSpan): Value = when (path) {
         "Color" -> ColorValue.NAMED[name]?.let { Value.VColor(it) }
             ?: Value.VColor(ColorValue(0xFF00_0000L, "Color.$name"))
+
         "Alignment" -> AlignmentToken.fromName(name)?.let { Value.VAlignment(it) }
             ?: Value.VEnum("Alignment.$name")
+
         "Arrangement" -> Value.VArrangement(ArrangementToken.fromName(name))
+
         "Modifier" -> applyModifier(Value.VModifier(emptyList()), name, ArgBag(emptyList()), span)
+
         // FontWeight.Bold, TextAlign.Center, MaterialTheme.colorScheme,
         // Icons.Default, RoundedCornerShape…: keep the dotted path.
         else -> Value.VEnum("$path.$name")
@@ -624,7 +705,9 @@ internal class Evaluator(
         tick(expr.span)
         return when (val callee = expr.callee) {
             is NameExpr -> evalNamedCall(callee.name, expr, env)
+
             is MemberExpr -> evalMemberCall(callee, expr, env)
+
             else -> {
                 val target = eval(callee, env)
                 val args = evalArgs(expr, env)
@@ -649,12 +732,15 @@ internal class Evaluator(
         val args = evalArgs(expr, env)
         return when (receiver) {
             is Value.VModifier -> applyModifier(receiver, callee.name, args, expr.span)
+
             is Value.VRoot -> rootCall(receiver.path, callee.name, args, expr.span)
+
             is Value.VEnum -> when {
                 receiver.path == "Arrangement" && callee.name == "spacedBy" -> spacedBy(args, expr.span)
                 callee.name == "copy" && receiver.path.startsWith("Color") -> receiver
                 else -> Value.VEnum("${receiver.path}.${callee.name}")
             }
+
             is Value.VColor -> when (callee.name) {
                 "copy" -> {
                     val alpha = args.value("alpha", 0)?.let { doubleOf(it, expr.span) }
@@ -667,8 +753,10 @@ internal class Evaluator(
                         )
                     }
                 }
+
                 else -> throw EvalException("Color has no function '${callee.name}'", expr.span)
             }
+
             else -> memberCall(receiver, callee.name, args, expr.span)
         }
     }
@@ -696,29 +784,46 @@ internal class Evaluator(
         return when (receiver) {
             is Value.VStr -> when (name) {
                 "uppercase" -> Value.VStr(receiver.value.uppercase())
+
                 "lowercase" -> Value.VStr(receiver.value.lowercase())
+
                 "trim" -> Value.VStr(receiver.value.trim())
+
                 "isEmpty" -> Value.VBool(receiver.value.isEmpty())
+
                 "isNotEmpty" -> Value.VBool(receiver.value.isNotEmpty())
+
                 "isBlank" -> Value.VBool(receiver.value.isBlank())
+
                 "contains" -> Value.VBool(receiver.value.contains(renderValue(arg(0))))
+
                 "startsWith" -> Value.VBool(receiver.value.startsWith(renderValue(arg(0))))
+
                 "endsWith" -> Value.VBool(receiver.value.endsWith(renderValue(arg(0))))
+
                 "replace" -> Value.VStr(receiver.value.replace(renderValue(arg(0)), renderValue(arg(1))))
+
                 "split" -> Value.VList(
                     receiver.value.split(renderValue(arg(0))).mapTo(ArrayList()) { Value.VStr(it) },
                 )
+
                 "toInt" -> receiver.value.toIntOrNull()?.let { Value.VNum(it.toDouble(), true) }
                     ?: throw EvalException("'${receiver.value}' is not an Int", span)
+
                 "toIntOrNull" -> receiver.value.toIntOrNull()?.let { Value.VNum(it.toDouble(), true) } ?: Value.VNull
+
                 "toDoubleOrNull" -> receiver.value.toDoubleOrNull()?.let { Value.VNum(it) } ?: Value.VNull
+
                 "repeat" -> {
                     val times = intOf(arg(0), span).coerceIn(0, 10_000)
                     Value.VStr(receiver.value.repeat(times))
                 }
+
                 "let", "also", "run" -> invokeLambda(lambdaArg(), listOf(receiver), span)
+
                 else -> throw EvalException("String has no function '$name'", span)
             }
+
             is Value.VList -> when (name) {
                 "forEach" -> {
                     val lambda = lambdaArg()
@@ -728,6 +833,7 @@ internal class Evaluator(
                     }
                     Value.VUnit
                 }
+
                 "forEachIndexed" -> {
                     val lambda = lambdaArg()
                     receiver.items.toList().forEachIndexed { index, item ->
@@ -736,6 +842,7 @@ internal class Evaluator(
                     }
                     Value.VUnit
                 }
+
                 "map" -> {
                     val lambda = lambdaArg()
                     Value.VList(
@@ -745,6 +852,7 @@ internal class Evaluator(
                         },
                     )
                 }
+
                 "filter" -> {
                     val lambda = lambdaArg()
                     Value.VList(
@@ -754,6 +862,7 @@ internal class Evaluator(
                         },
                     )
                 }
+
                 "count" -> {
                     val lambda = args.lambdaAt(0)
                     if (lambda == null) {
@@ -769,6 +878,7 @@ internal class Evaluator(
                         )
                     }
                 }
+
                 "any", "all", "none" -> {
                     val lambda = lambdaArg()
                     val result = when (name) {
@@ -776,10 +886,12 @@ internal class Evaluator(
                             tick(span)
                             truthy(invokeLambda(lambda, listOf(it), span), span)
                         }
+
                         "all" -> receiver.items.all {
                             tick(span)
                             truthy(invokeLambda(lambda, listOf(it), span), span)
                         }
+
                         else -> receiver.items.none {
                             tick(span)
                             truthy(invokeLambda(lambda, listOf(it), span), span)
@@ -787,27 +899,43 @@ internal class Evaluator(
                     }
                     Value.VBool(result)
                 }
+
                 "first" -> receiver.items.firstOrNull() ?: throw EvalException("first() of empty list", span)
+
                 "last" -> receiver.items.lastOrNull() ?: throw EvalException("last() of empty list", span)
+
                 "firstOrNull" -> receiver.items.firstOrNull() ?: Value.VNull
+
                 "lastOrNull" -> receiver.items.lastOrNull() ?: Value.VNull
+
                 "isEmpty" -> Value.VBool(receiver.items.isEmpty())
+
                 "isNotEmpty" -> Value.VBool(receiver.items.isNotEmpty())
+
                 "contains" -> Value.VBool(receiver.items.any { valuesEqual(it, arg(0)) })
+
                 "joinToString" -> {
                     val separator = args.value("separator", 0)?.let { renderValue(it) } ?: ", "
                     Value.VStr(receiver.items.joinToString(separator) { renderValue(it) })
                 }
+
                 "reversed" -> Value.VList(receiver.items.reversed().toMutableList())
+
                 "sorted" -> Value.VList(
                     receiver.items.sortedWith { a, b -> compare(a, b, span) }.toMutableList(),
                 )
+
                 "take" -> Value.VList(receiver.items.take(intOf(arg(0), span).coerceAtLeast(0)).toMutableList())
+
                 "drop" -> Value.VList(receiver.items.drop(intOf(arg(0), span).coerceAtLeast(0)).toMutableList())
+
                 "sum" -> Value.VNum(receiver.items.sumOf { doubleOf(it, span) })
+
                 "let", "also", "run" -> invokeLambda(lambdaArg(), listOf(receiver), span)
+
                 else -> throw EvalException("List has no function '$name'", span)
             }
+
             is Value.VNum -> when (name) {
                 "toInt", "toLong" -> Value.VNum(receiver.value.toLong().toDouble(), true)
                 "toFloat", "toDouble" -> Value.VNum(receiver.value)
@@ -815,6 +943,7 @@ internal class Evaluator(
                 "let", "also", "run" -> invokeLambda(lambdaArg(), listOf(receiver), span)
                 else -> throw EvalException("number has no function '$name'", span)
             }
+
             is Value.VRange -> when (name) {
                 "forEach" -> {
                     val lambda = lambdaArg()
@@ -824,6 +953,7 @@ internal class Evaluator(
                     }
                     Value.VUnit
                 }
+
                 "map" -> {
                     val lambda = lambdaArg()
                     Value.VList(
@@ -833,18 +963,24 @@ internal class Evaluator(
                         },
                     )
                 }
+
                 "toList" -> Value.VList(iterate(receiver, span).toMutableList())
+
                 "joinToString" -> {
                     val separator = args.value("separator", 0)?.let { renderValue(it) } ?: ", "
                     Value.VStr(iterate(receiver, span).joinToString(separator) { renderValue(it) })
                 }
+
                 "contains" -> Value.VBool(contains(receiver, arg(0), span))
+
                 else -> throw EvalException("range has no function '$name'", span)
             }
+
             is Value.VState -> when (name) {
                 "let", "also", "run" -> invokeLambda(lambdaArg(), listOf(receiver), span)
                 else -> throw EvalException("state has no function '$name'", span)
             }
+
             else -> when (name) {
                 "toString" -> Value.VStr(renderValue(receiver))
                 "let", "also", "run" -> invokeLambda(lambdaArg(), listOf(receiver), span)
@@ -875,34 +1011,41 @@ internal class Evaluator(
                 session.rememberSlots[ordinal] = value
                 value
             }
+
             "mutableStateOf", "mutableIntStateOf", "mutableFloatStateOf",
             "mutableDoubleStateOf", "mutableLongStateOf",
             -> {
                 val args = evalArgs(expr, env)
                 Value.VState(args.value(null, 0) ?: Value.VNull)
             }
+
             "derivedStateOf" -> {
                 val args = evalArgs(expr, env)
                 val lambda = args.lambdaAt(0)
                     ?: throw EvalException("derivedStateOf needs a lambda", expr.span)
                 Value.VState(invokeLambda(lambda, emptyList(), expr.span))
             }
+
             "LaunchedEffect", "SideEffect", "DisposableEffect", "rememberCoroutineScope" -> {
                 diagnose("$name is not executed in previews", expr.span)
                 Value.VUnit
             }
+
             "key", "CompositionLocalProvider", "BoxWithConstraints" -> {
                 val args = evalArgs(expr, env)
                 val lambda = args.lambdaAt(args.size - 1)
                     ?: throw EvalException("$name needs a content lambda", expr.span)
                 invokeLambda(lambda, listOf(Value.VEnum("PaddingValues")), expr.span, countsAsCall = false)
             }
+
             // --- collections / control ---
             "listOf", "mutableListOf", "arrayOf", "setOf", "mutableSetOf" -> {
                 val args = evalArgs(expr, env)
                 Value.VList(args.positionalValues().toMutableList())
             }
+
             "emptyList", "emptySet" -> Value.VList(ArrayList())
+
             "mapOf", "mutableMapOf" -> {
                 val args = evalArgs(expr, env)
                 val map = LinkedHashMap<Value, Value>()
@@ -911,7 +1054,9 @@ internal class Evaluator(
                 }
                 Value.VMap(map)
             }
+
             "emptyMap" -> Value.VMap(LinkedHashMap())
+
             "repeat" -> {
                 val args = evalArgs(expr, env)
                 val times = args.value(null, 0)?.let { intOf(it, expr.span) }
@@ -924,7 +1069,9 @@ internal class Evaluator(
                 }
                 Value.VUnit
             }
+
             "items", "itemsIndexed", "item" -> evalLazyItems(name, expr, env)
+
             "run", "let", "also", "with", "apply" -> {
                 val args = evalArgs(expr, env)
                 val lambda = args.lambdaAt(args.size - 1)
@@ -932,12 +1079,14 @@ internal class Evaluator(
                 val receiver = if (name == "with") args.value(null, 0) ?: Value.VUnit else Value.VUnit
                 invokeLambda(lambda, listOf(receiver), expr.span, countsAsCall = false)
             }
+
             // --- scalar helpers ---
             "println", "print" -> {
                 val args = evalArgs(expr, env)
                 diagnose("println: " + args.positionalValues().joinToString(" ") { renderValue(it) }, expr.span)
                 Value.VUnit
             }
+
             "error", "TODO" -> {
                 val args = evalArgs(expr, env)
                 throw EvalException(
@@ -945,6 +1094,7 @@ internal class Evaluator(
                     expr.span,
                 )
             }
+
             "require", "check", "assert" -> {
                 val args = evalArgs(expr, env)
                 val condition = args.value(null, 0)
@@ -957,6 +1107,7 @@ internal class Evaluator(
                 }
                 Value.VUnit
             }
+
             "abs", "sqrt", "floor", "ceil", "round" -> {
                 val args = evalArgs(expr, env)
                 val x = args.value(null, 0)?.let { doubleOf(it, expr.span) }
@@ -971,23 +1122,29 @@ internal class Evaluator(
                     },
                 )
             }
+
             "minOf", "maxOf", "min", "max" -> {
                 val args = evalArgs(expr, env)
                 val values = args.positionalValues().map { doubleOf(it, expr.span) }
                 if (values.isEmpty()) throw EvalException("$name needs at least one number", expr.span)
                 Value.VNum(if (name.startsWith("min")) values.min() else values.max())
             }
+
             "Color" -> evalColorCall(expr, env)
+
             "RoundedCornerShape", "CutCornerShape" -> {
                 val args = evalArgs(expr, env)
                 val size = args.value(null, 0)?.let { renderValue(it) } ?: "0.dp"
                 Value.VEnum("$name($size)")
             }
+
             "CircleShape", "RectangleShape" -> Value.VEnum(name)
+
             "Pair" -> {
                 val args = evalArgs(expr, env)
                 Value.VPair(args.value(null, 0) ?: Value.VNull, args.value(null, 1) ?: Value.VNull)
             }
+
             else -> {
                 if (name.firstOrNull()?.isUpperCase() == true) {
                     evalComponent(name, expr, env)
@@ -1004,6 +1161,7 @@ internal class Evaluator(
         return when {
             positional.size == 1 && positional[0] is Value.VNum ->
                 Value.VColor(ColorValue(positional[0].let { (it as Value.VNum).value }.toLong()))
+
             positional.size >= 3 -> {
                 val channels = positional.take(3).map { doubleOf(it, expr.span) }
                 val scale = if (channels.all { it <= 1.0 } &&
@@ -1021,6 +1179,7 @@ internal class Evaluator(
                     ),
                 )
             }
+
             args.value("red", null) != null -> Value.VColor(
                 ColorValue.rgb(
                     (doubleOf(args.value("red", null)!!, expr.span) * 255).toInt(),
@@ -1028,6 +1187,7 @@ internal class Evaluator(
                     (doubleOf(args.value("blue", null) ?: Value.VNum(0.0), expr.span) * 255).toInt(),
                 ),
             )
+
             else -> throw EvalException("unsupported Color(...) arguments", expr.span)
         }
     }
@@ -1088,6 +1248,7 @@ internal class Evaluator(
                     props = args.props(excluding = setOf("modifier", "verticalArrangement", "horizontalAlignment")),
                 )
             }
+
             "Row" -> emitWithContent { children ->
                 UiNode.Row(
                     id = ownPath,
@@ -1098,6 +1259,7 @@ internal class Evaluator(
                     props = args.props(excluding = setOf("modifier", "horizontalArrangement", "verticalAlignment")),
                 )
             }
+
             "Box" -> emitWithContent { children ->
                 UiNode.Box(
                     id = ownPath,
@@ -1107,6 +1269,7 @@ internal class Evaluator(
                     props = args.props(excluding = setOf("modifier", "contentAlignment")),
                 )
             }
+
             "Text" -> {
                 val text = args.value("text", 0)?.let { renderValue(it) } ?: ""
                 emit(
@@ -1134,6 +1297,7 @@ internal class Evaluator(
                 )
                 Value.VUnit
             }
+
             "Button", "OutlinedButton", "TextButton", "ElevatedButton", "FilledTonalButton",
             "IconButton", "FloatingActionButton",
             -> {
@@ -1155,10 +1319,12 @@ internal class Evaluator(
                     )
                 }
             }
+
             "Spacer" -> {
                 emit(UiNode.Spacer(ownPath, modifiers, args.props(excluding = setOf("modifier"))), expr.span)
                 Value.VUnit
             }
+
             "Card", "ElevatedCard", "OutlinedCard" -> emitWithContent { children ->
                 UiNode.Card(
                     id = ownPath,
@@ -1168,6 +1334,7 @@ internal class Evaluator(
                     props = args.props(excluding = setOf("modifier", "onClick")),
                 )
             }
+
             "Surface" -> emitWithContent { children ->
                 UiNode.Surface(
                     id = ownPath,
@@ -1177,6 +1344,7 @@ internal class Evaluator(
                     props = args.props(excluding = setOf("modifier", "color", "onClick")),
                 )
             }
+
             "Divider", "HorizontalDivider", "VerticalDivider" -> {
                 emit(
                     UiNode.Divider(
@@ -1191,6 +1359,7 @@ internal class Evaluator(
                 )
                 Value.VUnit
             }
+
             else -> {
                 if (config.unknownComponent == UnknownPolicy.Error && name !in KNOWN_GENERIC) {
                     throw EvalException("unknown component '$name'", expr.span)
@@ -1275,37 +1444,48 @@ internal class Evaluator(
                         end = dp("end", null) ?: Dp.Zero,
                         bottom = dp("bottom", null) ?: Dp.Zero,
                     )
+
                     horizontal != null || vertical != null -> ModifierSpec.Padding(
                         start = horizontal ?: Dp.Zero,
                         top = vertical ?: Dp.Zero,
                         end = horizontal ?: Dp.Zero,
                         bottom = vertical ?: Dp.Zero,
                     )
+
                     args.positionalCount() >= 4 -> ModifierSpec.Padding(
                         start = dp(null, 0) ?: Dp.Zero,
                         top = dp(null, 1) ?: Dp.Zero,
                         end = dp(null, 2) ?: Dp.Zero,
                         bottom = dp(null, 3) ?: Dp.Zero,
                     )
+
                     args.positionalCount() == 2 -> ModifierSpec.Padding(
                         start = dp(null, 0) ?: Dp.Zero,
                         top = dp(null, 1) ?: Dp.Zero,
                         end = dp(null, 0) ?: Dp.Zero,
                         bottom = dp(null, 1) ?: Dp.Zero,
                     )
+
                     else -> ModifierSpec.Padding(all ?: Dp.Zero)
                 }
             }
+
             "background" -> ModifierSpec.Background(
                 color = args.value("color", 0)?.let { colorOf(it, span) }
                     ?: throw EvalException("background needs a color", span),
                 shape = args.value("shape", 1)?.let { renderValue(it) },
             )
+
             "fillMaxSize" -> ModifierSpec.FillMaxSize(fraction())
+
             "fillMaxWidth" -> ModifierSpec.FillMaxWidth(fraction())
+
             "fillMaxHeight" -> ModifierSpec.FillMaxHeight(fraction())
+
             "width" -> ModifierSpec.Width(dp("width", 0) ?: Dp.Zero)
+
             "height" -> ModifierSpec.Height(dp("height", 0) ?: Dp.Zero)
+
             "size" -> {
                 val size = dp("size", null)
                 if (size != null) {
@@ -1314,49 +1494,65 @@ internal class Evaluator(
                     ModifierSpec.Size(dp("width", 0) ?: Dp.Zero, dp("height", 1) ?: dp("width", 0) ?: Dp.Zero)
                 }
             }
+
             "requiredWidth" -> ModifierSpec.RequiredWidth(dp("width", 0) ?: Dp.Zero)
+
             "requiredHeight" -> ModifierSpec.RequiredHeight(dp("height", 0) ?: Dp.Zero)
+
             "requiredSize" -> ModifierSpec.RequiredSize(
                 dp("width", 0) ?: Dp.Zero,
                 dp("height", 1) ?: dp("width", 0) ?: Dp.Zero,
             )
+
             "widthIn", "heightIn", "sizeIn" -> ModifierSpec.Generic(
                 name,
                 args.positionalValues().map { propOf(it) },
             )
+
             "weight" -> ModifierSpec.Weight(
                 weight = args.value("weight", 0)?.let { doubleOf(it, span) } ?: 1.0,
                 fill = args.value("fill", 1)?.let { truthy(it, span) } ?: true,
             )
+
             "border" -> ModifierSpec.Border(
                 width = dp("width", 0) ?: Dp.Zero,
                 color = args.value("color", 1)?.let { colorOf(it, span) }
                     ?: ColorValue(0xFF00_0000L, "Color.Black"),
                 shape = args.value("shape", 2)?.let { renderValue(it) },
             )
+
             "clip" -> ModifierSpec.Clip(
                 args.value("shape", 0)?.let { renderValue(it) } ?: "RectangleShape",
             )
+
             "alpha" -> ModifierSpec.Alpha(args.value("alpha", 0)?.let { doubleOf(it, span) } ?: 1.0)
+
             "offset" -> ModifierSpec.Offset(
                 x = dp("x", 0) ?: Dp.Zero,
                 y = dp("y", 1) ?: Dp.Zero,
             )
+
             "aspectRatio" -> ModifierSpec.AspectRatio(
                 args.value("ratio", 0)?.let { doubleOf(it, span) } ?: 1.0,
             )
+
             "align" -> ModifierSpec.Align(
                 args.value("alignment", 0)?.let { alignmentOf(it, span) } ?: AlignmentToken.Center,
             )
+
             "wrapContentSize" -> ModifierSpec.WrapContentSize
+
             "wrapContentWidth" -> ModifierSpec.WrapContentWidth
+
             "wrapContentHeight" -> ModifierSpec.WrapContentHeight
+
             "clickable" -> {
                 val lambda = args.lambdaNamed("onClick") ?: args.lambdaAt(args.size - 1)
                 val actionId = "click#${clickableOrdinal++}"
                 if (lambda != null) handlers[actionId] = CapturedHandler.Source(lambda)
                 ModifierSpec.Clickable(actionId)
             }
+
             "then" -> {
                 val other = args.value(null, 0)
                 return if (other is Value.VModifier) {
@@ -1365,6 +1561,7 @@ internal class Evaluator(
                     base
                 }
             }
+
             else -> {
                 if (config.unknownModifier == UnknownPolicy.Error) {
                     throw EvalException("unknown modifier '$name'", span)
@@ -1383,11 +1580,14 @@ internal class Evaluator(
     private fun invokeValue(target: Value, positional: List<Value>, span: SourceSpan, named: ArgBag? = null): Value =
         when (target) {
             is Value.VLambda -> invokeLambda(target, positional, span)
+
             is Value.VFunction -> callFunction(target, positional, span, named)
+
             is Value.VRoot -> when (target.path) {
                 "Color" -> throw EvalException("Color needs a literal or Color.<Name>", span)
                 else -> Value.VEnum(target.path)
             }
+
             else -> throw EvalException("value of type ${typeName(target)} is not callable", span)
         }
 
@@ -1443,7 +1643,9 @@ internal class Evaluator(
                 lambda.params.isNotEmpty() -> lambda.params.forEachIndexed { index, param ->
                     scope.define(param, args.getOrNull(index) ?: Value.VNull)
                 }
+
                 lambda.implicitIt && args.isNotEmpty() -> scope.define("it", args[0])
+
                 else -> Unit
             }
             return try {
@@ -1462,28 +1664,43 @@ internal class Evaluator(
 
     internal fun fromKotlin(value: Any?): Value = when (value) {
         null -> Value.VNull
+
         is Boolean -> Value.VBool(value)
+
         is Int -> Value.VNum(value.toDouble(), true)
+
         is Long -> Value.VNum(value.toDouble(), true)
+
         is Float -> Value.VNum(value.toDouble())
+
         is Double -> Value.VNum(value)
+
         is String -> Value.VStr(value)
+
         is Dp -> Value.VDp(value)
+
         is Sp -> Value.VSp(value)
+
         is ColorValue -> Value.VColor(value)
+
         is List<*> -> Value.VList(value.mapTo(ArrayList()) { fromKotlin(it) })
+
         is Map<*, *> -> Value.VMap(
             LinkedHashMap<Value, Value>().apply {
                 for ((k, v) in value) put(fromKotlin(k), fromKotlin(v))
             },
         )
+
         else -> Value.VStr(value.toString())
     }
 
     private fun iterate(value: Value, span: SourceSpan): List<Value> = when (value) {
         is Value.VList -> value.items.toList()
+
         is Value.VStr -> value.value.map { Value.VStr(it.toString()) }
+
         is Value.VMap -> value.entries.map { (k, v) -> Value.VPair(k, v) }
+
         is Value.VRange -> {
             val out = ArrayList<Value>()
             var current = value.start
@@ -1504,6 +1721,7 @@ internal class Evaluator(
             }
             out
         }
+
         else -> throw EvalException("value of type ${typeName(value)} is not iterable", span)
     }
 
@@ -1547,8 +1765,10 @@ internal class Evaluator(
 
     private fun alignmentOf(value: Value, span: SourceSpan): AlignmentToken = when (value) {
         is Value.VAlignment -> value.value
+
         is Value.VEnum -> AlignmentToken.fromName(value.path.substringAfterLast('.'))
             ?: throw EvalException("unknown alignment '${value.path}'", span)
+
         else -> throw EvalException("expected Alignment, got ${typeName(value)}", span)
     }
 
@@ -1588,32 +1808,43 @@ internal class Evaluator(
         val bothInt = left is Value.VNum && left.isInteger && right is Value.VNum && right.isInteger
         return when (op) {
             "+" -> Value.VNum(a + b, bothInt)
+
             "-" -> Value.VNum(a - b, bothInt)
+
             "*" -> Value.VNum(a * b, bothInt)
+
             "/" -> if (bothInt) {
                 if (b == 0.0) throw EvalException("division by zero", span)
                 Value.VNum((a.toLong() / b.toLong()).toDouble(), true)
             } else {
                 Value.VNum(a / b)
             }
+
             "%" -> if (b == 0.0) throw EvalException("division by zero", span) else Value.VNum(a % b, bothInt)
+
             else -> throw EvalException("unsupported operator '$op'", span)
         }
     }
 
     private fun compare(left: Value, right: Value, span: SourceSpan): Int = when {
         left is Value.VStr && right is Value.VStr -> left.value.compareTo(right.value)
+
         left is Value.VDp || right is Value.VDp ->
             dpOf(left, span).value.compareTo(dpOf(right, span).value)
+
         left is Value.VSp || right is Value.VSp ->
             spOf(left, span).value.compareTo(spOf(right, span).value)
+
         else -> doubleOf(left, span).compareTo(doubleOf(right, span))
     }
 
     private fun contains(container: Value, item: Value, span: SourceSpan): Boolean = when (container) {
         is Value.VList -> container.items.any { valuesEqual(it, item) }
+
         is Value.VStr -> container.value.contains(renderValue(item))
+
         is Value.VMap -> container.entries.keys.any { valuesEqual(it, item) }
+
         is Value.VRange -> {
             val x = longOf(item, span)
             if (container.step >= 0) {
@@ -1622,6 +1853,7 @@ internal class Evaluator(
                 x <= container.start && if (container.inclusive) x >= container.end else x > container.end
             }
         }
+
         else -> throw EvalException("'in' needs a list, string, map or range, got ${typeName(container)}", span)
     }
 
@@ -1639,11 +1871,15 @@ internal class Evaluator(
 
     private fun valuesEqual(left: Value, right: Value): Boolean = when {
         left is Value.VNum && right is Value.VNum -> left.value == right.value
+
         left is Value.VList && right is Value.VList ->
             left.items.size == right.items.size &&
                 left.items.zip(right.items).all { (a, b) -> valuesEqual(a, b) }
+
         left is Value.VState -> valuesEqual(left.value, right)
+
         right is Value.VState -> valuesEqual(left, right.value)
+
         else -> left == right
     }
 
@@ -1672,26 +1908,45 @@ internal class Evaluator(
 
     internal fun renderValue(value: Value): String = when (value) {
         Value.VUnit -> "Unit"
+
         Value.VNull -> "null"
+
         is Value.VBool -> value.value.toString()
+
         is Value.VNum -> formatNumber(value.value)
+
         is Value.VStr -> value.value
+
         is Value.VList -> value.items.joinToString(prefix = "[", postfix = "]") { renderValue(it) }
+
         is Value.VMap -> value.entries.entries.joinToString(prefix = "{", postfix = "}") {
             "${renderValue(it.key)}=${renderValue(it.value)}"
         }
+
         is Value.VPair -> "(${renderValue(value.first)}, ${renderValue(value.second)})"
+
         is Value.VRange -> "${value.start}${if (value.inclusive) ".." else "..<"}${value.end}"
+
         is Value.VDp -> value.value.toString()
+
         is Value.VSp -> value.value.toString()
+
         is Value.VColor -> value.value.toString()
+
         is Value.VAlignment -> "Alignment.${value.value.name}"
+
         is Value.VArrangement -> "Arrangement.${value.value}"
+
         is Value.VModifier -> value.specs.joinToString(".") { it.render() }
+
         is Value.VEnum -> value.path
+
         is Value.VRoot -> value.path
+
         is Value.VState -> renderValue(value.value)
+
         is Value.VLambda -> "<lambda>"
+
         is Value.VFunction -> "<function ${value.decl.name}>"
     }
 
@@ -1767,7 +2022,9 @@ internal class Evaluator(
 
         fun fontWeight(span: SourceSpan): FontWeightToken? = when (val v = value("fontWeight", null)) {
             null -> null
+
             is Value.VEnum -> FontWeightToken.fromName(v.path.substringAfterLast('.'))
+
             is Value.VNum -> FontWeightToken.entries.getOrNull(
                 when {
                     v.value <= 100 -> 0
@@ -1781,6 +2038,7 @@ internal class Evaluator(
                     else -> 8
                 },
             )
+
             else -> throw EvalException("expected FontWeight, got ${typeName(v)}", span)
         }
 

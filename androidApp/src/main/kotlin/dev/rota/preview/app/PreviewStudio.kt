@@ -78,6 +78,7 @@ public class PreviewStudio {
                 dump = result.value.dump(),
                 diagnostics = result.diagnostics.map { it.toString() },
             )
+
             is XmlResult.Failure -> XmlOutcome.Failure(
                 dump = result.diagnostics.joinToString("\n") { it.toString() },
                 diagnostics = result.diagnostics.map { it.toString() },
@@ -94,6 +95,7 @@ public class PreviewStudio {
             diagnostics = diagnostics,
             stepsUsed = stepsUsed,
         )
+
         is ComposeResult.Failure -> ComposeOutcome.Failure(
             message = error.message,
             dump = dump(),

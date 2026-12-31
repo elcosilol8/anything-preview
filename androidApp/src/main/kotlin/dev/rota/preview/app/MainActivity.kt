@@ -99,6 +99,7 @@ private fun ComposeTab(studio: PreviewStudio) {
         stats = when (val o = outcome) {
             is ComposeOutcome.Success ->
                 "${o.nodeCount} nodos · ${o.stepsUsed} pasos · acciones ${o.actionIds}"
+
             is ComposeOutcome.Failure -> "Error: ${o.message}"
         },
         dump = outcome.dump,
@@ -108,6 +109,7 @@ private fun ComposeTab(studio: PreviewStudio) {
             is ComposeOutcome.Success -> RenderComposeNode(o.root) { actionId ->
                 outcome = studio.dispatchClick(actionId)
             }
+
             is ComposeOutcome.Failure -> Text(o.message, color = MaterialTheme.colorScheme.error)
         }
     }
@@ -136,6 +138,7 @@ private fun XmlTab(studio: PreviewStudio) {
     ) {
         when (val o = outcome) {
             is XmlOutcome.Success -> RenderXmlNode(o.root)
+
             is XmlOutcome.Failure -> Text(
                 "El layout no se pudo interpretar.",
                 color = MaterialTheme.colorScheme.error,

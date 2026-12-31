@@ -61,6 +61,7 @@ public fun RenderComposeNode(node: UiNode, onAction: (String) -> Unit) {
         is UiNode.Fragment -> Column(modifier) {
             node.children.forEach { RenderComposeNode(it, onAction) }
         }
+
         is UiNode.Column -> Column(
             modifier = modifier,
             verticalArrangement = node.verticalArrangement.toVerticalArrangement(),
@@ -68,6 +69,7 @@ public fun RenderComposeNode(node: UiNode, onAction: (String) -> Unit) {
         ) {
             node.children.forEach { RenderComposeNode(it, onAction) }
         }
+
         is UiNode.Row -> Row(
             modifier = modifier,
             horizontalArrangement = node.horizontalArrangement.toHorizontalArrangement(),
@@ -75,12 +77,14 @@ public fun RenderComposeNode(node: UiNode, onAction: (String) -> Unit) {
         ) {
             node.children.forEach { RenderComposeNode(it, onAction) }
         }
+
         is UiNode.Box -> Box(
             modifier = modifier,
             contentAlignment = node.contentAlignment.toBoxAlignment(),
         ) {
             node.children.forEach { RenderComposeNode(it, onAction) }
         }
+
         is UiNode.Text -> Text(
             text = node.text,
             modifier = modifier,
@@ -90,23 +94,29 @@ public fun RenderComposeNode(node: UiNode, onAction: (String) -> Unit) {
             textAlign = node.textAlign.toTextAlign(),
             maxLines = node.maxLines ?: Int.MAX_VALUE,
         )
+
         is UiNode.Button -> RenderButton(node, modifier, onAction)
+
         is UiNode.Spacer -> Spacer(modifier)
+
         is UiNode.Card -> Card(modifier = modifier) {
             Column { node.children.forEach { RenderComposeNode(it, onAction) } }
         }
+
         is UiNode.Surface -> Surface(
             modifier = modifier,
             color = node.color?.let { Color(it.argb) } ?: androidx.compose.material3.MaterialTheme.colorScheme.surface,
         ) {
             Column { node.children.forEach { RenderComposeNode(it, onAction) } }
         }
+
         is UiNode.Divider -> HorizontalDivider(
             modifier = modifier,
             thickness = (node.thickness?.value ?: 1.0).dp,
             color = node.color?.let { Color(it.argb) }
                 ?: androidx.compose.material3.MaterialTheme.colorScheme.outlineVariant,
         )
+
         is UiNode.Generic -> Column(
             modifier = modifier
                 .border(1.dp, Color.Gray, RoundedCornerShape(4.dp))
@@ -127,12 +137,15 @@ private fun RenderButton(node: UiNode.Button, modifier: Modifier, onAction: (Str
         "OutlinedButton" -> OutlinedButton(onClick, modifier, enabled = node.enabled) {
             node.children.forEach { RenderComposeNode(it, onAction) }
         }
+
         "TextButton" -> TextButton(onClick, modifier, enabled = node.enabled) {
             node.children.forEach { RenderComposeNode(it, onAction) }
         }
+
         "ElevatedButton" -> ElevatedButton(onClick, modifier, enabled = node.enabled) {
             node.children.forEach { RenderComposeNode(it, onAction) }
         }
+
         else -> Button(onClick, modifier, enabled = node.enabled) {
             node.children.forEach { RenderComposeNode(it, onAction) }
         }
@@ -148,24 +161,43 @@ private fun List<ModifierSpec>.toModifier(onAction: (String) -> Unit): Modifier 
                 end = spec.end.value.dp,
                 bottom = spec.bottom.value.dp,
             )
+
             is ModifierSpec.Background -> acc.background(Color(spec.color.argb))
+
             is ModifierSpec.FillMaxSize -> acc.fillMaxSize(spec.fraction.toFloat())
+
             is ModifierSpec.FillMaxWidth -> acc.fillMaxWidth(spec.fraction.toFloat())
+
             is ModifierSpec.FillMaxHeight -> acc.fillMaxHeight(spec.fraction.toFloat())
+
             is ModifierSpec.Width -> acc.width(spec.width.value.dp)
+
             is ModifierSpec.Height -> acc.height(spec.height.value.dp)
+
             is ModifierSpec.Size -> acc.size(spec.width.value.dp, spec.height.value.dp)
+
             is ModifierSpec.RequiredWidth -> acc.requiredWidth(spec.width.value.dp)
+
             is ModifierSpec.RequiredHeight -> acc.requiredHeight(spec.height.value.dp)
+
             is ModifierSpec.RequiredSize -> acc.size(spec.width.value.dp, spec.height.value.dp)
+
             is ModifierSpec.Border -> acc.border(spec.width.value.dp, Color(spec.color.argb))
+
             is ModifierSpec.Clip -> acc.clip(RoundedCornerShape(8.dp))
+
             is ModifierSpec.Alpha -> acc.alpha(spec.alpha.toFloat())
+
             is ModifierSpec.Offset -> acc.offset(spec.x.value.dp, spec.y.value.dp)
+
             is ModifierSpec.Clickable -> acc.clickable { onAction(spec.actionId) }
+
             ModifierSpec.WrapContentSize -> acc.wrapContentSize()
+
             ModifierSpec.WrapContentWidth -> acc.wrapContentWidth()
+
             ModifierSpec.WrapContentHeight -> acc.wrapContentHeight()
+
             // Scope-bound or unmodelled specs: no-op on this surface.
             is ModifierSpec.Weight, is ModifierSpec.Align,
             is ModifierSpec.AspectRatio, is ModifierSpec.Generic,

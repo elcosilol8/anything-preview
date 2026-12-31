@@ -86,19 +86,24 @@ public fun RenderXmlNode(node: UiNode) {
                 node.children.forEach { RenderXmlNode(it) }
             }
         }
+
         is FrameNode -> Box(modifier) { node.children.forEach { RenderXmlNode(it) } }
+
         is ConstraintNode -> Column(modifier, verticalArrangement = Arrangement.spacedBy(8.dp)) {
             node.children.forEach { RenderXmlNode(it) }
         }
+
         is ScrollNode -> Column(modifier.verticalScroll(rememberScrollState())) {
             node.children.forEach { RenderXmlNode(it) }
         }
+
         is UnknownNode -> Column(
             modifier.border(1.dp, Color.Gray, RoundedCornerShape(4.dp)).padding(8.dp),
         ) {
             Text(node.tagName, fontWeight = FontWeight.Bold)
             node.children.forEach { RenderXmlNode(it) }
         }
+
         is TextNode -> Text(
             text = node.text.ifEmpty { node.hint ?: "" },
             modifier = modifier,
@@ -108,9 +113,11 @@ public fun RenderXmlNode(node: UiNode) {
             color = node.style.textColor?.let { Color(it.argb) } ?: Color.Unspecified,
             maxLines = node.style.maxLines,
         )
+
         is ButtonNode -> Button(onClick = {}, modifier = modifier, enabled = node.common.enabled) {
             Text(node.text)
         }
+
         is EditTextNode -> {
             var value by remember(node.id, node.text) { mutableStateOf(node.text) }
             OutlinedTextField(
@@ -122,13 +129,16 @@ public fun RenderXmlNode(node: UiNode) {
                 singleLine = node.style.singleLine,
             )
         }
+
         is CompoundNode -> RenderCompound(node, modifier)
+
         is ImageNode -> Box(
             modifier.size(72.dp).border(1.dp, Color.Gray, RoundedCornerShape(4.dp)),
             contentAlignment = Alignment.Center,
         ) {
             Text(node.source ?: "image", fontSize = 12.sp)
         }
+
         is ProgressNode -> if (node.horizontal) {
             LinearProgressIndicator(
                 progress = { if (node.max > 0) node.progress.toFloat() / node.max else 0f },
@@ -137,6 +147,7 @@ public fun RenderXmlNode(node: UiNode) {
         } else {
             CircularProgressIndicator(modifier)
         }
+
         is ViewNode -> if (node.isSpace) {
             Spacer(modifier.height(16.dp))
         } else {

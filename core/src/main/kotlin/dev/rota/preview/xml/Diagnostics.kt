@@ -1,6 +1,6 @@
 package dev.rota.preview.xml
 
-/**
+/*
  * Diagnostics and result types shared by every stage of the preview pipeline.
  *
  * The pipeline is deliberately non-throwing for user input: malformed XML,
@@ -124,6 +124,7 @@ public sealed interface PreviewResult<out T> {
 
     public fun valueOrThrow(): T = when (this) {
         is Success -> value
+
         is Failure -> throw IllegalStateException(
             "Preview failed:\n" + diagnostics.joinToString("\n") { "  $it" },
         )
@@ -139,6 +140,7 @@ public sealed interface PreviewResult<out T> {
             is Success -> Success(next.value, diagnostics + next.diagnostics)
             is Failure -> Failure(diagnostics + next.diagnostics)
         }
+
         is Failure -> this
     }
 }

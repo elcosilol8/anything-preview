@@ -127,7 +127,9 @@ public object XmlParser {
             while (!eof) {
                 when (source[pos]) {
                     '[' -> depth++
+
                     ']' -> depth--
+
                     '>' -> if (depth <= 0) {
                         pos++
                         return
@@ -158,10 +160,12 @@ public object XmlParser {
                         pos += 2
                         return element(qualified, prefix, local, attributes, emptyList(), "", namespaces, start)
                     }
+
                     startsWith(">") -> {
                         pos++
                         break
                     }
+
                     else -> {
                         val attribute = parseAttribute()
                         if (!seenNames.add(attribute.qualifiedName)) {
@@ -214,11 +218,17 @@ public object XmlParser {
                             start,
                         )
                     }
+
                     startsWith("<!--") -> skipComment()
+
                     startsWith("<![CDATA[") -> text.append(parseCdata())
+
                     startsWith("<?") -> skipProcessingInstruction()
+
                     startsWith("<!") -> fail(DiagnosticCode.XML_MALFORMED, "unexpected markup declaration", pos)
+
                     startsWith("<") -> children += parseElement(depth + 1)
+
                     else -> text.append(parseText())
                 }
             }
@@ -269,17 +279,21 @@ public object XmlParser {
                         pos++
                         break
                     }
+
                     c == '<' -> fail(
                         DiagnosticCode.XML_MALFORMED,
                         "'<' is not allowed in attribute '$qualified' value (use &lt;)",
                         pos,
                     )
+
                     c == '&' -> value.append(parseEntity())
+
                     // XML normalizes literal whitespace in attribute values to spaces.
                     c == '\n' || c == '\r' || c == '\t' -> {
                         value.append(' ')
                         pos++
                     }
+
                     else -> {
                         value.append(c)
                         pos++
@@ -323,15 +337,22 @@ public object XmlParser {
             pos = end + 1
             return when (body) {
                 "amp" -> "&"
+
                 "lt" -> "<"
+
                 "gt" -> ">"
+
                 "quot" -> "\""
+
                 "apos" -> "'"
+
                 else -> {
                     val codePoint = when {
                         body.startsWith("#x") || body.startsWith("#X") ->
                             body.drop(2).toIntOrNull(16)
+
                         body.startsWith("#") -> body.drop(1).toIntOrNull(10)
+
                         else -> null
                     }
                     if (codePoint == null || codePoint !in 0..0x10FFFF) {

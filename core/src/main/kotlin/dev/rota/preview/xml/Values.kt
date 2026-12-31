@@ -66,19 +66,28 @@ public sealed interface Dimension {
             val value = raw.trim()
             return when (value) {
                 "match_parent", "fill_parent" -> MatchParent
+
                 "wrap_content" -> WrapContent
+
                 else -> {
                     val match = NUMBER_WITH_UNIT.matchEntire(value) ?: return null
                     val amount = match.groupValues[1].toFloatOrNull() ?: return null
                     when (match.groupValues[2]) {
                         "dp", "dip", "" -> Dp(amount)
+
                         "sp" -> Sp(amount)
+
                         "px" -> Px(amount)
+
                         "%" -> Percent(amount / 100f)
+
                         // pt/mm/in are rare in layouts; convert at mdpi ratios.
                         "pt" -> Dp(amount * 160f / 72f)
+
                         "mm" -> Dp(amount * 160f / 25.4f)
+
                         "in" -> Dp(amount * 160f)
+
                         else -> null
                     }
                 }
@@ -240,25 +249,39 @@ public data class Gravity(
             for (flag in raw.split('|')) {
                 when (flag.trim()) {
                     "left", "start" -> horizontal = HorizontalAlignment.START
+
                     "right", "end" -> horizontal = HorizontalAlignment.END
+
                     "center_horizontal" -> horizontal = HorizontalAlignment.CENTER
+
                     "fill_horizontal" -> horizontal = HorizontalAlignment.FILL
+
                     "top" -> vertical = VerticalAlignment.TOP
+
                     "bottom" -> vertical = VerticalAlignment.BOTTOM
+
                     "center_vertical" -> vertical = VerticalAlignment.CENTER
+
                     "fill_vertical" -> vertical = VerticalAlignment.FILL
+
                     "center" -> {
                         horizontal = HorizontalAlignment.CENTER
                         vertical = VerticalAlignment.CENTER
                     }
+
                     "fill" -> {
                         horizontal = HorizontalAlignment.FILL
                         vertical = VerticalAlignment.FILL
                     }
+
                     "clip_horizontal" -> clipH = true
+
                     "clip_vertical" -> clipV = true
+
                     "baseline" -> vertical = VerticalAlignment.BASELINE
+
                     "" -> Unit
+
                     else -> return null
                 }
             }

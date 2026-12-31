@@ -144,20 +144,25 @@ public data class ResourceTable(
                 }
                 when (child.localName) {
                     "string" -> builder.string(name, unescapeAndroidString(child.text.trim()))
+
                     "color" -> builder.color(name, child.text.trim())
+
                     "dimen" -> builder.dimen(name, child.text.trim())
+
                     "bool" -> child.text.trim().toBooleanStrictOrNull()?.let { builder.bool(name, it) }
                         ?: bag.warning(
                             DiagnosticCode.INVALID_ATTRIBUTE_VALUE,
                             "bool '$name' is not true/false: '${child.text.trim()}'",
                             child.span,
                         )
+
                     "integer" -> child.text.trim().toIntOrNull()?.let { builder.integer(name, it) }
                         ?: bag.warning(
                             DiagnosticCode.INVALID_ATTRIBUTE_VALUE,
                             "integer '$name' is not a number: '${child.text.trim()}'",
                             child.span,
                         )
+
                     "style" -> {
                         val items = child.children
                             .filter { it.localName == "item" }
@@ -171,25 +176,33 @@ public data class ResourceTable(
                             StyleDef(name, child.attributeValue("parent"), items),
                         )
                     }
+
                     "string-array", "array" -> builder.stringArray(
                         name,
                         child.children.filter { it.localName == "item" }
                             .map { unescapeAndroidString(it.text.trim()) },
                     )
+
                     "item" -> when (child.attributeValue("type")) {
                         "color" -> builder.color(name, child.text.trim())
+
                         "dimen" -> builder.dimen(name, child.text.trim())
+
                         "bool" -> child.text.trim().toBooleanStrictOrNull()
                             ?.let { builder.bool(name, it) }
+
                         "integer" -> child.text.trim().toIntOrNull()
                             ?.let { builder.integer(name, it) }
+
                         "drawable" -> builder.drawable(name)
+
                         else -> bag.warning(
                             DiagnosticCode.UNKNOWN_TAG,
                             "unsupported <item type=\"${child.attributeValue("type")}\"> '$name'; skipped",
                             child.span,
                         )
                     }
+
                     else -> bag.warning(
                         DiagnosticCode.UNKNOWN_TAG,
                         "unsupported values entry <${child.localName}> '$name'; skipped",
@@ -216,14 +229,17 @@ internal fun unescapeAndroidString(raw: String): String {
                     out.append('\n')
                     i += 2
                 }
+
                 't' -> {
                     out.append('\t')
                     i += 2
                 }
+
                 'r' -> {
                     out.append('\r')
                     i += 2
                 }
+
                 'u' -> {
                     val hex = value.substring(i + 2, minOf(i + 6, value.length))
                     val code = hex.toIntOrNull(16)
@@ -235,6 +251,7 @@ internal fun unescapeAndroidString(raw: String): String {
                         i += 2
                     }
                 }
+
                 else -> {
                     out.append(next)
                     i += 2

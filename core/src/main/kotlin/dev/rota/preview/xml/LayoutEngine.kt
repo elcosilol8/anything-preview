@@ -79,6 +79,7 @@ public object TextMeasurer {
                 val candidate = if (current.isEmpty()) word else "$current $word"
                 when {
                     textWidthDp(candidate, style, fontScale) <= availableWidthDp -> current = candidate
+
                     current.isEmpty() -> {
                         // Single word wider than the line: break by characters.
                         val perLine = max(
@@ -91,6 +92,7 @@ public object TextMeasurer {
                         lines += (word.length + perLine - 1) / perLine
                         current = ""
                     }
+
                     else -> {
                         lines++
                         current = word
@@ -117,8 +119,11 @@ public class LayoutEngine(public val density: Density = Density.MDPI) {
         val content = rect.inset(node.common.padding)
         val children = when (node) {
             is LinearNode -> placeLinear(node, content)
+
             is FrameNode -> node.children.map { placeInFrame(it, content, node.gravity) }
+
             is ConstraintNode -> placeConstraint(node, content)
+
             is ScrollNode -> node.children.map { child ->
                 val size = measure(
                     child,
@@ -137,7 +142,9 @@ public class LayoutEngine(public val density: Density = Density.MDPI) {
                 }
                 place(child, RectF.ofSize(content.left, content.top, width, height))
             }
+
             is UnknownNode -> node.children.map { placeInFrame(it, content, Gravity.TOP_START) }
+
             else -> emptyList()
         }
         return PlacedNode(node, rect, children)
@@ -163,11 +170,16 @@ public class LayoutEngine(public val density: Density = Density.MDPI) {
 
     private fun resolveDimension(dimension: Dimension, available: Float, intrinsic: Float): Float = when (dimension) {
         is Dimension.Dp -> dimension.value
+
         is Dimension.Sp -> dimension.value * density.fontScale
+
         is Dimension.Px -> density.pxToDp(dimension.value)
+
         is Dimension.Percent ->
             if (available.isFinite()) available * dimension.fraction else intrinsic
+
         Dimension.MatchParent -> if (available.isFinite()) available else intrinsic
+
         Dimension.WrapContent ->
             if (available.isFinite()) min(intrinsic, available) else intrinsic
     }.coerceAtLeast(0f)
@@ -178,6 +190,7 @@ public class LayoutEngine(public val density: Density = Density.MDPI) {
         val innerHeight = (availableHeight - padding.vertical).coerceAtLeast(0f)
         val content: Size = when (node) {
             is TextNode -> textSize(node.text.ifEmpty { node.hint ?: "" }, node.style, innerWidth)
+
             is ButtonNode -> {
                 val text = textSize(
                     if (node.style.allCaps) node.text.uppercase() else node.text,
@@ -187,10 +200,12 @@ public class LayoutEngine(public val density: Density = Density.MDPI) {
                 // Buttons carry their own internal padding in every theme.
                 Size(text.width + 32f + if (node.icon != null) 28f else 0f, max(text.height + 16f, 48f))
             }
+
             is EditTextNode -> {
                 val text = textSize(node.text.ifEmpty { node.hint ?: "" }, node.style, innerWidth)
                 Size(max(text.width + 24f, 120f), max(text.height + 16f, 48f))
             }
+
             is CompoundNode -> {
                 val text = textSize(node.text, node.style, innerWidth)
                 val control = when (node.kind) {
@@ -200,12 +215,19 @@ public class LayoutEngine(public val density: Density = Density.MDPI) {
                 }
                 Size(text.width + control + 8f, max(text.height, 40f))
             }
+
             is ImageNode -> Size(48f, 48f)
+
             is ProgressNode -> if (node.horizontal) Size(160f, 4f) else Size(48f, 48f)
+
             is ViewNode -> Size(0f, 0f)
+
             is LinearNode -> linearIntrinsic(node, innerWidth, innerHeight)
+
             is FrameNode, is UnknownNode -> stackIntrinsic(node.children, innerWidth, innerHeight)
+
             is ConstraintNode -> constraintIntrinsic(node, innerWidth, innerHeight)
+
             is ScrollNode -> stackIntrinsic(node.children, innerWidth, innerHeight)
         }
         return Size(content.width + padding.horizontal, content.height + padding.vertical)
@@ -513,9 +535,12 @@ public class LayoutEngine(public val density: Density = Density.MDPI) {
             parseRatio(ratio)?.let { (widthPerHeight, heightFirst) ->
                 when {
                     heightFirst && width > 0f -> height = width / widthPerHeight
+
                     !heightFirst && height > 0f -> width = height * widthPerHeight
+
                     params.width == Dimension.Dp(0f) && height > 0f ->
                         width = height * widthPerHeight
+
                     params.height == Dimension.Dp(0f) && width > 0f ->
                         height = width / widthPerHeight
                 }
@@ -540,8 +565,11 @@ public class LayoutEngine(public val density: Density = Density.MDPI) {
             val available = endAnchor - startAnchor - marginStart - marginEnd
             startAnchor + marginStart + (available - size).coerceAtLeast(0f) * bias
         }
+
         startAnchor != null -> startAnchor + marginStart
+
         endAnchor != null -> endAnchor - marginEnd - size
+
         else -> fallback + marginStart
     }
 

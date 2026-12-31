@@ -119,10 +119,15 @@ public class ComposeParser(private val maxDepth: Int = 200) {
             val token = peek()
             return when {
                 checkIdent("fun") -> parseFunDecl(annotations)
+
                 checkIdent("val") || checkIdent("var") -> parseValDecl()
+
                 checkIdent("for") -> parseFor()
+
                 checkIdent("while") -> parseWhile(doWhile = false)
+
                 checkIdent("do") -> parseWhile(doWhile = true)
+
                 checkIdent("return") -> {
                     next()
                     // `return@label` — label is irrelevant for a preview.
@@ -137,20 +142,24 @@ public class ComposeParser(private val maxDepth: Int = 200) {
                     }
                     ReturnStmt(value, token.span)
                 }
+
                 checkIdent("break") -> {
                     next()
                     BreakStmt(token.span)
                 }
+
                 checkIdent("continue") -> {
                     next()
                     ContinueStmt(token.span)
                 }
+
                 checkIdent("class") ||
                     checkIdent("object") ||
                     checkIdent("interface") ||
                     checkIdent("enum") ||
                     checkIdent("typealias") ->
                     fail("'${token.text}' declarations are not supported in previews", token.span)
+
                 else -> {
                     val expr = parseExpression()
                     val assignOp = peek()
@@ -238,10 +247,12 @@ public class ComposeParser(private val maxDepth: Int = 200) {
             }
             return when {
                 checkSymbol("{") -> FunDeclStmt(name, params, parseBlock(), annotations, null, funToken.span)
+
                 checkSymbol("=") -> {
                     next()
                     FunDeclStmt(name, params, emptyList(), annotations, parseExpression(), funToken.span)
                 }
+
                 else -> fail("expected function body for '$name'")
             }
         }
@@ -264,6 +275,7 @@ public class ComposeParser(private val maxDepth: Int = 200) {
                     next()
                     delegate = parseExpression()
                 }
+
                 checkSymbol("=") -> {
                     next()
                     initializer = parseExpression()
@@ -311,6 +323,7 @@ public class ComposeParser(private val maxDepth: Int = 200) {
                         skipType()
                     }
                 }
+
                 peek().kind == TokenKind.Ident -> {
                     next()
                     while (checkSymbol(".")) {
@@ -319,6 +332,7 @@ public class ComposeParser(private val maxDepth: Int = 200) {
                     }
                     if (checkSymbol("<")) skipBalancedAngles()
                 }
+
                 else -> fail("expected a type")
             }
             if (checkSymbol("?")) next()
@@ -400,9 +414,12 @@ public class ComposeParser(private val maxDepth: Int = 200) {
             if (token.kind == TokenKind.Ident && !token.newlineBefore) {
                 return when (token.text) {
                     "in" -> OpInfo(BinaryOp.In, 5)
+
                     "is" -> OpInfo(BinaryOp.Is, 5)
+
                     "until", "downTo", "step", "to", "shl", "shr", "and", "or", "xor" ->
                         OpInfo(BinaryOp.Infix, 6, token.text)
+
                     else -> null
                 }
             }
@@ -439,29 +456,31 @@ public class ComposeParser(private val maxDepth: Int = 200) {
                         val member = expectIdent("member name")
                         MemberExpr(expr, member.text, safe = token.text == "?.", member.span)
                     }
+
                     token.isSymbol("::") -> {
                         // Callable reference `::foo` / `Foo::bar` — keep the name.
                         next()
                         val member = expectIdent("reference name")
                         MemberExpr(expr, member.text, safe = false, member.span)
                     }
+
                     token.isSymbol("!!") -> {
                         next()
                         UnaryExpr("!!", expr, postfix = true, token.span)
                     }
+
                     token.isSymbol("(") && !token.newlineBefore -> parseCall(expr)
+
                     token.isSymbol("[") && !token.newlineBefore -> {
                         next()
                         val index = parseExpression()
                         expectSymbol("]")
                         IndexExpr(expr, index, token.span)
                     }
-                    token.isSymbol("{") &&
-                        expr is NameExpr ||
-                        token.isSymbol("{") &&
-                        expr is MemberExpr ||
-                        token.isSymbol("{") &&
-                        expr is CallExpr -> {
+
+                    (token.isSymbol("{") && expr is NameExpr) ||
+                        (token.isSymbol("{") && expr is MemberExpr) ||
+                        (token.isSymbol("{") && expr is CallExpr) -> {
                         // Trailing lambda without parentheses: `Column { … }`.
                         val lambda = parseLambda()
                         if (expr is CallExpr) {
@@ -470,6 +489,7 @@ public class ComposeParser(private val maxDepth: Int = 200) {
                             CallExpr(expr, emptyList(), lambda, expr.span)
                         }
                     }
+
                     else -> return expr
                 }
             }
@@ -598,20 +618,26 @@ public class ComposeParser(private val maxDepth: Int = 200) {
                     next()
                     LiteralExpr(LiteralValue.Num(token.numberValue, token.isInteger), token.span)
                 }
+
                 token.kind == TokenKind.String -> {
                     next()
                     stringExpr(token)
                 }
+
                 token.isIdent("true") || token.isIdent("false") -> {
                     next()
                     LiteralExpr(LiteralValue.Bool(token.text == "true"), token.span)
                 }
+
                 token.isIdent("null") -> {
                     next()
                     LiteralExpr(LiteralValue.Null, token.span)
                 }
+
                 token.isIdent("if") -> parseIf()
+
                 token.isIdent("when") -> parseWhen()
+
                 token.isSymbol("(") -> {
                     next()
                     if (checkSymbol(")")) {
@@ -623,7 +649,9 @@ public class ComposeParser(private val maxDepth: Int = 200) {
                         inner
                     }
                 }
+
                 token.isSymbol("{") -> parseLambda()
+
                 token.isSymbol("[") -> {
                     next()
                     val elements = ArrayList<Expr>()
@@ -634,17 +662,20 @@ public class ComposeParser(private val maxDepth: Int = 200) {
                     expectSymbol("]")
                     ListExpr(elements, token.span)
                 }
+
                 token.isSymbol("::") -> {
                     next()
                     val name = expectIdent("reference name")
                     NameExpr(name.text, name.span)
                 }
+
                 token.kind == TokenKind.Ident -> {
                     next()
                     // Generic call `foo<String>(…)` — skip the type arguments.
                     if (checkSymbol("<") && looksLikeTypeArguments()) skipBalancedAngles()
                     NameExpr(token.text, token.span)
                 }
+
                 else -> fail("unexpected token '$token'", token.span)
             }
         }
@@ -657,6 +688,7 @@ public class ComposeParser(private val maxDepth: Int = 200) {
                 val t = tokens[look]
                 when {
                     t.isSymbol("<") -> level++
+
                     t.isSymbol(">") -> {
                         level--
                         if (level == 0) {
@@ -664,6 +696,7 @@ public class ComposeParser(private val maxDepth: Int = 200) {
                             return after.isSymbol("(") || after.isSymbol("{")
                         }
                     }
+
                     t.kind == TokenKind.Eof || t.isSymbol("=") || t.isSymbol(";") -> return false
                 }
                 look++
@@ -679,8 +712,10 @@ public class ComposeParser(private val maxDepth: Int = 200) {
             val parts = token.stringParts.map { part ->
                 when (part) {
                     is StringPart.Text -> TemplatePart.Text(part.value)
+
                     is StringPart.NameRef ->
                         TemplatePart.Embedded(NameExpr(part.name, part.span))
+
                     is StringPart.ExprSource ->
                         TemplatePart.Embedded(ComposeParser(maxDepth).parseExpressionOnly(part.source, part.span))
                 }
@@ -749,6 +784,7 @@ public class ComposeParser(private val maxDepth: Int = 200) {
                                     inToken.span,
                                 )
                             }
+
                             checkIdent("is") -> {
                                 val isToken = next()
                                 val typeName = expectIdent("type name").text
@@ -760,6 +796,7 @@ public class ComposeParser(private val maxDepth: Int = 200) {
                                     isToken.span,
                                 )
                             }
+
                             else -> list += parseExpression()
                         }
                         if (checkSymbol(",")) next() else break

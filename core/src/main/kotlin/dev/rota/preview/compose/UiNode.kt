@@ -1,6 +1,6 @@
 package dev.rota.preview.compose
 
-/**
+/*
  * Lane B — original, self-contained Compose-preview interpreter.
  *
  * Everything in this package was written from scratch for this project:
@@ -279,27 +279,49 @@ public sealed interface ModifierSpec {
             } else {
                 "padding(start=$start, top=$top, end=$end, bottom=$bottom)"
             }
+
         is Background -> "background($color" + (shape?.let { ", shape=$it" } ?: "") + ")"
+
         is FillMaxSize -> if (fraction == 1.0) "fillMaxSize()" else "fillMaxSize(${formatNumber(fraction)})"
+
         is FillMaxWidth -> if (fraction == 1.0) "fillMaxWidth()" else "fillMaxWidth(${formatNumber(fraction)})"
+
         is FillMaxHeight -> if (fraction == 1.0) "fillMaxHeight()" else "fillMaxHeight(${formatNumber(fraction)})"
+
         is Width -> "width($width)"
+
         is Height -> "height($height)"
+
         is Size -> "size($width, $height)"
+
         is RequiredWidth -> "requiredWidth($width)"
+
         is RequiredHeight -> "requiredHeight($height)"
+
         is RequiredSize -> "requiredSize($width, $height)"
+
         is Weight -> "weight(${formatNumber(weight)}" + (if (fill) "" else ", fill=false") + ")"
+
         is Border -> "border($width, $color" + (shape?.let { ", shape=$it" } ?: "") + ")"
+
         is Clip -> "clip($shape)"
+
         is Alpha -> "alpha(${formatNumber(alpha)})"
+
         is Offset -> "offset(x=$x, y=$y)"
+
         is AspectRatio -> "aspectRatio(${formatNumber(ratio)})"
+
         is Align -> "align(Alignment.${alignment.name})"
+
         WrapContentSize -> "wrapContentSize()"
+
         WrapContentWidth -> "wrapContentWidth()"
+
         WrapContentHeight -> "wrapContentHeight()"
+
         is Clickable -> "clickable($actionId)"
+
         is Generic -> name + args.joinToString(prefix = "(", postfix = ")") { it.render() }
     }
 }

@@ -101,9 +101,13 @@ public object ComposeLexer {
                         pendingNewline = true
                         advance()
                     }
+
                     c == ' ' || c == '\t' || c == '\r' -> advance()
+
                     c == '/' && peek(1) == '/' -> while (!atEnd() && peek() != '\n') advance()
+
                     c == '/' && peek(1) == '*' -> skipBlockComment()
+
                     else -> return
                 }
             }
@@ -121,11 +125,13 @@ public object ComposeLexer {
                         advance()
                         advance()
                     }
+
                     peek() == '*' && peek(1) == '/' -> {
                         depth--
                         advance()
                         advance()
                     }
+
                     else -> {
                         if (peek() == '\n') pendingNewline = true
                         advance()
@@ -259,14 +265,23 @@ public object ComposeLexer {
             if (atEnd()) throw LexException("unterminated escape sequence", start)
             return when (val c = advance()) {
                 'n' -> "\n"
+
                 't' -> "\t"
+
                 'r' -> "\r"
+
                 'b' -> "\b"
+
                 '\\' -> "\\"
+
                 '"' -> "\""
+
                 '\'' -> "'"
+
                 '$' -> "$"
+
                 '0' -> "\u0000"
+
                 'u' -> {
                     val hex = StringBuilder()
                     repeat(4) {
@@ -277,6 +292,7 @@ public object ComposeLexer {
                     }
                     hex.toString().toInt(16).toChar().toString()
                 }
+
                 else -> throw LexException("unknown escape '\\$c'", start)
             }
         }
@@ -309,16 +325,20 @@ public object ComposeLexer {
                         flushText()
                         return Token(TokenKind.String, "", start, newline, stringParts = parts)
                     }
+
                     !raw && c == '"' -> {
                         advance()
                         flushText()
                         return Token(TokenKind.String, "", start, newline, stringParts = parts)
                     }
+
                     !raw && c == '\n' -> throw LexException("unterminated string literal", start)
+
                     !raw && c == '\\' -> {
                         advance()
                         text.append(readEscape(start))
                     }
+
                     c == '$' && (peek(1).isLetter() || peek(1) == '_') -> {
                         flushText()
                         val refSpan = span()
@@ -327,6 +347,7 @@ public object ComposeLexer {
                         while (!atEnd() && (peek().isLetterOrDigit() || peek() == '_')) advance()
                         parts += StringPart.NameRef(source.substring(from, pos), refSpan)
                     }
+
                     c == '$' && peek(1) == '{' -> {
                         flushText()
                         val exprSpan = span()
@@ -335,6 +356,7 @@ public object ComposeLexer {
                         val inner = readTemplateExpr(start)
                         parts += StringPart.ExprSource(inner, exprSpan)
                     }
+
                     else -> text.append(advance())
                 }
             }
@@ -350,6 +372,7 @@ public object ComposeLexer {
                         depth++
                         advance()
                     }
+
                     '}' -> {
                         depth--
                         if (depth == 0) {
@@ -359,7 +382,9 @@ public object ComposeLexer {
                         }
                         advance()
                     }
+
                     '"' -> skipNestedString(stringStart)
+
                     '\'' -> {
                         advance()
                         while (!atEnd() &&
@@ -374,6 +399,7 @@ public object ComposeLexer {
                         }
                         if (!atEnd()) advance()
                     }
+
                     else -> advance()
                 }
             }

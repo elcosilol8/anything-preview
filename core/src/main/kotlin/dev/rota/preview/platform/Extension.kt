@@ -1,6 +1,6 @@
 package dev.rota.preview.platform
 
-/**
+/*
  * Extension points with per-extension budgets and quarantine.
  *
  * A host declares typed [ExtensionPoint]s; plugins register implementations
