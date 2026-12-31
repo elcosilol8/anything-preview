@@ -40,7 +40,7 @@ import dev.rota.preview.platform.expansion.extension.capability.CapabilityNegoti
 import dev.rota.preview.platform.expansion.extension.capability.CapabilityPolicy
 import dev.rota.preview.platform.expansion.extension.capability.GrantSet
 import dev.rota.preview.platform.expansion.extension.capability.NetworkCapabilityCheck
-import dev.rota.preview.platform.expansion.extension.catalog.build.buildPointCatalog
+import dev.rota.preview.platform.expansion.extension.catalog.`build`.buildPointCatalog
 import dev.rota.preview.platform.expansion.extension.catalog.collaboration.collaborationPointCatalog
 import dev.rota.preview.platform.expansion.extension.catalog.data.dataPointCatalog
 import dev.rota.preview.platform.expansion.extension.catalog.debug.debugPointCatalog
