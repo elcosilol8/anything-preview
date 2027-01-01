@@ -139,7 +139,7 @@ internal class EffectJob(private val clock: VirtualClock) {
 
     private object CancelledHandle : VirtualClock.Cancellable {
         override val isCancelled: Boolean = true
-        override fun cancel() {}
+        override fun cancel() = Unit
     }
 }
 

@@ -6,22 +6,23 @@
 complexity:
   CyclomaticComplexMethod:
     allowedComplexity: 20
-    excludes: ['**/compose/**', '**/xml/**', '**/engine/**']
+    excludes: ['**/compose/**', '**/xml/**', '**/engine/**', '**/apisurface/**', '**/unified/**']
   ComplexCondition:
-    excludes: ['**/compose/**', '**/xml/**', '**/engine/**']
+    excludes: ['**/compose/**', '**/xml/**', '**/engine/**', '**/apisurface/**', '**/unified/**']
   LargeClass:
-    excludes: ['**/compose/**', '**/xml/**', '**/engine/**']
+    excludes: ['**/compose/**', '**/xml/**', '**/engine/**', '**/apisurface/**', '**/unified/**']
   LongMethod:
     allowedLines: 80
-    excludes: ['**/test/**', '**/*Test*.kt', '**/compose/**', '**/xml/**', '**/engine/**']
+    excludes: ['**/test/**', '**/*Test*.kt', '**/compose/**', '**/xml/**', '**/engine/**', '**/apisurface/**', '**/unified/**']
   LongParameterList:
     allowedFunctionParameters: 9
     allowedConstructorParameters: 10
   NestedBlockDepth:
     allowedDepth: 5
+    excludes: ['**/apisurface/**', '**/unified/**']
   TooManyFunctions:
     allowedFunctionsPerClass: 25
-    excludes: ['**/compose/**', '**/xml/**', '**/engine/**', '**/*Test*.kt']
+    excludes: ['**/compose/**', '**/xml/**', '**/engine/**', '**/apisurface/**', '**/unified/**', '**/*Test*.kt']
     allowedFunctionsPerInterface: 20
     allowedFunctionsPerObject: 25
     allowedFunctionsPerEnum: 15
@@ -30,6 +31,8 @@ complexity:
 # still apply to those packages. The engine packages (waves A-D:
 # lang/runtime/modifier/resources/layout/text/paint/oracle/...) are the
 # same kind of dispatch/table code, so they share the complexity excludes.
+# The unified modules (runtime interpreter, coverage corpus parser, IR diff)
+# and apisurface extractors are the same table/dispatch nature.
 
 exceptions:
   TooGenericExceptionCaught:
@@ -64,7 +67,7 @@ style:
   ReturnCount:
     max: 8
     # Dispatch functions in the interpreters/engine return per branch.
-    excludes: ['**/engine/**']
+    excludes: ['**/engine/**', '**/xml/**', '**/unified/**']
   ThrowsCount:
     max: 12
   WildcardImport:
@@ -73,13 +76,13 @@ style:
     active: false
   LoopWithTooManyJumpStatements:
     maxJumpCount: 3
-    excludes: ['**/engine/**']
+    excludes: ['**/engine/**', '**/xml/**', '**/apisurface/**']
   StringShouldBeRawString:
     # Test fixtures feed escape sequences to the lexer/parser on purpose,
     # and the expansion catalogs/presets are escape-heavy data tables
     # (967 sites): converting them is churn with semantic risk, so the
     # rule stays active for the base APIs and the app only.
-    excludes: ['**/test/**', '**/expansion/**', '**/engine/**']
+    excludes: ['**/test/**', '**/expansion/**', '**/engine/**', '**/xml/**']
   UnusedPrivateClass:
     active: true
   UnusedPrivateFunction:
