@@ -8,6 +8,9 @@ dependencies {
     // (IdeDiagnostic/IdeSpan) in public signatures, hence api.
     // Acyclic: analysis does not depend on frontend-xml.
     api(project(":modules:analysis"))
+    // Shared deterministic glyph advances (unified.ir.GlyphAdvances) so XML
+    // text sizing agrees with the unified renderer; implementation-only.
+    implementation(project(":modules:preview-ir"))
 }
 
 // Historical main-runner suites owned by this module (see

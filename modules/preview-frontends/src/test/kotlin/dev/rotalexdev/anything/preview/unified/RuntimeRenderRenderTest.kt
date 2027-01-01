@@ -68,15 +68,15 @@ class RuntimeRenderRenderTest {
             ),
         )
         val placed = LayoutEngine().layout(root, viewport)
-        assertEquals(96.0, placed.bounds.width, 0.001)
-        assertEquals(93.5, placed.bounds.height, 0.001)
+        assertEquals(100.23, placed.bounds.width, 0.001)
+        assertEquals(97.5, placed.bounds.height, 0.001)
         val title = placed.findById("title")!!.bounds
-        assertEquals(Bounds(16.0, 16.0, 29.12, 17.5), title)
+        assertEquals(Bounds(16.0, 16.0, 28.784, 17.5), title)
         val save = placed.findById("save")!!.bounds
         assertEquals(16.0, save.x, 0.001)
         assertEquals(41.5, save.y, 0.001)
-        assertEquals(64.0, save.width, 0.001)
-        assertEquals(36.0, save.height, 0.001)
+        assertEquals(68.23, save.width, 0.001)
+        assertEquals(40.0, save.height, 0.001)
     }
 
     @Test
@@ -238,7 +238,7 @@ class RuntimeRenderRenderTest {
             text("uno dos tres cuatro cinco"),
             Constraints(maxWidth = 60.0),
         )
-        // 14sp * 0.52 = 7.28dp/char -> 8 chars per line at 60dp.
+        // Glyph advances at 14sp wrap the phrase over several 60dp lines.
         assertTrue(measured.size.height > 17.5)
         assertTrue(measured.size.width <= 60.0)
         val again = engine.measure(text("uno dos tres cuatro cinco"), Constraints(maxWidth = 60.0))

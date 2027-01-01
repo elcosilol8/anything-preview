@@ -1,6 +1,7 @@
 package dev.rotalexdev.anything.preview.engine.oracle
 
 import dev.rotalexdev.anything.preview.engine.coverage.FidelityLevel
+import dev.rotalexdev.anything.preview.unified.ir.GlyphAdvances
 import dev.rotalexdev.anything.preview.xml.Background
 import dev.rotalexdev.anything.preview.xml.LayoutEngine
 import dev.rotalexdev.anything.preview.xml.PlacedNode
@@ -174,11 +175,11 @@ public class XmlSubjectRenderer(private val interpreter: XmlLayoutInterpreter = 
         if (text.isEmpty() || rect.isEmpty) return
         val lineHeight = maxOf(2, (textSizeSp * density * LINE_HEIGHT_FACTOR).roundToInt())
         val barHeight = maxOf(1, lineHeight / 2)
-        val charWidth = textSizeSp * density * CHAR_WIDTH_FACTOR
         text.split('\n').forEachIndexed { index, line ->
             val top = rect.top + index * lineHeight + barHeight / 2
             if (top + barHeight > rect.bottom) return@forEachIndexed
-            val width = minOf(rect.width, (line.length * charWidth).roundToInt())
+            val natural = GlyphAdvances.textWidthEm(line) * textSizeSp * density
+            val width = minOf(rect.width, natural.roundToInt())
             if (width > 0) {
                 pixels.fillRect(IntRect(rect.left, top, rect.left + width, top + barHeight), TEXT_BAR)
             }
@@ -205,7 +206,6 @@ public class XmlSubjectRenderer(private val interpreter: XmlLayoutInterpreter = 
         private const val THEMED_PLACEHOLDER: Int = 0x1F000000
         private const val CHECK_FILL: Int = 0xFF6200EE.toInt()
         private const val LINE_HEIGHT_FACTOR: Double = 1.25
-        private const val CHAR_WIDTH_FACTOR: Double = 0.52
     }
 }
 

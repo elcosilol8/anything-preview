@@ -4,6 +4,7 @@ import dev.rotalexdev.anything.preview.unified.ir.Diagnostic
 import dev.rotalexdev.anything.preview.unified.ir.NodeKinds
 import dev.rotalexdev.anything.preview.unified.ir.PreviewMeta
 import dev.rotalexdev.anything.preview.unified.ir.PreviewResult
+import dev.rotalexdev.anything.preview.unified.render.withLayoutBounds
 import dev.rotalexdev.anything.preview.unified.spi.CoverageDescriptor
 import dev.rotalexdev.anything.preview.unified.spi.CoverageLevel
 import dev.rotalexdev.anything.preview.unified.spi.FrontendId
@@ -42,11 +43,17 @@ import dev.rotalexdev.anything.preview.unified.spi.SimpleCoverageDescriptor
  *   `lastEvent`, toggle/radio-group checked state, `details` open state,
  *   form `submitted` — then re-evaluates.
  *
- * Honest limits: no layout pass (bounds stay null, the renderer lays out),
- * no JavaScript, no external stylesheet/image/embedded-content loading, no
- * SVG drawing, `calc()` and animations/transforms stay raw, inline
- * formatting flattens to text, and coverage is UNPROVEN: HTML/CSS are
- * living standards, this subset claims no percentage of them, and no
+ * Layout: the converted tree runs through the shared bounds pass for
+ * the request viewport, so nodes carry laid-out geometry (block flow
+ * stacks, flex rows/columns and grid place by the same strategies the
+ * other frontends use; inline formatting still flattens to text, so
+ * inline boxes inside a paragraph do not get their own bounds).
+ *
+ * Honest limits: no JavaScript, no external stylesheet/image/embedded-
+ * content loading, no SVG drawing, `calc()` and animations/transforms
+ * stay raw, and coverage is UNPROVEN: the element denominator is the
+ * WHATWG element vocabulary in [HtmlDenominator] and the mapped share
+ * is measured against it, but CSS has no claimed denominator and no
  * oracle evidence exists yet.
  */
 public class HtmlFrontend : PreviewFrontend {
@@ -61,8 +68,10 @@ public class HtmlFrontend : PreviewFrontend {
         level = CoverageLevel.UNPROVEN,
         notes = "bounded HTML/CSS subset (elements/forms to shared kinds, <style>+inline " +
             "cascade with specificity/!important/var(), bindings declared, events " +
-            "dispatchable as state marks); no script execution, no fetching, no layout " +
-            "bounds, no SVG/calc/animation; denominator not claimed (living standards), " +
+            "dispatchable as state marks, laid-out bounds for the viewport); no script " +
+            "execution, no fetching, no SVG/calc/animation; element denominator " +
+            "${HtmlDenominator.mappedCount}/${HtmlDenominator.elements.size} WHATWG elements " +
+            "mapped to shared kinds (rest degrade declared), CSS denominator not claimed, " +
             "UNPROVEN until oracle evidence",
     )
 
@@ -84,7 +93,7 @@ public class HtmlFrontend : PreviewFrontend {
                 lastRequest = request
                 lastConversion = conversion
                 PreviewResult.Success(
-                    root = conversion.root,
+                    root = conversion.root.withLayoutBounds(request.viewport),
                     diagnostics = sink.diagnostics.toList(),
                     meta = PreviewMeta(
                         frontendId = id.value,

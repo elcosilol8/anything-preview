@@ -1,10 +1,9 @@
 package dev.rotalexdev.anything.preview.app
 
 import android.content.Context
+import android.view.LayoutInflater
 import android.view.View
 import android.view.ViewGroup
-import android.widget.LinearLayout
-import android.widget.TextView
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -23,6 +22,7 @@ import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.github.takahirom.roborazzi.captureRoboImage
 import dev.rotalexdev.anything.preview.unified.coverage.CoverageLevel
@@ -72,10 +72,14 @@ import org.robolectric.annotation.GraphicsMode
  *   real renderer by more than 1 px, this test goes red with the
  *   measured deltas in the failure message and the report file.
  * - The Text/Button case depends on real font metrics, which the
- *   subject only estimates. It asserts verdict *logic* (passed ==
- *   every sample within tolerance, metrics match recomputation,
- *   `proves(L1)` follows the verdict) and records the measured
- *   deltas; it never asserts a pass it did not measure.
+ *   subject estimates with shared deterministic glyph advances plus
+ *   Material 3 typography/button defaults. It asserts verdict *logic*
+ *   (passed == every sample within tolerance, metrics match
+ *   recomputation, `proves(L1)` follows the verdict) and records the
+ *   measured deltas; it never asserts a pass it did not measure.
+ * - The XML oracle is inflated by the real [LayoutInflater] from a
+ *   compiled layout resource, and the subject evaluates that same
+ *   file's text, so inflation and source can never drift apart.
  * - Each case writes a plain-text report next to the Roborazzi
  *   captures (`build/outputs/roborazzi/oracle-differential-*.txt`),
  *   which CI already uploads as the screenshots artifact, so the
@@ -227,7 +231,7 @@ class OracleDifferentialTest {
     fun xmlExplicitGeometryMintsPassingL1Evidence() {
         val context = RuntimeEnvironment.getApplication()
         val density = context.resources.displayMetrics.density.toDouble()
-        val oracleRoot = buildXmlOracleTwin(context, density)
+        val oracleRoot = inflateOracleLayout(context, R.layout.oracle_differential_linear)
         val widthPx = (VIEWPORT_WIDTH_DP * density).roundToInt()
         val heightPx = (VIEWPORT_HEIGHT_DP * density).roundToInt()
         oracleRoot.measure(
@@ -240,40 +244,7 @@ class OracleDifferentialTest {
 
         val subjectRoot = evaluateSubject(
             FrontendId.Xml,
-            """
-            <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
-                android:tag="xml-root"
-                android:layout_width="match_parent"
-                android:layout_height="match_parent"
-                android:orientation="vertical"
-                android:padding="16dp">
-                <TextView
-                    android:tag="xml-a"
-                    android:layout_width="120dp"
-                    android:layout_height="48dp" />
-                <LinearLayout
-                    android:tag="xml-row"
-                    android:layout_width="112dp"
-                    android:layout_height="32dp"
-                    android:layout_marginTop="12dp"
-                    android:orientation="horizontal">
-                    <TextView
-                        android:tag="xml-b"
-                        android:layout_width="64dp"
-                        android:layout_height="32dp" />
-                    <TextView
-                        android:tag="xml-c"
-                        android:layout_width="40dp"
-                        android:layout_height="32dp"
-                        android:layout_marginStart="8dp" />
-                </LinearLayout>
-                <TextView
-                    android:tag="xml-d"
-                    android:layout_width="80dp"
-                    android:layout_height="24dp"
-                    android:layout_marginTop="12dp" />
-            </LinearLayout>
-            """.trimIndent(),
+            layoutSource("oracle_differential_linear.xml"),
         )
         val tags = listOf("xml-root", "xml-a", "xml-row", "xml-b", "xml-c", "xml-d")
         val subject = tags.associateWith { tag -> subjectBoundsPx(subjectRoot, tag, density) }
@@ -283,13 +254,13 @@ class OracleDifferentialTest {
         val evidence = mintAndReport(
             caseId = "xml-explicit-geometry",
             entryId = "xml:linearlayout-explicit-geometry",
-            oracleId = "robolectric-android-views",
+            oracleId = "robolectric-layoutinflater",
             subjectId = "anything-preview-xml",
             subject = subject,
             oracle = oracleTagged,
         )
         assertTrue(
-            "explicit XML geometry must match the real Android layout pass within " +
+            "explicit XML geometry must match the real LayoutInflater layout pass within " +
                 "${ExternalOracleHarness.DEFAULT_TOLERANCE_PX}px; measured " +
                 "maxEdgeDeltaPx=${evidence.metrics["maxEdgeDeltaPx"]} " +
                 "(see oracle-differential-xml-explicit-geometry.txt)",
@@ -298,41 +269,98 @@ class OracleDifferentialTest {
         assertTrue(evidence.proves(CoverageLevel.L1_LAYOUT))
     }
 
+    @Test
+    fun xmlTextAndButtonVerdictFollowsMeasuredDeltas() {
+        val context = RuntimeEnvironment.getApplication()
+        val density = context.resources.displayMetrics.density.toDouble()
+        val oracleRoot = inflateOracleLayout(context, R.layout.oracle_differential_text)
+        val widthPx = (VIEWPORT_WIDTH_DP * density).roundToInt()
+        val heightPx = (VIEWPORT_HEIGHT_DP * density).roundToInt()
+        oracleRoot.measure(
+            View.MeasureSpec.makeMeasureSpec(widthPx, View.MeasureSpec.EXACTLY),
+            View.MeasureSpec.makeMeasureSpec(heightPx, View.MeasureSpec.EXACTLY),
+        )
+        oracleRoot.layout(0, 0, widthPx, heightPx)
+        val oracle = linkedMapOf<String, Bounds>()
+        collectViewBounds(oracleRoot, offsetX = 0, offsetY = 0, into = oracle)
+        val subjectRoot = evaluateSubject(
+            FrontendId.Xml,
+            layoutSource("oracle_differential_text.xml"),
+        )
+        val tags = listOf("xml-title", "xml-cta")
+        val subject = tags.associateWith { tag -> subjectBoundsPx(subjectRoot, tag, density) }
+        val oracleTagged = tags.associateWith { tag ->
+            oracle[tag] ?: error("oracle view hierarchy has no view tagged $tag: ${oracle.keys}")
+        }
+        mintAndReport(
+            caseId = "xml-text-button",
+            entryId = "xml:textview-button-font-metrics",
+            oracleId = "robolectric-layoutinflater",
+            subjectId = "anything-preview-xml",
+            subject = subject,
+            oracle = oracleTagged,
+        )
+    }
+
     /**
-     * The real Android twin of the XML snippet above, built
-     * programmatically because this lane may not add layout
-     * resources outside `src/test` and `LayoutInflater` needs a
-     * compiled resource id. The measure/layout pass itself is the
-     * framework's own code under Robolectric; only inflation is
-     * bypassed, which is recorded in the report and the docs.
+     * Calibration probe: real bounds for a spread of strings and button
+     * labels, written to the screenshots artifact. No pass is asserted;
+     * this is the measured data the deterministic glyph table is tuned
+     * against, kept in CI so drift is visible instead of silent.
      */
-    private fun buildXmlOracleTwin(context: Context, density: Double): LinearLayout {
-        fun px(dp: Int): Int = (dp * density).roundToInt()
-        fun leaf(tag: String, widthDp: Int, heightDp: Int, marginTopDp: Int = 0, marginStartDp: Int = 0) =
-            TextView(context).apply {
-                this.tag = tag
-                layoutParams = LinearLayout.LayoutParams(px(widthDp), px(heightDp)).apply {
-                    topMargin = px(marginTopDp)
-                    marginStart = px(marginStartDp)
+    @Test
+    fun textMetricsProbeRecordsRealBounds() {
+        val strings = listOf(
+            "Hola oracle", "Ejecutar", "Guardar cambios", "Configuración",
+            "WWWW mmmm", "iiii llll", "1234567890", "¡Listo! ¿Vamos?",
+            "anything-preview", "Material Design",
+        )
+        composeRule.setContent {
+            MaterialTheme {
+                Column(Modifier.padding(16.dp)) {
+                    strings.forEachIndexed { index, text ->
+                        Text(text, Modifier.testTag("probe-text-$index"), fontSize = 16.sp)
+                    }
+                    strings.forEachIndexed { index, text ->
+                        Button(onClick = {}, modifier = Modifier.testTag("probe-button-$index")) {
+                            Text(text)
+                        }
+                    }
                 }
             }
-        val row = LinearLayout(context).apply {
-            tag = "xml-row"
-            orientation = LinearLayout.HORIZONTAL
-            layoutParams = LinearLayout.LayoutParams(px(112), px(32)).apply {
-                topMargin = px(12)
-            }
-            addView(leaf("xml-b", widthDp = 64, heightDp = 32))
-            addView(leaf("xml-c", widthDp = 40, heightDp = 32, marginStartDp = 8))
         }
-        return LinearLayout(context).apply {
-            tag = "xml-root"
-            orientation = LinearLayout.VERTICAL
-            setPadding(px(16), px(16), px(16), px(16))
-            addView(leaf("xml-a", widthDp = 120, heightDp = 48))
-            addView(row)
-            addView(leaf("xml-d", widthDp = 80, heightDp = 24, marginTopDp = 12))
+        val report = StringBuilder("oracle-probe density=${composeRule.density.density}\n")
+        strings.forEachIndexed { index, text ->
+            val textBounds = oracleComposeBoundsPx("probe-text-$index")
+            val buttonBounds = oracleComposeBoundsPx("probe-button-$index")
+            report.appendLine(
+                "text16 ${textBounds.width}x${textBounds.height} button " +
+                    "${buttonBounds.width}x${buttonBounds.height} [$text]",
+            )
         }
+        val file = File("build/outputs/roborazzi/oracle-probe.txt")
+        file.parentFile?.mkdirs()
+        file.writeText(report.toString())
+        println(report)
+    }
+
+    /** Inflates a compiled layout resource with the framework inflater. */
+    private fun inflateOracleLayout(context: Context, layoutId: Int): View =
+        LayoutInflater.from(context).inflate(layoutId, null, false)
+
+    /**
+     * The layout file's own text, so the subject evaluates exactly what
+     * the inflater inflated. Unit tests run from the module directory;
+     * the fallbacks cover repo-root working directories.
+     */
+    private fun layoutSource(name: String): String {
+        val candidates = listOf(
+            File("src/main/res/layout/$name"),
+            File("androidApp/src/main/res/layout/$name"),
+        )
+        val file = candidates.firstOrNull { it.isFile }
+            ?: error("layout source $name not found from ${File(".").absolutePath}")
+        return file.readText()
     }
 
     private fun collectViewBounds(view: View, offsetX: Int, offsetY: Int, into: MutableMap<String, Bounds>) {

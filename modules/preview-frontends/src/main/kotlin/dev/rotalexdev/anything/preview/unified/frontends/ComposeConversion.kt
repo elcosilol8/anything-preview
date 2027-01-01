@@ -40,11 +40,13 @@ import dev.rotalexdev.anything.preview.unified.ir.UiNode as UnifiedNode
  */
 
 /** Converts one Compose node (and its subtree) to the unified IR. */
-public fun ComposeNode.toUnifiedNode(): UnifiedNode {
+public fun ComposeNode.toUnifiedNode(): UnifiedNode = toUnifiedNode(inButtonLabel = false)
+
+private fun ComposeNode.toUnifiedNode(inButtonLabel: Boolean): UnifiedNode {
     val bag = PropBag()
     bag.str("sourceKind", kind)
     for ((key, value) in props) bag.put(key, value.toUnified())
-    typedPropsInto(bag)
+    typedPropsInto(bag, inButtonLabel)
     if (modifiers.isNotEmpty()) {
         bag.list("modifiers", modifiers.map { it.toPropMapValue() })
     }
@@ -63,7 +65,7 @@ public fun ComposeNode.toUnifiedNode(): UnifiedNode {
             disabled = (this as? ComposeNode.Button)?.enabled == false,
             actions = actions,
         ),
-        children = children.map { it.toUnifiedNode() },
+        children = children.map { it.toUnifiedNode(inButtonLabel = this is ComposeNode.Button) },
         span = null,
         actions = actions,
     )

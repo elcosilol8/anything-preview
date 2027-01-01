@@ -1,16 +1,17 @@
 package dev.rotalexdev.anything.preview.xml
 
+import dev.rotalexdev.anything.preview.unified.ir.GlyphAdvances
 import kotlin.math.max
 import kotlin.math.min
 
 /**
  * Deterministic measure/layout for the [UiNode] IR.
  *
- * All geometry is in dp. Text is measured with a fixed estimator (average
- * glyph advance as a fraction of text size) rather than a font engine, so
- * results are identical on every machine — a preview needs stable geometry
- * for snapshots more than it needs typographic fidelity, and the estimator
- * constants are exposed in [TextMeasurer] for tuning.
+ * All geometry is in dp. Text is measured with the shared deterministic
+ * [GlyphAdvances] table (per-glyph em fractions) rather than a font
+ * engine, so results are identical on every machine and agree with the
+ * unified renderer's measurer; oracle evidence records the measured
+ * delta against the real Android layout pass.
  *
  * LinearLayout (weights, gravity), FrameLayout (gravity stacking),
  * RelativeLayout (sibling/parent rules by dependency), DrawerLayout (main
@@ -49,15 +50,17 @@ public data class PlacedNode(
 }
 
 public object TextMeasurer {
-    /** Average glyph advance as a fraction of text size (proportional font). */
-    public const val CHAR_WIDTH_FACTOR: Float = 0.52f
-    public const val BOLD_CHAR_WIDTH_FACTOR: Float = 0.56f
     public const val LINE_HEIGHT_FACTOR: Float = 1.25f
 
+    /** Medium/bold sans glyphs run a few percent wider than regular. */
+    private const val BOLD_WIDENING: Float = 1.03f
+
     public fun textWidthDp(text: String, style: TextStyleProps, fontScale: Float = 1f): Float {
-        val factor = if (style.bold) BOLD_CHAR_WIDTH_FACTOR else CHAR_WIDTH_FACTOR
-        val spacing = style.letterSpacing * style.textSizeSp
-        return text.length * (style.textSizeSp * factor + spacing) * fontScale
+        if (text.isEmpty()) return 0f
+        val widening = if (style.bold) BOLD_WIDENING else 1f
+        val glyphs = GlyphAdvances.textWidthEm(text).toFloat() * style.textSizeSp * widening
+        val spacing = style.letterSpacing * style.textSizeSp * (text.length - 1)
+        return (glyphs + spacing) * fontScale
     }
 
     public fun lineHeightDp(style: TextStyleProps, fontScale: Float = 1f): Float =

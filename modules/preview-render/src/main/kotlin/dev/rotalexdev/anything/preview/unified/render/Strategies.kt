@@ -17,10 +17,14 @@ import kotlin.math.sqrt
 /** Text paint for a node from its props, over [defaultColor]/[defaultSize]. */
 internal fun UiNode.textPaint(defaultColor: Argb, defaultSize: Double = 14.0): TextPaint {
     val weight = propDp("fontWeight")
+    val weightName = propEnum("fontWeight")
     return TextPaint(
         color = propColor("color") ?: propColor("textColor") ?: defaultColor,
         fontSize = (propDp("fontSize", "textSize") ?: defaultSize).coerceAtLeast(1.0),
-        bold = propBool("bold") ?: (weight != null && weight >= 600.0),
+        bold = propBool("bold") ?: (
+            (weight != null && weight >= 500.0) ||
+                weightName in setOf("medium", "semibold", "bold", "extrabold", "black")
+            ),
         italic = propBool("italic") ?: false,
         align = when (propEnum("textAlign")) {
             "center" -> TextAlign.Center
@@ -30,6 +34,7 @@ internal fun UiNode.textPaint(defaultColor: Argb, defaultSize: Double = 14.0): T
         maxLines = propDp("maxLines")?.toInt()?.coerceAtLeast(1) ?: Int.MAX_VALUE,
         ellipsis = propBool("ellipsis") ?: false,
         lineHeight = propDp("lineHeight") ?: 0.0,
+        letterSpacing = propDp("letterSpacing") ?: 0.0,
     )
 }
 
@@ -142,6 +147,9 @@ public class FlexLayout(public val horizontal: Boolean) : LayoutStrategy {
         var extent = max(line.maxOfOrNull { it.crossExtent } ?: 0.0, minCross)
         if (alignment != CrossAlignment.Stretch || extent <= 0.0) return extent
         for (item in line) {
+            // A child that declared its own cross alignment does not stretch.
+            val own = item.node.propEnum("alignSelf")?.let { crossAlignmentOf(it) }
+            if (own != null && own != CrossAlignment.Stretch) continue
             val targetCross = (extent - item.marginCross).coerceAtLeast(0.0)
             if (item.crossOf(item.measured.size) < targetCross) {
                 item.measured = scope.measure(
@@ -603,7 +611,7 @@ public object LeafLayout : LayoutStrategy {
         }
         return when (node.kind) {
             NodeKinds.Text -> textSize()
-            NodeKinds.Button -> paddedLabelSize(textSize(), minWidth = 64.0, minHeight = 36.0, padX = 32.0, padY = 16.0)
+            NodeKinds.Button -> paddedLabelSize(textSize(), minWidth = 58.0, minHeight = 40.0, padX = 48.0, padY = 16.0)
             NodeKinds.Chip -> paddedLabelSize(textSize(), minWidth = 48.0, minHeight = 32.0, padX = 24.0, padY = 12.0)
             NodeKinds.Tab -> paddedLabelSize(textSize(), minWidth = 72.0, minHeight = 48.0, padX = 32.0, padY = 0.0)
             NodeKinds.TextField -> textFieldSize(node, text, scope)
@@ -660,4 +668,60 @@ public object LeafLayout : LayoutStrategy {
         NodeKinds.Dialog to Size(280.0, 160.0),
         NodeKinds.Unknown to Size(120.0, 64.0),
     )
+}
+
+/**
+ * Button content layout: children in a centered row with the conventional
+ * content padding and minimum size of the button family the node came
+ * from. Compose Material 3 buttons (`sourceKind` Button/OutlinedButton/
+ * ElevatedButton/FilledTonalButton) pad 24dp horizontally and 8dp
+ * vertically with a 58x40dp minimum; TextButton pads 12dp. Other
+ * frontends' buttons (Android XML, HTML) keep their own declared
+ * padding/margins and size to content here — their intrinsic label
+ * sizing lives in [LeafLayout] when they have no children.
+ */
+public object ButtonLayout : LayoutStrategy {
+    private val composeVariants = setOf(
+        "Button",
+        "OutlinedButton",
+        "ElevatedButton",
+        "FilledTonalButton",
+    )
+
+    override fun measure(node: UiNode, constraints: Constraints, scope: MeasureScope): MeasuredNode {
+        val sourceKind = node.propString("sourceKind")
+        val isCompose = sourceKind in composeVariants || sourceKind == "TextButton"
+        val padX = when {
+            sourceKind == "TextButton" -> 12.0
+            isCompose -> 24.0
+            else -> 0.0
+        }
+        val padY = if (isCompose) 8.0 else 0.0
+        val gap = if (node.children.size > 1) 8.0 else 0.0
+        val childConstraints = Constraints(
+            maxWidth = (constraints.maxWidth - padX * 2).coerceAtLeast(0.0),
+            maxHeight = (constraints.maxHeight - padY * 2).coerceAtLeast(0.0),
+        )
+        val measured = node.children.map { scope.measure(it, childConstraints) }
+        val contentWidth = measured.sumOf { it.size.width } + gap * max(0, measured.size - 1)
+        val contentHeight = measured.maxOfOrNull { it.size.height } ?: 0.0
+        val minWidth = if (isCompose) 58.0 else 0.0
+        val minHeight = if (isCompose) 40.0 else 0.0
+        val size = constraints.constrain(
+            Size(
+                width = max(minWidth, contentWidth + padX * 2),
+                height = max(minHeight, contentHeight + padY * 2),
+            ),
+        )
+        var x = (size.width - contentWidth) / 2.0
+        val placed = measured.map { child ->
+            val placedChild = PlacedChild(
+                offset = Point(x = x, y = (size.height - child.size.height) / 2.0),
+                measured = child,
+            )
+            x += child.size.width + gap
+            placedChild
+        }
+        return MeasuredNode(node, size, placed)
+    }
 }

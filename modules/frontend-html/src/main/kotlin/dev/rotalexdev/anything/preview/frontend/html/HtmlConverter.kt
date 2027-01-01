@@ -179,6 +179,12 @@ internal class HtmlConverter(
             span = element.span,
         )
         val childInherited = applyCss(draft, declarations, seeded)
+        // Block flow and flex-column both stretch block-level children on
+        // the cross axis unless align-items says otherwise; inline-level
+        // children opt out through alignSelf in seedDefaults.
+        if (draft.kind == NodeKinds.Column && "alignItems" !in draft.props) {
+            draft.props.putIfAbsent("alignment", PropValue.Str("stretch"))
+        }
         applySessionOverrides(draft)
         val children = convertChildren(element, draft, path, ancestors, childInherited)
         return finishNode(draft, children)
@@ -247,6 +253,12 @@ internal class HtmlConverter(
             }
         }
         if (tag in setOf("u", "ins")) draft.props.putIfAbsent("textDecoration", PropValue.Str("underline"))
+        if (tag in INLINE_LEVEL_TAGS) {
+            draft.props.putIfAbsent("alignSelf", PropValue.Str("start"))
+        }
+        if (tag == "html" || tag == "body" || tag == "#fragment") {
+            if (draft.width == null) draft.width = SizeSpec.Fill
+        }
         if (tag in setOf("s", "del")) draft.props.putIfAbsent("textDecoration", PropValue.Str("line-through"))
         return seeded
     }

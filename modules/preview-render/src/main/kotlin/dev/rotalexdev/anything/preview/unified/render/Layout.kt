@@ -1,6 +1,7 @@
 package dev.rotalexdev.anything.preview.unified.render
 
 import dev.rotalexdev.anything.preview.unified.ir.Bounds
+import dev.rotalexdev.anything.preview.unified.ir.GlyphAdvances
 import dev.rotalexdev.anything.preview.unified.ir.Insets
 import dev.rotalexdev.anything.preview.unified.ir.NodeKind
 import dev.rotalexdev.anything.preview.unified.ir.NodeKinds
@@ -167,54 +168,55 @@ public interface TextMeasurer {
 }
 
 /**
- * Font-free deterministic measurer: average glyph advance is a fixed
- * fraction of font size (wider when bold), wrapping is greedy by words with
- * hard-breaking of overlong words. It is an approximation by design — a
- * preview must size identically on every machine, which real font metrics
- * do not guarantee. A surface with real fonts can inject its own
- * [TextMeasurer] into [LayoutEngine]/[Renderer].
+ * Font-free deterministic measurer over [GlyphAdvances]: each glyph
+ * advances by its own em fraction (narrow `i`/`l`/`t`, wide `m`/`w`),
+ * letter spacing adds between glyphs, bold widens slightly, and
+ * wrapping is greedy by measured word width with hard-breaking of
+ * overlong words. It is an approximation by design — a preview must
+ * size identically on every machine, which real font metrics do not
+ * guarantee. A surface with real fonts can inject its own
+ * [TextMeasurer] into [LayoutEngine]/[Renderer]; oracle evidence
+ * records the measured delta of this approximation.
  */
-public class DeterministicTextMeasurer(
-    public val charWidthFactor: Double = 0.52,
-    public val boldCharWidthFactor: Double = 0.56,
-) : TextMeasurer {
+public class DeterministicTextMeasurer : TextMeasurer {
     override fun measure(text: String, paint: TextPaint, maxWidth: Double): Size {
         if (text.isEmpty()) return Size(0.0, paint.effectiveLineHeight)
         val lines = wrap(text, paint, maxWidth)
-        val charWidth = charWidth(paint)
-        val width = lines.maxOf { it.length * charWidth }
+        val width = lines.maxOf { lineWidth(it, paint) }
         return Size(width, lines.size * paint.effectiveLineHeight)
     }
 
     override fun wrap(text: String, paint: TextPaint, maxWidth: Double): List<String> {
         if (text.isEmpty()) return listOf("")
-        val charWidth = charWidth(paint)
-        val maxChars = if (maxWidth.isFinite()) {
-            max(1, (maxWidth / charWidth).toInt())
-        } else {
-            Int.MAX_VALUE
-        }
         val lines = mutableListOf<String>()
         for (paragraph in text.split('\n')) {
-            wrapParagraph(paragraph, maxChars, lines)
+            wrapParagraph(paragraph, paint, maxWidth, lines)
         }
         if (lines.size <= paint.maxLines) return lines
         val kept = lines.take(paint.maxLines).toMutableList()
         if (paint.ellipsis && kept.isNotEmpty()) {
-            val last = kept.last()
-            kept[kept.lastIndex] = if (last.length >= maxChars && maxChars >= 1) {
-                last.take(max(0, maxChars - 1)) + "…"
-            } else {
-                "$last…"
-            }
+            kept[kept.lastIndex] = ellipsize(kept.last(), paint, maxWidth)
         }
         return kept
     }
 
-    private fun charWidth(paint: TextPaint): Double =
-        paint.fontSize * if (paint.bold) boldCharWidthFactor else charWidthFactor
+    /** Measured width of one unwrapped line, letter spacing included. */
+    public fun lineWidth(line: String, paint: TextPaint): Double {
+        if (line.isEmpty()) return 0.0
+        val scale = if (paint.bold) BOLD_WIDENING else 1.0
+        val glyphs = GlyphAdvances.textWidthEm(line) * paint.fontSize * scale
+        return glyphs + paint.letterSpacing * (line.length - 1)
+    }
 
-    private fun wrapParagraph(paragraph: String, maxChars: Int, out: MutableList<String>) {
+    private fun ellipsize(line: String, paint: TextPaint, maxWidth: Double): String {
+        var candidate = line
+        while (candidate.isNotEmpty() && lineWidth(candidate + "…", paint) > maxWidth) {
+            candidate = candidate.dropLast(1)
+        }
+        return candidate + "…"
+    }
+
+    private fun wrapParagraph(paragraph: String, paint: TextPaint, maxWidth: Double, out: MutableList<String>) {
         if (paragraph.isEmpty()) {
             out += ""
             return
@@ -226,15 +228,17 @@ public class DeterministicTextMeasurer(
         }
         for (word in paragraph.split(' ')) {
             var remaining = word
-            // Hard-break words longer than a whole line.
-            while (remaining.length > maxChars) {
+            // Hard-break words wider than a whole line.
+            while (remaining.isNotEmpty() && lineWidth(remaining, paint) > maxWidth) {
                 if (line.isNotEmpty()) flush()
-                out += remaining.take(maxChars)
-                remaining = remaining.drop(maxChars)
+                val cut = fittingPrefix(remaining, paint, maxWidth)
+                out += remaining.take(cut)
+                remaining = remaining.drop(cut)
             }
             when {
                 line.isEmpty() -> line.append(remaining)
-                line.length + 1 + remaining.length <= maxChars -> line.append(' ').append(remaining)
+                lineWidth(line.toString() + " " + remaining, paint) <= maxWidth ->
+                    line.append(' ').append(remaining)
                 else -> {
                     flush()
                     line.append(remaining)
@@ -242,6 +246,18 @@ public class DeterministicTextMeasurer(
             }
         }
         flush()
+    }
+
+    /** Longest prefix of [word] fitting [maxWidth]; at least one glyph. */
+    private fun fittingPrefix(word: String, paint: TextPaint, maxWidth: Double): Int {
+        var cut = 1
+        while (cut < word.length && lineWidth(word.take(cut + 1), paint) <= maxWidth) cut++
+        return cut
+    }
+
+    private companion object {
+        /** Medium/bold sans glyphs run a few percent wider than regular. */
+        const val BOLD_WIDENING: Double = 1.03
     }
 }
 
@@ -278,6 +294,7 @@ public class LayoutRegistry internal constructor(
         public const val STACK_ID: String = "stack"
         public const val GRID_ID: String = "grid"
         public const val LEAF_ID: String = "leaf"
+        public const val BUTTON_ID: String = "button"
 
         /** Registry with the built-in flex/stack/grid/leaf strategies and kind mapping. */
         public fun defaults(): LayoutRegistry = layoutStrategies { includeDefaults() }
@@ -328,6 +345,7 @@ public class LayoutRegistryBuilder internal constructor() {
         register(LayoutRegistry.STACK_ID, StackLayout, replace = true)
         register(LayoutRegistry.GRID_ID, GridLayout, replace = true)
         register(LayoutRegistry.LEAF_ID, LeafLayout, replace = true)
+        register(LayoutRegistry.BUTTON_ID, ButtonLayout, replace = true)
 
         mapKind(NodeKinds.Row, LayoutRegistry.FLEX_ROW_ID)
         mapKind(NodeKinds.Column, LayoutRegistry.FLEX_COLUMN_ID)
@@ -339,7 +357,7 @@ public class LayoutRegistryBuilder internal constructor() {
         mapKind(NodeKinds.Card, LayoutRegistry.STACK_ID)
         mapKind(NodeKinds.Scaffold, LayoutRegistry.STACK_ID)
         mapKind(NodeKinds.Dialog, LayoutRegistry.STACK_ID)
-        mapKind(NodeKinds.Button, LayoutRegistry.STACK_ID)
+        mapKind(NodeKinds.Button, LayoutRegistry.BUTTON_ID)
         mapKind(NodeKinds.Chip, LayoutRegistry.STACK_ID)
         mapKind(NodeKinds.Grid, LayoutRegistry.GRID_ID)
     }

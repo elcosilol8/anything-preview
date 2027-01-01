@@ -7,6 +7,7 @@ import dev.rotalexdev.anything.preview.unified.ir.Role
 import dev.rotalexdev.anything.preview.unified.ir.Severity
 import dev.rotalexdev.anything.preview.unified.ir.SizeSpec
 import dev.rotalexdev.anything.preview.unified.ir.UiNode
+import dev.rotalexdev.anything.preview.unified.ir.Viewport
 import dev.rotalexdev.anything.preview.unified.spi.CoverageLevel
 import dev.rotalexdev.anything.preview.unified.spi.FrontendId
 import dev.rotalexdev.anything.preview.unified.spi.FrontendRegistry
@@ -422,5 +423,82 @@ class HtmlFrontendTest {
         assertThrows(IllegalStateException::class.java) {
             session.evaluate(PreviewRequest("<p>x</p>"))
         }
+    }
+
+    @Test
+    fun `layout bounds stack block flow and place flex rows`() {
+        val bodySource = """
+            <body>
+              <div style="padding: 16px">
+                <p>Hola</p>
+                <button>Guardar</button>
+              </div>
+              <div style="display: flex; gap: 8px">
+                <span style="width: 40px; height: 20px">A</span>
+                <span style="width: 40px; height: 20px">B</span>
+              </div>
+            </body>
+        """.trimIndent()
+        val root = rootOf(
+            bodySource,
+            PreviewRequest(source = bodySource, viewport = Viewport(360.0, 640.0)),
+        )
+        // Body fills the viewport width; every node carries bounds.
+        assertEquals(360.0, root.bounds?.width)
+        assertTrue(root.walk().all { it.bounds != null }, root.walk().map { it.kind.id to it.bounds }.toString())
+        val padded = root.children[0]
+        assertEquals(360.0, padded.bounds?.width)
+        val paragraph = padded.children[0]
+        val button = padded.children[1]
+        assertEquals(16.0, paragraph.bounds?.x)
+        assertEquals(16.0, paragraph.bounds?.y)
+        // Block paragraph stretches; inline-level button shrinks to content
+        // and stacks below the paragraph.
+        assertEquals(328.0, paragraph.bounds?.width)
+        assertTrue((button.bounds?.width ?: 360.0) < 200.0, button.bounds.toString())
+        assertTrue((button.bounds?.y ?: 0.0) > (paragraph.bounds?.y ?: 0.0))
+        val flex = root.children[1]
+        val first = flex.children[0]
+        val second = flex.children[1]
+        assertEquals(40.0, first.bounds?.width)
+        assertEquals(48.0, second.bounds?.x)
+        assertEquals(first.bounds?.y, second.bounds?.y)
+    }
+
+    @Test
+    fun `element denominator classification matches probed evaluation`() {
+        assertEquals(
+            HtmlDenominator.elements.size,
+            HtmlDenominator.elements.toSet().size,
+            "denominator has no duplicates",
+        )
+        assertEquals(
+            HtmlDenominator.elements.toSet(),
+            HtmlDenominator.mapped + HtmlDenominator.degraded,
+        )
+        // Probe: every denominator element evaluates without crashing, and
+        // mapped ones do not warn as unknown elements.
+        for (tag in HtmlDenominator.elements) {
+            val source = when (tag) {
+                "html" -> "<html><body><p>x</p></body></html>"
+                "head" -> "<html><head><title>x</title></head><body><p>x</p></body></html>"
+                "body" -> "<body><p>x</p></body>"
+                in VOID_ELEMENTS -> "<div><$tag></div>"
+                else -> "<div><$tag>x</$tag></div>"
+            }
+            val result = evaluate(source)
+            assertTrue(result is PreviewResult.Success, "$tag: ${result.diagnostics}")
+            if (tag in HtmlDenominator.mapped) {
+                val unknown = result.diagnostics.filter {
+                    it.code == "html.unknown-element" && it.message.contains("<$tag>")
+                }
+                assertTrue(unknown.isEmpty(), "$tag mapped but warned unknown: $unknown")
+            }
+        }
+        val notes = HtmlFrontend().coverage().notes
+        assertTrue(
+            notes?.contains("${HtmlDenominator.mappedCount}/${HtmlDenominator.elements.size}") == true,
+            notes.toString(),
+        )
     }
 }

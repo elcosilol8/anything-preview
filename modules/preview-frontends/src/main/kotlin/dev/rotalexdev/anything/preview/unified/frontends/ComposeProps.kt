@@ -22,7 +22,7 @@ import dev.rotalexdev.anything.preview.unified.ir.PropValue
  */
 
 /** Typed fields of the sealed Compose node types, over the generic props. */
-internal fun ComposeNode.typedPropsInto(bag: PropBag) {
+internal fun ComposeNode.typedPropsInto(bag: PropBag, inButtonLabel: Boolean = false) {
     // Modifier.align(...) is this node's alignment inside its parent.
     bag.alignSelfFrom(modifiers)
     when (this) {
@@ -47,7 +47,25 @@ internal fun ComposeNode.typedPropsInto(bag: PropBag) {
         is ComposeNode.Text -> {
             bag.str("text", text)
             bag.putColor("color", color)
-            fontSize?.let { bag.dim("fontSize", it.value, DimUnit.SP) }
+            if (fontSize != null) {
+                bag.dim("fontSize", fontSize.value, DimUnit.SP)
+            } else {
+                // Material 3 default typography, promoted so layout sizes
+                // text like the real renderer: bodyLarge 16/24/0.5 for a
+                // plain Text, labelLarge 14/20/0.1 medium inside a Button.
+                // An explicit style= argument is not interpreted yet, so
+                // this default is declared here, not hidden in the renderer.
+                if (inButtonLabel) {
+                    bag.dim("fontSize", 14.0, DimUnit.SP)
+                    bag.dim("lineHeight", 20.0, DimUnit.SP)
+                    bag.dim("letterSpacing", 0.1, DimUnit.SP)
+                    if (fontWeight == null) bag.enum("fontWeight", "Medium")
+                } else {
+                    bag.dim("fontSize", 16.0, DimUnit.SP)
+                    bag.dim("lineHeight", 24.0, DimUnit.SP)
+                    bag.dim("letterSpacing", 0.5, DimUnit.SP)
+                }
+            }
             bag.enum("fontWeight", fontWeight?.name)
             bag.enum("textAlign", textAlign?.name)
             bag.num("maxLines", maxLines)

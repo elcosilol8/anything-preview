@@ -5,6 +5,7 @@ import dev.rotalexdev.anything.preview.compose.PreviewResult
 import dev.rotalexdev.anything.preview.compose.UiNode
 import dev.rotalexdev.anything.preview.compose.composeSource
 import dev.rotalexdev.anything.preview.engine.coverage.FidelityLevel
+import dev.rotalexdev.anything.preview.unified.ir.GlyphAdvances
 import kotlin.math.ceil
 import kotlin.math.roundToInt
 
@@ -14,7 +15,7 @@ import kotlin.math.roundToInt
  * The compose package evaluates source into a [UiNode] tree but has no
  * measure/layout pass of its own, so this renderer carries a small
  * deterministic estimator: Column stacks vertically, Row horizontally, Box
- * overlays, Text measures with the same fixed glyph factor as the XML side,
+ * overlays, Text measures with the shared deterministic glyph advances,
  * and the layout-affecting modifiers (padding, fillMax*, size/width/height,
  * weight) are honored. Arrangement/alignment tokens, intrinsics, baseline
  * and draw modifiers are **not** modeled — declared here so nobody reads
@@ -237,13 +238,12 @@ public class ComposeSubjectRenderer : OracleRenderer {
 
     private fun textSizeDp(node: UiNode.Text, availableWidthDp: Double): Pair<Double, Double> {
         val fontSize = node.fontSize?.value ?: DEFAULT_FONT_SIZE_SP
-        val charWidth = fontSize * CHAR_WIDTH_FACTOR
-        val longestLine = node.text.split('\n').maxOfOrNull { it.length } ?: 0
-        val naturalWidth = longestLine * charWidth
+        val naturalWidth = node.text.split('\n')
+            .maxOfOrNull { GlyphAdvances.textWidthEm(it) * fontSize } ?: 0.0
         val width = minOf(availableWidthDp.coerceAtLeast(0.0), naturalWidth)
-        val charsPerLine = if (charWidth > 0) maxOf(1, (width / charWidth).toInt()) else 1
         var lines = node.text.split('\n').sumOf { line ->
-            maxOf(1, ceil(line.length.toDouble() / charsPerLine).toInt())
+            val lineWidth = GlyphAdvances.textWidthEm(line) * fontSize
+            if (width > 0) maxOf(1, ceil(lineWidth / width).toInt()) else 1
         }
         node.maxLines?.let { lines = minOf(lines, it) }
         return width to lines * fontSize * LINE_HEIGHT_FACTOR
@@ -345,7 +345,6 @@ public class ComposeSubjectRenderer : OracleRenderer {
         private const val CARD_BORDER: Int = 0xFFBDBDBD.toInt()
         private const val DIVIDER_COLOR: Int = 0xFFBDBDBD.toInt()
         private const val DEFAULT_FONT_SIZE_SP: Double = 14.0
-        private const val CHAR_WIDTH_FACTOR: Double = 0.52
         private const val LINE_HEIGHT_FACTOR: Double = 1.25
         private const val BUTTON_MIN_WIDTH_DP: Double = 64.0
         private const val BUTTON_MIN_HEIGHT_DP: Double = 40.0

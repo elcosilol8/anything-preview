@@ -242,3 +242,14 @@ internal val TOGGLE_KINDS: Set<NodeKind> = setOf(
     NodeKinds.Radio,
     NodeKinds.Switch,
 )
+
+/**
+ * Inline-level elements: in block flow they shrink to content instead of
+ * stretching to the container width (the converter marks them
+ * `alignSelf=start`; author `align-self` overrides).
+ */
+internal val INLINE_LEVEL_TAGS: Set<String> = INLINE_TAGS + setOf(
+    "button", "input", "select", "textarea", "img", "picture", "video",
+    "audio", "canvas", "svg", "progress", "meter", "iframe", "embed",
+    "object", "map", "slot",
+)

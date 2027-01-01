@@ -146,6 +146,8 @@ public data class TextPaint(
     public val maxLines: Int = Int.MAX_VALUE,
     public val ellipsis: Boolean = false,
     public val lineHeight: Double = 0.0,
+    /** Extra advance between glyphs, in sp-equivalent dp (Material letter spacing). */
+    public val letterSpacing: Double = 0.0,
 ) {
     init {
         require(fontSize > 0.0) { "fontSize must be > 0" }
