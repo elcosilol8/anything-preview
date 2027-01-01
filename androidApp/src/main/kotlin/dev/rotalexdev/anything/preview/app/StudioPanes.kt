@@ -1,7 +1,6 @@
 package dev.rotalexdev.anything.preview.app
 
 import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -46,35 +45,6 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
-/** Pane chrome: title row, optional status, divider, body. No nested cards. */
-@Composable
-public fun StudioPane(
-    title: String,
-    modifier: Modifier = Modifier,
-    status: @Composable () -> Unit = {},
-    content: @Composable () -> Unit,
-) {
-    Surface(
-        modifier = modifier,
-        color = MaterialTheme.colorScheme.surface,
-        shape = RoundedCornerShape(12.dp),
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
-    ) {
-        Column(Modifier.fillMaxSize()) {
-            Row(
-                Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 10.dp),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Text(title, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
-                status()
-            }
-            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
-            Box(Modifier.fillMaxSize()) { content() }
-        }
-    }
-}
-
 @Composable
 public fun StatusPill(text: String, ok: Boolean, warn: Boolean = false) {
     val container = when {
@@ -116,28 +86,30 @@ public fun PreviewPane(
     onPreviewMode: (PreviewMode) -> Unit = {},
     content: @Composable () -> Unit,
 ) {
-    StudioPane(
-        title = "Preview",
+    // One grouped section, one header row: status + render mode.
+    // No redundant "Preview" title (the tab/rail already says it),
+    // no second toolbar, stats are a caption under the canvas.
+    Surface(
         modifier = modifier,
-        status = {
-            StatusPill(
-                text = when {
-                    dirty -> "Sin ejecutar"
-                    ok -> "OK"
-                    else -> "Error"
-                },
-                ok = ok && !dirty,
-                warn = dirty,
-            )
-        },
+        color = MaterialTheme.colorScheme.surface,
+        shape = RoundedCornerShape(12.dp),
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
     ) {
         Column(Modifier.fillMaxSize()) {
             Row(
-                Modifier.fillMaxWidth().horizontalScroll(rememberScrollState())
-                    .padding(horizontal = 14.dp, vertical = 8.dp),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp),
+                horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically,
             ) {
+                StatusPill(
+                    text = when {
+                        dirty -> "Sin ejecutar"
+                        ok -> "OK"
+                        else -> "Error"
+                    },
+                    ok = ok && !dirty,
+                    warn = dirty,
+                )
                 SingleChoiceSegmentedButtonRow {
                     PreviewMode.entries.forEachIndexed { index, mode ->
                         SegmentedButton(
@@ -152,17 +124,8 @@ public fun PreviewPane(
                         )
                     }
                 }
-                if (!legacyAvailable) {
-                    Text(
-                        "Sin render legacy: este frontend vive en el IR.",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                }
             }
             HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
-            // Canvas: rendered UI sits on a tinted surface so it reads
-            // as the artefact under preview, not as app chrome.
             Surface(
                 modifier = Modifier.fillMaxWidth().weight(1f),
                 color = MaterialTheme.colorScheme.surfaceContainerLow,
@@ -176,7 +139,7 @@ public fun PreviewPane(
             }
             HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
             Text(
-                stats,
+                if (legacyAvailable) stats else "$stats · sin render legacy, vive en el IR",
                 modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp),
                 style = MaterialTheme.typography.labelMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -185,7 +148,7 @@ public fun PreviewPane(
     }
 }
 
-/** Code section: sample chips, highlighted editor, line/char status. */
+/** Code section: one header row (sample + state), editor, caption. */
 @Composable
 public fun CodePane(
     frontend: StudioFrontend,
@@ -197,14 +160,27 @@ public fun CodePane(
     modifier: Modifier = Modifier,
     showSamples: Boolean = true,
 ) {
-    StudioPane(
-        title = "Código · ${frontend.fileName}",
+    Surface(
         modifier = modifier,
-        status = { if (dirty) StatusPill("Editado", ok = false, warn = true) },
+        color = MaterialTheme.colorScheme.surface,
+        shape = RoundedCornerShape(12.dp),
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
     ) {
         Column(Modifier.fillMaxSize().padding(12.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            if (showSamples) {
-                SamplePicker(samples = samples, source = source, onSample = onSample)
+            Row(
+                Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                if (showSamples) {
+                    SamplePicker(samples = samples, source = source, onSample = onSample)
+                } else {
+                    Text(
+                        frontend.fileName,
+                        style = MaterialTheme.typography.titleSmall,
+                    )
+                }
+                if (dirty) StatusPill("Editado", ok = false, warn = true)
             }
             OutlinedTextField(
                 value = source,
@@ -260,7 +236,7 @@ public fun SamplePicker(samples: List<Sample>, source: String, onSample: (Sample
     }
 }
 
-/** Logs section: run log, diagnostics and dump behind small tabs. */
+/** Logs section: one header row (view tabs + level menu), body. */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 public fun LogsPane(
@@ -273,68 +249,91 @@ public fun LogsPane(
     onLevelFilterChange: (LogLevel?) -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    StudioPane(
-        title = "Logs",
+    Surface(
         modifier = modifier,
-        status = {
-            if (diagnostics.isNotEmpty()) {
-                StatusPill("${diagnostics.size} diagnósticos", ok = false, warn = true)
-            }
-        },
+        color = MaterialTheme.colorScheme.surface,
+        shape = RoundedCornerShape(12.dp),
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
     ) {
-        Column(Modifier.fillMaxSize().padding(12.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            PrimaryTabRow(selectedTabIndex = view.ordinal) {
-                LogView.entries.forEach { entry ->
-                    Tab(
-                        selected = view == entry,
-                        onClick = { onViewChange(entry) },
-                        text = { Text(entry.title, maxLines = 1) },
-                    )
+        Column(Modifier.fillMaxSize()) {
+            Row(
+                Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 4.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                PrimaryTabRow(
+                    selectedTabIndex = view.ordinal,
+                    modifier = Modifier.weight(1f),
+                    containerColor = MaterialTheme.colorScheme.surface,
+                ) {
+                    LogView.entries.forEach { entry ->
+                        Tab(
+                            selected = view == entry,
+                            onClick = { onViewChange(entry) },
+                            text = { Text(entry.title, maxLines = 1) },
+                        )
+                    }
+                }
+                if (view == LogView.Entries) {
+                    LevelMenu(levelFilter, onLevelFilterChange)
+                } else if (diagnostics.isNotEmpty()) {
+                    StatusPill("${diagnostics.size}", ok = false, warn = true)
                 }
             }
-            when (view) {
-                LogView.Entries -> LogEntries(entries, levelFilter, onLevelFilterChange)
-                LogView.Diagnostics -> DiagnosticsList(diagnostics)
-                LogView.Dump -> MonoScrollText(dump.ifBlank { "Sin dump todavía." })
+            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+            Box(Modifier.fillMaxSize().padding(12.dp)) {
+                when (view) {
+                    LogView.Entries -> LogEntries(entries, levelFilter)
+                    LogView.Diagnostics -> DiagnosticsList(diagnostics)
+                    LogView.Dump -> MonoScrollText(dump.ifBlank { "Sin dump todavía." })
+                }
             }
         }
     }
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
+/** Level filter as a compact menu, not a second toolbar row. */
 @Composable
-private fun LogEntries(entries: List<LogEntry>, levelFilter: LogLevel?, onLevelFilterChange: (LogLevel?) -> Unit) {
-    Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
+private fun LevelMenu(levelFilter: LogLevel?, onLevelFilterChange: (LogLevel?) -> Unit) {
+    var expanded by remember { mutableStateOf(false) }
+    Box {
+        OutlinedButton(onClick = { expanded = true }) {
+            Text(levelFilter?.title ?: "Todos", maxLines = 1)
+        }
+        DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
             val options: List<LogLevel?> = listOf(null) + LogLevel.entries
-            options.forEachIndexed { index, level ->
-                SegmentedButton(
-                    selected = levelFilter == level,
-                    onClick = { onLevelFilterChange(level) },
-                    shape = SegmentedButtonDefaults.itemShape(index = index, count = options.size),
-                    label = { Text(level?.title ?: "Todos", maxLines = 1) },
+            options.forEach { level ->
+                DropdownMenuItem(
+                    text = { Text(level?.title ?: "Todos") },
+                    onClick = {
+                        expanded = false
+                        onLevelFilterChange(level)
+                    },
                 )
             }
         }
-        val visible = entries.filter { levelFilter == null || it.level == levelFilter }
-        if (visible.isEmpty()) {
-            Text(
-                "Sin entradas con este filtro.",
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-        } else {
-            val listState = rememberLazyListState()
-            LaunchedEffect(visible.size) {
-                if (visible.isNotEmpty()) listState.animateScrollToItem(visible.lastIndex)
-            }
-            LazyColumn(
-                state = listState,
-                modifier = Modifier.fillMaxSize(),
-                verticalArrangement = Arrangement.spacedBy(4.dp),
-            ) {
-                items(visible, key = { it.sequence }) { entry -> LogEntryRow(entry) }
-            }
+    }
+}
+
+@Composable
+private fun LogEntries(entries: List<LogEntry>, levelFilter: LogLevel?) {
+    val visible = entries.filter { levelFilter == null || it.level == levelFilter }
+    if (visible.isEmpty()) {
+        Text(
+            "Sin entradas con este filtro.",
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+    } else {
+        val listState = rememberLazyListState()
+        LaunchedEffect(visible.size) {
+            if (visible.isNotEmpty()) listState.animateScrollToItem(visible.lastIndex)
+        }
+        LazyColumn(
+            state = listState,
+            modifier = Modifier.fillMaxSize(),
+            verticalArrangement = Arrangement.spacedBy(4.dp),
+        ) {
+            items(visible, key = { it.sequence }) { entry -> LogEntryRow(entry) }
         }
     }
 }

@@ -36,7 +36,7 @@ public enum class StudioFrontend(
  */
 public enum class PreviewMode(public val title: String) {
     Legacy("Legacy"),
-    Ir("IR / DisplayList"),
+    Ir("IR"),
 }
 
 /** The three work sections Jessica asked to keep in one screen. */

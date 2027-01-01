@@ -304,16 +304,24 @@ private fun ControllerLogsPane(controller: StudioController, modifier: Modifier 
 @Composable
 private fun CompactStudio(controller: StudioController, codeFontSize: Int) {
     Column(Modifier.fillMaxSize()) {
-        StudioSectionTabs(
-            section = controller.section,
-            diagnosticsCount = controller.diagnostics.size,
-            onSection = { controller.section = it },
-        )
+        // One grouped header section: section tabs + frontend choice
+        // share the surfaceContainer block; no stacked toolbars.
+        Surface(color = MaterialTheme.colorScheme.surfaceContainer) {
+            Column {
+                StudioSectionTabs(
+                    section = controller.section,
+                    diagnosticsCount = controller.diagnostics.size,
+                    onSection = { controller.section = it },
+                )
+                FrontendSelector(
+                    controller.frontend,
+                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+                ) { controller.frontend = it }
+            }
+        }
         Column(
             Modifier.fillMaxSize().padding(start = 12.dp, end = 12.dp, top = 12.dp, bottom = 88.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            FrontendSelector(controller.frontend) { controller.frontend = it }
             when (controller.section) {
                 StudioSection.Preview -> ControllerPreviewPane(controller, Modifier.fillMaxSize())
                 StudioSection.Code -> ControllerCodePane(controller, codeFontSize, Modifier.fillMaxSize())
