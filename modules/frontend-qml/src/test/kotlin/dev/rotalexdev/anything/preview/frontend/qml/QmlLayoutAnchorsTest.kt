@@ -25,8 +25,7 @@ class QmlLayoutAnchorsTest {
 
     private fun rootOf(source: String): UiNode = success(source).root
 
-    private fun codes(source: String): List<String> =
-        success(source).diagnostics.map { it.code }
+    private fun codes(source: String): List<String> = success(source).diagnostics.map { it.code }
 
     private fun childWithAlignment(alignment: String): UiNode = rootOf(
         """

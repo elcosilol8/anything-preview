@@ -341,12 +341,7 @@ internal class QmlConverter(
     }
 
     /** QML spacing spelling plus the shared gap key the renderer reads. */
-    private fun applySpacing(
-        draft: NodeDraft,
-        assignment: QmlMember.Assignment,
-        qmlKey: String,
-        sharedKey: String,
-    ) {
+    private fun applySpacing(draft: NodeDraft, assignment: QmlMember.Assignment, qmlKey: String, sharedKey: String) {
         resolver.numeric(draft, assignment)?.let { spacing ->
             if (spacing < 0.0) {
                 resolver.invalid(draft, assignment, "a non-negative number")
@@ -725,12 +720,7 @@ internal class QmlConverter(
     }
 
     /** `anchors.fill` / `anchors.centerIn`: an item (`parent` or an id). */
-    private fun applyAnchorItem(
-        draft: NodeDraft,
-        assignment: QmlMember.Assignment,
-        suffix: String,
-        key: String,
-    ) {
+    private fun applyAnchorItem(draft: NodeDraft, assignment: QmlMember.Assignment, suffix: String, key: String) {
         val value = assignment.value
         if (value is QmlValue.Ident && value.path.size == 1) {
             draft.props[key] = PropValue.Str(value.path.single())
@@ -756,12 +746,7 @@ internal class QmlConverter(
      * `"sibling.right"` the renderer splits, but only when the target
      * line shares the anchored line's orientation, as in Qt.
      */
-    private fun applyAnchorLine(
-        draft: NodeDraft,
-        assignment: QmlMember.Assignment,
-        suffix: String,
-        key: String,
-    ) {
+    private fun applyAnchorLine(draft: NodeDraft, assignment: QmlMember.Assignment, suffix: String, key: String) {
         val value = assignment.value
         val lines = if (assignment.name in ANCHOR_HORIZONTAL) {
             ANCHOR_HORIZONTAL_LINES
@@ -1102,8 +1087,7 @@ internal class QmlConverter(
      */
     private fun seedAlignSelfFromAnchors(draft: NodeDraft, anchors: Map<String, PropValue>) {
         if ("alignSelf" in draft.props) return
-        fun targetOf(name: String): String? =
-            (anchors[name] as? PropValue.Str)?.value?.substringBefore('.')
+        fun targetOf(name: String): String? = (anchors[name] as? PropValue.Str)?.value?.substringBefore('.')
         val alignSelf = when {
             targetOf("fill") == "parent" -> "stretch"
             targetOf("centerIn") == "parent" -> "center"

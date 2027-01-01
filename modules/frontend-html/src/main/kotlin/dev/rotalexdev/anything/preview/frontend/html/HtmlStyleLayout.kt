@@ -113,10 +113,7 @@ internal fun HtmlConverter.applyFlexSizing(
  * shrink/basis are typed shared props the renderer does not consume
  * yet, declared as such rather than faked into the weight.
  */
-internal fun HtmlConverter.parseFlexShorthand(
-    value: String,
-    draft: NodeDraft,
-): Triple<Double, Double, PropValue>? {
+internal fun HtmlConverter.parseFlexShorthand(value: String, draft: NodeDraft): Triple<Double, Double, PropValue>? {
     val zeroBasis = PropValue.Dim(0.0, DimUnit.FRACTION)
     val autoBasis = PropValue.Str("auto")
     when (value.trim().lowercase()) {
