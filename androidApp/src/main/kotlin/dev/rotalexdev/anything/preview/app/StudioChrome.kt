@@ -247,8 +247,8 @@ private fun SectionIcon(section: StudioSection) {
 @Composable
 public fun FrontendSelector(
     frontend: StudioFrontend,
-    onFrontend: (StudioFrontend) -> Unit,
     modifier: Modifier = Modifier,
+    onFrontend: (StudioFrontend) -> Unit,
 ) {
     val available = StudioFrontend.entries.filter { it.available }
     SingleChoiceSegmentedButtonRow(modifier = modifier.fillMaxWidth()) {

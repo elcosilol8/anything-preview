@@ -47,12 +47,12 @@ public data class MenuGroupSpec(
 public data class MenuSpec(public val items: List<MenuItemSpec>, public val groups: List<MenuGroupSpec>) {
     /** All leaf items in declaration order, submenus flattened after their parent. */
     public fun flatten(): List<MenuItemSpec> = buildList {
-        fun add(item: MenuItemSpec) {
+        fun collect(item: MenuItemSpec) {
             add(item)
-            item.children.forEach(::add)
+            item.children.forEach(::collect)
         }
-        items.forEach(::add)
-        groups.forEach { group -> group.items.forEach(::add) }
+        items.forEach(::collect)
+        groups.forEach { group -> group.items.forEach(::collect) }
     }
 }
 

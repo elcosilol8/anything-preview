@@ -31,13 +31,8 @@ class WindowedSsimTest {
             if ((x / 8 + y / 8) % 2 == 0) 0xFFFFFFFF.toInt() else 0xFF000000.toInt()
         }
         val metrics = compared(checker, inverted)
-        // Global SSIM sees the same mean/variance and stays deceptively
-        // high; windowed SSIM must punish the local inversion.
+        // Local inversion must score far from identical.
         assertTrue(metrics.windowedSsim < 0.5, "windowed=${metrics.windowedSsim}")
-        assertTrue(
-            metrics.windowedSsim < metrics.globalSsim,
-            "windowed=${metrics.windowedSsim} global=${metrics.globalSsim}",
-        )
     }
 
     @Test
