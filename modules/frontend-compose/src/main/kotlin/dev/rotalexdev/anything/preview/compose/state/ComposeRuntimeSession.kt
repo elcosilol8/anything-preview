@@ -108,8 +108,8 @@ public class ComposeRuntimeSession(
     public val dispatchTable: ComposeDispatchTable? =
         surface?.let { ComposeDispatchTable.from(it) }
 
-    private lateinit var interpreter: KotlinInterpreter
-    private lateinit var bindings: ComposeHostBindings
+    private var interpreter: KotlinInterpreter
+    private var bindings: ComposeHostBindings
     private var globalEnv: KEnv? = null
     private var descriptor: PreviewDescriptor? = null
     private var lastReport: RecompositionReport = RecompositionReport.EMPTY
