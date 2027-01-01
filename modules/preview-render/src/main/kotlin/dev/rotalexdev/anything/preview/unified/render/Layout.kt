@@ -257,7 +257,7 @@ public class DeterministicTextMeasurer : TextMeasurer {
 
     private companion object {
         /** Medium/bold sans glyphs run a few percent wider than regular. */
-        const val BOLD_WIDENING: Double = 1.03
+        const val BOLD_WIDENING: Double = 1.06
     }
 }
 

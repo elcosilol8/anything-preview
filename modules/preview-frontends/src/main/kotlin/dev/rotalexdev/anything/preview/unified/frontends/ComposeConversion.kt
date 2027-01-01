@@ -204,7 +204,15 @@ private fun String.toRole(): Role? = when (substringAfterLast('.')) {
 private fun ComposeNode.styleSummary(): Style {
     val acc = StyleAccumulator()
     for (spec in modifiers) acc.add(spec)
-    return acc.build()
+    val style = acc.build()
+    // Material 3 buttons reserve a 48dp minimum interactive height around
+    // the 40dp surface; as IR margin it places the surface bounds 4dp
+    // inside the layout extent, exactly where the real renderer puts them.
+    return if (this is ComposeNode.Button && style.margin == null) {
+        style.copy(margin = dev.rotalexdev.anything.preview.unified.ir.Insets(0.0, 4.0, 0.0, 4.0))
+    } else {
+        style
+    }
 }
 
 /**

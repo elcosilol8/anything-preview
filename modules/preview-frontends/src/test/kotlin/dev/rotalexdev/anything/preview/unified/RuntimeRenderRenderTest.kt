@@ -68,14 +68,14 @@ class RuntimeRenderRenderTest {
             ),
         )
         val placed = LayoutEngine().layout(root, viewport)
-        assertEquals(100.23, placed.bounds.width, 0.001)
+        assertEquals(99.32, placed.bounds.width, 0.001)
         assertEquals(97.5, placed.bounds.height, 0.001)
         val title = placed.findById("title")!!.bounds
-        assertEquals(Bounds(16.0, 16.0, 28.784, 17.5), title)
+        assertEquals(Bounds(16.0, 16.0, 28.588, 17.5), title)
         val save = placed.findById("save")!!.bounds
         assertEquals(16.0, save.x, 0.001)
         assertEquals(41.5, save.y, 0.001)
-        assertEquals(68.23, save.width, 0.001)
+        assertEquals(67.32, save.width, 0.001)
         assertEquals(40.0, save.height, 0.001)
     }
 

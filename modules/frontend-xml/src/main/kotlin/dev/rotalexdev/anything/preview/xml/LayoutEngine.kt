@@ -50,10 +50,10 @@ public data class PlacedNode(
 }
 
 public object TextMeasurer {
-    public const val LINE_HEIGHT_FACTOR: Float = 1.25f
+    public const val LINE_HEIGHT_FACTOR: Float = 1.375f
 
     /** Medium/bold sans glyphs run a few percent wider than regular. */
-    private const val BOLD_WIDENING: Float = 1.03f
+    private const val BOLD_WIDENING: Float = 1.06f
 
     public fun textWidthDp(text: String, style: TextStyleProps, fontScale: Float = 1f): Float {
         if (text.isEmpty()) return 0f

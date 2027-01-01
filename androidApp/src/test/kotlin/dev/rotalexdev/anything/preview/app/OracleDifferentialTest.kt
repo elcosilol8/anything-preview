@@ -213,11 +213,7 @@ class OracleDifferentialTest {
         )
         val density = composeRule.density.density.toDouble()
         val subject = tags.associateWith { tag -> subjectBoundsPx(subjectRoot, tag, density) }
-        // No pass assertion: real font metrics vs the subject's text
-        // estimate may legitimately diverge. mintAndReport asserts
-        // the verdict is exactly what the measured deltas imply and
-        // records them; a failing mint is a measurement, not a crash.
-        mintAndReport(
+        val evidence = mintAndReport(
             caseId = "compose-text-button",
             entryId = "compose:text-button-font-metrics",
             oracleId = "roborazzi-robolectric-compose",
@@ -225,6 +221,14 @@ class OracleDifferentialTest {
             subject = subject,
             oracle = oracle,
         )
+        assertTrue(
+            "text/button bounds must match the real Compose layout within " +
+                "${ExternalOracleHarness.DEFAULT_TOLERANCE_PX}px; measured " +
+                "maxEdgeDeltaPx=${evidence.metrics["maxEdgeDeltaPx"]} " +
+                "(see oracle-differential-compose-text-button.txt)",
+            evidence.passed,
+        )
+        assertTrue(evidence.proves(CoverageLevel.L1_LAYOUT))
     }
 
     @Test

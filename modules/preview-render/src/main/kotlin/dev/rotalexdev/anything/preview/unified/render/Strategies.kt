@@ -689,6 +689,7 @@ public object ButtonLayout : LayoutStrategy {
     )
 
     override fun measure(node: UiNode, constraints: Constraints, scope: MeasureScope): MeasuredNode {
+        if (node.children.isEmpty()) return LeafLayout.measure(node, constraints, scope)
         val sourceKind = node.propString("sourceKind")
         val isCompose = sourceKind in composeVariants || sourceKind == "TextButton"
         val padX = when {
