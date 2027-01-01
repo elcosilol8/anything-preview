@@ -15,10 +15,7 @@ package dev.rotalexdev.anything.preview.xml.resources
  * text rendering, adaptive-icon layers for launcher previews.
  */
 
-public data class StructuredResult<T>(
-    public val value: T?,
-    public val diagnostics: List<ResDiagnostic>,
-)
+public data class StructuredResult<T>(public val value: T?, public val diagnostics: List<ResDiagnostic>)
 
 // ---- menu ---------------------------------------------------------------
 
@@ -47,10 +44,7 @@ public data class MenuGroupSpec(
     public val items: List<MenuItemSpec> = emptyList(),
 )
 
-public data class MenuSpec(
-    public val items: List<MenuItemSpec>,
-    public val groups: List<MenuGroupSpec>,
-) {
+public data class MenuSpec(public val items: List<MenuItemSpec>, public val groups: List<MenuGroupSpec>) {
     /** All leaf items in declaration order, submenus flattened after their parent. */
     public fun flatten(): List<MenuItemSpec> = buildList {
         fun add(item: MenuItemSpec) {
@@ -186,8 +180,7 @@ public data class AdaptiveIconSpec(
 // ---- parsers ------------------------------------------------------------
 
 public object StructuredXml {
-    private fun warn(code: String, message: String, span: ResSpan?) =
-        ResDiagnostic(ResSeverity.WARNING, code, message, span)
+    private fun warn(code: String, message: String, span: ResSpan?) = ResDiagnostic(ResSeverity.WARNING, code, message, span)
 
     private fun idName(raw: String?): String? =
         raw?.let { ResRef.parse(it)?.name ?: it.substringAfterLast('/') }

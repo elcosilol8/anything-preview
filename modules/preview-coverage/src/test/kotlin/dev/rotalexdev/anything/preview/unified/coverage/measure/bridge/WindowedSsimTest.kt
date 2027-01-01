@@ -6,8 +6,7 @@ import org.junit.jupiter.api.Test
 
 /** Windowed (11x11 Gaussian) SSIM: the L2 value fed to the harness. */
 class WindowedSsimTest {
-    private fun frame(width: Int, height: Int, pixel: (Int, Int) -> Int): ArgbFrame =
-        ArgbFrame(
+    private fun frame(width: Int, height: Int, pixel: (Int, Int) -> Int): ArgbFrame = ArgbFrame(
             width,
             height,
             IntArray(width * height) { index -> pixel(index % width, index / width) },
