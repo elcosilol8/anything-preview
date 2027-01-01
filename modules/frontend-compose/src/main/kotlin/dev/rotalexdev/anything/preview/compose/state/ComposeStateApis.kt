@@ -254,7 +254,6 @@ public class ComposeHostBindings(
                 return@disposableEffect {
                     dispose?.let { invokeLambda(it) }
                     returned?.let { invokeLambda(it) }
-                    Unit
                 }
             }
             KValue.KUnit
