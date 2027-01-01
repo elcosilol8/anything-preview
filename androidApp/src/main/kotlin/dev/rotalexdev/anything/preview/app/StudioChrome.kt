@@ -330,13 +330,6 @@ public fun FrontendRail(
                 color = MaterialTheme.colorScheme.outlineVariant,
             )
             SampleList(samples = samples, source = source, onSample = onSample)
-            Spacer(Modifier.weight(1f))
-            Text(
-                "Apache-2.0 · IR único, frontends registrables",
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.padding(horizontal = 12.dp),
-            )
         }
     }
 }

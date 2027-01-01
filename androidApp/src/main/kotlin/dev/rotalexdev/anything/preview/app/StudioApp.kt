@@ -259,7 +259,6 @@ private fun ControllerCodePane(
     controller: StudioController,
     codeFontSize: Int,
     modifier: Modifier = Modifier,
-    showSamples: Boolean = true,
 ) {
     // CodePane (StudioPanes.kt) hardcodes a 13sp editor font and takes
     // no font-size parameter, so the setting is applied by scaling the
@@ -273,13 +272,10 @@ private fun ControllerCodePane(
     CompositionLocalProvider(LocalDensity provides scaled) {
         CodePane(
             frontend = controller.frontend,
-            samples = controller.samples,
             source = controller.source,
             dirty = controller.dirty,
             onSourceChange = controller::onSourceChange,
-            onSample = controller::onSample,
             modifier = modifier,
-            showSamples = showSamples,
         )
     }
 }
@@ -370,12 +366,7 @@ private fun ExpandedStudio(controller: StudioController, codeFontSize: Int) {
                 horizontalArrangement = Arrangement.spacedBy(12.dp),
             ) {
                 ControllerPreviewPane(controller, Modifier.weight(1.05f).fillMaxHeight())
-                ControllerCodePane(
-                    controller,
-                    codeFontSize,
-                    Modifier.weight(1f).fillMaxHeight(),
-                    showSamples = false,
-                )
+                ControllerCodePane(controller, codeFontSize, Modifier.weight(1f).fillMaxHeight())
             }
             if (controller.logsOpen) {
                 ControllerLogsPane(controller, Modifier.fillMaxWidth().height(208.dp))

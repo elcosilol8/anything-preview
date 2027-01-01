@@ -148,17 +148,14 @@ private fun FrontendMenu(frontend: StudioFrontend, onFrontend: (StudioFrontend) 
     }
 }
 
-/** Code section: one header row (sample + state), editor, caption. */
+/** Code section: editor only. No sample picker, no bottom info. */
 @Composable
 public fun CodePane(
     frontend: StudioFrontend,
-    samples: List<Sample>,
     source: String,
     dirty: Boolean,
     onSourceChange: (String) -> Unit,
-    onSample: (Sample) -> Unit,
     modifier: Modifier = Modifier,
-    showSamples: Boolean = true,
 ) {
     Surface(
         modifier = modifier,
@@ -167,20 +164,10 @@ public fun CodePane(
         border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
     ) {
         Column(Modifier.fillMaxSize().padding(12.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            Row(
-                Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                if (showSamples) {
-                    SamplePicker(samples = samples, source = source, onSample = onSample)
-                } else {
-                    Text(
-                        frontend.fileName,
-                        style = MaterialTheme.typography.titleSmall,
-                    )
+            if (dirty) {
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
+                    StatusPill("Editado", ok = false, warn = true)
                 }
-                if (dirty) StatusPill("Editado", ok = false, warn = true)
             }
             OutlinedTextField(
                 value = source,
@@ -204,29 +191,6 @@ public fun CodePane(
                 ),
                 shape = RoundedCornerShape(10.dp),
             )
-        }
-    }
-}
-
-/** Sample picker: M3 outlined button + dropdown menu (no chip row). */
-@Composable
-public fun SamplePicker(samples: List<Sample>, source: String, onSample: (Sample) -> Unit) {
-    var expanded by remember { mutableStateOf(false) }
-    val current = samples.firstOrNull { it.source == source }
-    Box {
-        OutlinedButton(onClick = { expanded = true }) {
-            Text("Ejemplo: ${current?.title ?: "personalizado"}", maxLines = 1)
-        }
-        DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
-            samples.forEach { sample ->
-                DropdownMenuItem(
-                    text = { Text(sample.title) },
-                    onClick = {
-                        expanded = false
-                        onSample(sample)
-                    },
-                )
-            }
         }
     }
 }
