@@ -216,6 +216,27 @@ private fun StudioSettingsSection(settings: AppSettings, onUpdate: ((AppSettings
                 }
             },
         )
+        ListItem(
+            headlineContent = { Text("Modo de preview") },
+            supportingContent = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text("Legacy usa el render directo; IR, el árbol único. Solo se cambia acá.")
+                    SingleChoiceSegmentedButtonRow {
+                        PreviewMode.entries.forEachIndexed { index, mode ->
+                            SegmentedButton(
+                                selected = settings.previewMode == mode,
+                                onClick = { onUpdate { it.copy(previewMode = mode) } },
+                                shape = SegmentedButtonDefaults.itemShape(
+                                    index = index,
+                                    count = PreviewMode.entries.size,
+                                ),
+                                label = { Text(mode.title, maxLines = 1) },
+                            )
+                        }
+                    }
+                }
+            },
+        )
         SwitchRow(
             title = "Panel de logs abierto",
             description = "Muestra los logs al abrir el studio en pantallas medianas y grandes.",

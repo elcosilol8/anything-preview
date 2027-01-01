@@ -35,6 +35,7 @@ public data class AppSettings(
     public val logsOpen: Boolean = true,
     public val autoRun: Boolean = false,
     public val codeFontSize: Int = DEFAULT_CODE_FONT_SIZE,
+    public val previewMode: PreviewMode = PreviewMode.Legacy,
 ) {
     public companion object {
         /** Default code editor font size, in sp. */
@@ -115,6 +116,7 @@ private fun AppSettings.toProto(): SettingsProto = SettingsProto(
     logs_open = logsOpen,
     auto_run = autoRun,
     code_font_size = codeFontSize.coerceIn(AppSettings.MIN_CODE_FONT_SIZE, AppSettings.MAX_CODE_FONT_SIZE),
+    preview_mode = previewMode.name,
 )
 
 private fun SettingsProto.toAppSettings(): AppSettings = AppSettings(
@@ -135,4 +137,6 @@ private fun SettingsProto.toAppSettings(): AppSettings = AppSettings(
     } else {
         code_font_size.coerceIn(AppSettings.MIN_CODE_FONT_SIZE, AppSettings.MAX_CODE_FONT_SIZE)
     },
+    previewMode = PreviewMode.entries.firstOrNull { it.name == preview_mode }
+        ?: PreviewMode.Legacy,
 )

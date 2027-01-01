@@ -14,13 +14,11 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.List
-import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Refresh
-import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material3.Badge
 import androidx.compose.material3.BadgedBox
@@ -37,9 +35,6 @@ import androidx.compose.material3.NavigationRail
 import androidx.compose.material3.NavigationRailItem
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.PrimaryTabRow
-import androidx.compose.material3.SegmentedButton
-import androidx.compose.material3.SegmentedButtonDefaults
-import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Tab
@@ -61,11 +56,11 @@ import androidx.compose.ui.unit.dp
  * Studio chrome, Material 3 adaptive (redesign 2027-01-01, Jessica:
  * bottom navigation + chip rows were ugly).
  *
- * - Compact (phone): top app bar, a single-choice segmented control
- *   for the frontend, and [PrimaryTabRow] for Preview / Código / Logs
- *   directly under it. No bottom navigation, no chip rows; Ejecutar
- *   is the extended FAB in StudioApp.
- * - Medium: [NavigationRail] for the sections, segmented frontend.
+ * - Compact (phone): top app bar and [PrimaryTabRow] for Preview /
+ *   Código / Logs directly under it, horizontal icon + title. No
+ *   bottom navigation, no chip rows; the frontend is a popup menu in
+ *   the Preview header, Ejecutar is the extended FAB in StudioApp.
+ * - Medium: [NavigationRail] for the sections.
  * - Expanded: navigation-drawer items for frontends and samples.
  *
  * Every control is a Material 3 component; nothing is faked with
@@ -227,14 +222,21 @@ public fun StudioSectionTabs(
             Tab(
                 selected = section == entry,
                 onClick = { onSection(entry) },
-                text = { Text(entry.title) },
-                icon = {
-                    if (entry == StudioSection.Logs && diagnosticsCount > 0) {
-                        BadgedBox(badge = { Badge { Text(diagnosticsCount.toString()) } }) {
+                // Horizontal icon + title in one row (Jessica
+                // 2027-01-01): Tab's icon slot stacks vertically.
+                text = {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    ) {
+                        if (entry == StudioSection.Logs && diagnosticsCount > 0) {
+                            BadgedBox(badge = { Badge { Text(diagnosticsCount.toString()) } }) {
+                                SectionIcon(entry)
+                            }
+                        } else {
                             SectionIcon(entry)
                         }
-                    } else {
-                        SectionIcon(entry)
+                        Text(entry.title, maxLines = 1)
                     }
                 },
             )
@@ -275,7 +277,7 @@ public fun StudioSectionRail(
 }
 
 private fun sectionIconVector(section: StudioSection) = when (section) {
-    StudioSection.Preview -> Icons.Filled.Search
+    StudioSection.Preview -> Icons.Filled.PlayArrow
     StudioSection.Code -> Icons.Filled.Edit
     StudioSection.Logs -> Icons.AutoMirrored.Filled.List
 }
@@ -283,39 +285,6 @@ private fun sectionIconVector(section: StudioSection) = when (section) {
 @Composable
 private fun SectionIcon(section: StudioSection) {
     Icon(imageVector = sectionIconVector(section), contentDescription = section.title)
-}
-
-/**
- * Frontend selector: M3 single-choice segmented control over the
- * available frontends. Future frontends are declared in About, not
- * shown as disabled chips taking phone width.
- */
-@Composable
-public fun FrontendSelector(
-    frontend: StudioFrontend,
-    modifier: Modifier = Modifier,
-    onFrontend: (StudioFrontend) -> Unit,
-) {
-    val available = StudioFrontend.entries.filter { it.available }
-    SingleChoiceSegmentedButtonRow(modifier = modifier.fillMaxWidth()) {
-        available.forEachIndexed { index, entry ->
-            SegmentedButton(
-                selected = frontend == entry,
-                onClick = { onFrontend(entry) },
-                shape = SegmentedButtonDefaults.itemShape(index = index, count = available.size),
-                icon = {
-                    if (frontend == entry) {
-                        Icon(
-                            Icons.Filled.Check,
-                            contentDescription = null,
-                            modifier = Modifier.width(18.dp),
-                        )
-                    }
-                },
-                label = { Text(entry.title, maxLines = 1) },
-            )
-        }
-    }
 }
 
 /** Expanded rail: M3 navigation-drawer items, no chips. */

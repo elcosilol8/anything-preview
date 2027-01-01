@@ -20,13 +20,16 @@ import kotlinx.coroutines.delay
 @Composable
 internal fun ApplyInitialSettings(controller: StudioController, settings: AppSettings) {
     var applied by remember { mutableStateOf<AppSettings?>(null) }
-    LaunchedEffect(settings.defaultFrontend, settings.logsOpen) {
+    LaunchedEffect(settings.defaultFrontend, settings.logsOpen, settings.previewMode) {
         val previous = applied
         if (previous == null || previous.defaultFrontend != settings.defaultFrontend) {
             if (settings.defaultFrontend.available) controller.frontend = settings.defaultFrontend
         }
         if (previous == null || previous.logsOpen != settings.logsOpen) {
             controller.logsOpen = settings.logsOpen
+        }
+        if (previous == null || previous.previewMode != settings.previewMode) {
+            controller.previewMode = settings.previewMode
         }
         applied = settings
     }

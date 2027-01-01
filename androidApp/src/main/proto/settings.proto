@@ -34,4 +34,7 @@ message SettingsProto {
   bool auto_run = 4;
   // Code editor font size in sp; 0 = unset.
   int32 code_font_size = 5;
+  // PreviewMode entry name ("Legacy" / "Ir"); empty = unset (Legacy).
+  // Changed only from Settings (Jessica 2027-01-01), never in the studio.
+  string preview_mode = 6;
 }

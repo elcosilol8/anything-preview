@@ -51,7 +51,8 @@ import org.koin.dsl.koinConfiguration
  *
  * Adaptive contract (same state, three shapes):
  * - Compact (phone): M3 primary tabs Preview / Código / Logs under the
- *   top bar (settings in its overflow menu), segmented frontend.
+ *   top bar (settings in its overflow menu); frontend popup menu in
+ *   the Preview header.
  * - Medium (tablet/foldable): Preview and Código side by side, Logs as
  *   a collapsible bottom panel.
  * - Expanded (desktop window): left rail with frontends and samples,
@@ -245,13 +246,9 @@ private fun PreviewContent(controller: StudioController) {
 @Composable
 private fun ControllerPreviewPane(controller: StudioController, modifier: Modifier = Modifier) {
     PreviewPane(
-        stats = controller.stats,
-        ok = controller.ok,
-        dirty = controller.dirty,
+        frontend = controller.frontend,
+        onFrontend = { controller.frontend = it },
         modifier = modifier,
-        previewMode = controller.effectivePreviewMode,
-        legacyAvailable = controller.frontend.hasLegacyRenderer,
-        onPreviewMode = { controller.previewMode = it },
     ) {
         PreviewContent(controller)
     }
@@ -306,19 +303,11 @@ private fun CompactStudio(controller: StudioController, codeFontSize: Int) {
     Column(Modifier.fillMaxSize()) {
         // One grouped header section: section tabs + frontend choice
         // share the surfaceContainer block; no stacked toolbars.
-        Surface(color = MaterialTheme.colorScheme.surfaceContainer) {
-            Column {
-                StudioSectionTabs(
-                    section = controller.section,
-                    diagnosticsCount = controller.diagnostics.size,
-                    onSection = { controller.section = it },
-                )
-                FrontendSelector(
-                    controller.frontend,
-                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
-                ) { controller.frontend = it }
-            }
-        }
+        StudioSectionTabs(
+            section = controller.section,
+            diagnosticsCount = controller.diagnostics.size,
+            onSection = { controller.section = it },
+        )
         Column(
             Modifier.fillMaxSize().padding(start = 12.dp, end = 12.dp, top = 12.dp, bottom = 88.dp),
         ) {
@@ -346,7 +335,6 @@ private fun MediumStudio(controller: StudioController, codeFontSize: Int) {
             Modifier.weight(1f).fillMaxHeight().padding(16.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            FrontendSelector(controller.frontend) { controller.frontend = it }
             Row(
                 Modifier.fillMaxWidth().weight(1f),
                 horizontalArrangement = Arrangement.spacedBy(12.dp),

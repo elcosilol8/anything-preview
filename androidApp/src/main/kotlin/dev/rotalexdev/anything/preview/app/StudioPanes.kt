@@ -9,6 +9,8 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
@@ -16,6 +18,9 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.ArrowDropDown
+import androidx.compose.material.icons.filled.Check
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -26,12 +31,11 @@ import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.PrimaryTabRow
-import androidx.compose.material3.SegmentedButton
-import androidx.compose.material3.SegmentedButtonDefaults
-import androidx.compose.material3.SingleChoiceSegmentedButtonRow
+import androidx.compose.material3.Icon
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Tab
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -68,27 +72,19 @@ public fun StatusPill(text: String, ok: Boolean, warn: Boolean = false) {
 }
 
 /**
- * Preview section: interpreted tree on a plain surface, stats above it.
- * The mode chips switch between the legacy renderer (principal) and
- * the unified IR / DisplayList surface; frontends without a legacy
- * renderer (XAML) keep the Legacy chip visible but disabled, so the
- * reason the IR surface is showing is never a mystery.
+ * Preview section: interpreted tree on a plain surface. The header
+ * holds only the frontend popup menu where the OK pill used to sit
+ * (Jessica 2027-01-01): the current framework is the button text,
+ * pressing it opens the menu to change it. Legacy / IR is not here;
+ * it changes only in Settings. No node stats or other clutter.
  */
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 public fun PreviewPane(
-    stats: String,
-    ok: Boolean,
-    dirty: Boolean,
+    frontend: StudioFrontend,
+    onFrontend: (StudioFrontend) -> Unit,
     modifier: Modifier = Modifier,
-    previewMode: PreviewMode = PreviewMode.Legacy,
-    legacyAvailable: Boolean = true,
-    onPreviewMode: (PreviewMode) -> Unit = {},
     content: @Composable () -> Unit,
 ) {
-    // One grouped section, one header row: status + render mode.
-    // No redundant "Preview" title (the tab/rail already says it),
-    // no second toolbar, stats are a caption under the canvas.
     Surface(
         modifier = modifier,
         color = MaterialTheme.colorScheme.surface,
@@ -97,33 +93,10 @@ public fun PreviewPane(
     ) {
         Column(Modifier.fillMaxSize()) {
             Row(
-                Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp),
-                horizontalArrangement = Arrangement.SpaceBetween,
+                Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 4.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                StatusPill(
-                    text = when {
-                        dirty -> "Sin ejecutar"
-                        ok -> "OK"
-                        else -> "Error"
-                    },
-                    ok = ok && !dirty,
-                    warn = dirty,
-                )
-                SingleChoiceSegmentedButtonRow {
-                    PreviewMode.entries.forEachIndexed { index, mode ->
-                        SegmentedButton(
-                            selected = previewMode == mode,
-                            onClick = { onPreviewMode(mode) },
-                            enabled = mode == PreviewMode.Ir || legacyAvailable,
-                            shape = SegmentedButtonDefaults.itemShape(
-                                index = index,
-                                count = PreviewMode.entries.size,
-                            ),
-                            label = { Text(mode.title, maxLines = 1) },
-                        )
-                    }
-                }
+                FrontendMenu(frontend = frontend, onFrontend = onFrontend)
             }
             HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
             Surface(
@@ -137,13 +110,40 @@ public fun PreviewPane(
                     content()
                 }
             }
-            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
-            Text(
-                if (legacyAvailable) stats else "$stats · sin render legacy, vive en el IR",
-                modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp),
-                style = MaterialTheme.typography.labelMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
+        }
+    }
+}
+
+/** Frontend popup menu: current framework as text, menu to change it. */
+@Composable
+private fun FrontendMenu(frontend: StudioFrontend, onFrontend: (StudioFrontend) -> Unit) {
+    var expanded by remember { mutableStateOf(false) }
+    Box {
+        TextButton(onClick = { expanded = true }) {
+            Text(frontend.title, maxLines = 1)
+            Icon(
+                Icons.Filled.ArrowDropDown,
+                contentDescription = "Cambiar framework",
+                modifier = Modifier.size(20.dp),
             )
+        }
+        DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
+            StudioFrontend.entries.filter { it.available }.forEach { entry ->
+                DropdownMenuItem(
+                    text = { Text(entry.title) },
+                    leadingIcon = {
+                        if (entry == frontend) {
+                            Icon(Icons.Filled.Check, contentDescription = null)
+                        } else {
+                            Box(Modifier.width(24.dp))
+                        }
+                    },
+                    onClick = {
+                        expanded = false
+                        onFrontend(entry)
+                    },
+                )
+            }
         }
     }
 }
@@ -203,11 +203,6 @@ public fun CodePane(
                     unfocusedTextColor = StudioTokens.CodeText,
                 ),
                 shape = RoundedCornerShape(10.dp),
-            )
-            Text(
-                "${source.count { it == '\n' } + 1} líneas · ${source.length} caracteres · ${frontend.note}",
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
         }
     }

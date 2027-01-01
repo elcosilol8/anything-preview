@@ -108,17 +108,6 @@ public class StudioController(private val studio: PreviewStudio = PreviewStudio(
             }
         }
 
-    public val ok: Boolean
-        get() = if (effectivePreviewMode == PreviewMode.Ir) {
-            irOutcome is IrOutcome.Success
-        } else {
-            when (frontend) {
-                StudioFrontend.Compose -> composeOutcome is ComposeOutcome.Success
-                StudioFrontend.Xml -> xmlOutcome is XmlOutcome.Success
-                else -> false
-            }
-        }
-
     public val diagnostics: List<String>
         get() = if (effectivePreviewMode == PreviewMode.Ir) {
             irOutcome?.diagnostics ?: emptyList()
@@ -137,17 +126,6 @@ public class StudioController(private val studio: PreviewStudio = PreviewStudio(
             when (frontend) {
                 StudioFrontend.Compose -> composeOutcome.dump
                 StudioFrontend.Xml -> xmlOutcome.dump
-                else -> ""
-            }
-        }
-
-    public val stats: String
-        get() = if (effectivePreviewMode == PreviewMode.Ir) {
-            irStats()
-        } else {
-            when (frontend) {
-                StudioFrontend.Compose -> composeStats()
-                StudioFrontend.Xml -> xmlStats()
                 else -> ""
             }
         }
@@ -222,25 +200,8 @@ public class StudioController(private val studio: PreviewStudio = PreviewStudio(
         logDiagnostics(frontend, outcome.diagnostics)
     }
 
-    private fun irStats(): String = when (val outcome = irOutcome) {
-        is IrOutcome.Success ->
-            "IR · ${outcome.frontendId} · ${outcome.nodeCount} nodos · " +
-                "${outcome.commandCount} comandos · viewport 360x640"
-        is IrOutcome.Failure -> "IR · ${outcome.frontendId} · sin árbol: revisá los diagnósticos"
-        null -> "IR · sin ejecutar todavía"
-    }
 
-    private fun composeStats(): String = when (val outcome = composeOutcome) {
-        is ComposeOutcome.Success ->
-            "${outcome.nodeCount} nodos · ${outcome.stepsUsed} pasos · acciones ${outcome.actionIds}"
 
-        is ComposeOutcome.Failure -> "Error: ${outcome.message}"
-    }
-
-    private fun xmlStats(): String = when (val outcome = xmlOutcome) {
-        is XmlOutcome.Success -> "${outcome.nodeCount} nodos · viewport 360x640"
-        is XmlOutcome.Failure -> "Sin árbol: revisá los diagnósticos"
-    }
 
     private fun runCompose(reset: Boolean) {
         composeOutcome = if (reset) {
