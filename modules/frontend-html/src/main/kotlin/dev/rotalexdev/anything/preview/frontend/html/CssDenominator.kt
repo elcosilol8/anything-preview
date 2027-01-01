@@ -51,9 +51,13 @@ public data class CssPropertyProbe(public val name: String, public val group: St
  * Honest limits: [supported] means the representative probe value is
  * interpreted, not that the property's full value grammar is — other
  * values may still degrade raw with a warning (`calc()`, gradients,
- * multi-value forms the subset truncates). Coverage stays UNPROVEN
- * until oracle evidence exists; a supported share is not a fidelity
- * level.
+ * multi-value forms the subset truncates). Some supported properties
+ * land as typed props the shared renderer does not consume yet
+ * (flex-shrink/flex-basis, position/offsets, percentage min/max);
+ * others change geometry here (margin-auto centering, aspect-ratio
+ * derivation, box-sizing spec adjustment, order sorting, absolute
+ * min/max clamping). Coverage stays UNPROVEN until oracle evidence
+ * exists; a supported share is not a fidelity level.
  */
 public object CssDenominator {
     /** Every denominator property with its group and probe value. */
@@ -391,16 +395,20 @@ public object CssDenominator {
 internal val INTERPRETED_CSS_PROPERTIES: Set<String> = setOf(
     "display", "visibility", "opacity",
     "width", "height", "min-width", "max-width", "min-height", "max-height",
+    "box-sizing", "aspect-ratio",
     "overflow", "overflow-x", "overflow-y",
     "margin", "margin-top", "margin-right", "margin-bottom", "margin-left",
     "padding", "padding-top", "padding-right", "padding-bottom", "padding-left",
     "border", "border-width", "border-style", "border-color", "border-radius",
     "background", "background-color",
-    "flex", "flex-grow", "flex-direction", "flex-wrap", "order",
+    "flex", "flex-grow", "flex-shrink", "flex-basis",
+    "flex-direction", "flex-wrap", "order",
     "justify-content", "align-items", "align-content", "align-self",
     "gap", "row-gap", "column-gap",
     "grid-template-columns", "grid-template-rows",
     "position", "top", "right", "bottom", "left", "z-index",
+    "inset", "inset-inline", "inset-block",
+    "inset-inline-start", "inset-inline-end", "inset-block-start", "inset-block-end",
     "color", "font-family", "font-size", "font-weight", "font-style",
     "line-height", "letter-spacing", "text-align",
 )

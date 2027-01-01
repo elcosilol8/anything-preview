@@ -18,14 +18,20 @@ import dev.rotalexdev.anything.preview.unified.spi.SimpleCoverageDescriptor
  *
  * What it does:
  * - The bounded subset (`Item`, `Rectangle`, `Text`, `Button`, `Row`,
- *   `Column`, `RowLayout`, `ColumnLayout`) maps to shared IR kinds;
- *   unknown types become `qml.<name>` nodes with a warning, children and
- *   handlers kept. Unknown properties degrade the same way.
- * - `width`/`height`/`x`/`y`, `color`, `text`, `spacing`, `visible`,
- *   `opacity`, `radius`, padding, `font.*`, `border.*`, `Layout.*` basics
- *   and anchors basics (`anchors.fill`/`centerIn`/edges/margins, declared
- *   as props) land in `Style`/typed props. Unreadable values warn
- *   (`qml.invalid-value`) and stay raw.
+ *   `Column`, `RowLayout`, `ColumnLayout`, `GridLayout`) maps to shared
+ *   IR kinds; unknown types become `qml.<name>` nodes with a warning,
+ *   children and handlers kept. Unknown properties degrade the same way.
+ * - `width`/`height`/`x`/`y`, `color`, `text`, `visible`, `opacity`,
+ *   `radius`, padding, `font.*` and `border.*` land in `Style`/typed
+ *   props. Layout speaks the renderer's shared vocabulary: spacing
+ *   becomes `gap` (`columnGap`/`rowGap`), GridLayout `columns`/`rows`
+ *   stay numeric, `Layout.alignment` (including `Qt.Align* | Qt.Align*`
+ *   combinations) becomes `alignSelf`, `Layout.minimumWidth` and
+ *   friends become `minWidth`/`maxWidth`/`minHeight`/`maxHeight`, and
+ *   anchors normalize into one `anchors` MapVal (fill/centerIn targets,
+ *   `<target>.<line>` edges/centers, effective per-edge margins) for the
+ *   renderer to resolve. Unreadable values warn (`qml.invalid-value`)
+ *   and stay raw.
  * - Literal values and `qsTr("...")` are typed; a plain identifier resolves
  *   from [PreviewRequest.inputs] when present there. Every other binding
  *   is declared raw (`qml.binding-not-evaluated`), never evaluated.
@@ -53,7 +59,7 @@ public class QmlFrontend : PreviewFrontend {
         frontendId = id,
         level = CoverageLevel.UNPROVEN,
         notes = "bounded QML subset (Item/Rectangle/Text/Button/Row/Column/" +
-            "RowLayout/ColumnLayout, anchors declared, handlers dispatchable " +
+            "RowLayout/ColumnLayout/GridLayout, anchors normalized, handlers dispatchable " +
             "as state marks); scripts/JS never executed, bindings not " +
             "evaluated beyond literals and host inputs, no anchor solving " +
             "or layout bounds; UNPROVEN, no denominator claimed until " +

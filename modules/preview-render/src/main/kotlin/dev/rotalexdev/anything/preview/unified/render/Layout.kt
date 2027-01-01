@@ -422,32 +422,84 @@ public class LayoutEngine(
     }
 
     /**
-     * Tightens [constraints] per the node's style width/height spec:
+     * Tightens [constraints] per the node's style width/height spec and
+     * its own min/max size props (see NodeProps.kt: `minWidth`/`maxWidth`/
+     * `minHeight`/`maxHeight`, QML `layoutMinimumWidth` and friends).
+     *
      * Fixed pins the axis, Fill pins it to the offered max (when bounded),
-     * Fraction pins it to a share of the offered max, Wrap leaves it loose.
+     * Fraction pins it to a share of the offered max, Wrap leaves it loose
+     * between the effective minimum and maximum.
+     *
+     * A pinned axis (Fixed/Fraction, and Fill by construction) is *not*
+     * inflated by the incoming minimum: that minimum is a parent's stretch
+     * request (flex cross-axis stretch, stack/grid tight cells, weighted
+     * shares), and a node that declared its own width/height keeps it,
+     * positioned by the parent's alignment instead. The incoming maximum
+     * still caps the pin — a parent never has to make room beyond what it
+     * offered. The node's own min/max props are different from the parent
+     * minimum: they are part of the node's declared size, so `minWidth`
+     * raises a smaller Fixed width and `maxWidth` caps a larger one
+     * (own minimum wins over own maximum when they conflict, as in CSS;
+     * the parent maximum caps both). For Wrap the effective range is the
+     * incoming range narrowed by the own props, so a stretch minimum is
+     * likewise capped by an own `maxWidth`.
      */
     private fun applySizeSpec(node: UiNode, constraints: Constraints): Constraints {
-        var result = constraints
-        result = applyAxisSpec(node.style.width, result, horizontal = true)
-        result = applyAxisSpec(node.style.height, result, horizontal = false)
-        return result
+        val (minWidth, maxWidth) = applyAxisSpec(
+            spec = node.style.width,
+            minOffered = constraints.minWidth,
+            maxOffered = constraints.maxWidth,
+            ownMin = node.minSizeProp(horizontal = true, density = density, fontScale = fontScale),
+            ownMax = node.maxSizeProp(horizontal = true, density = density, fontScale = fontScale),
+        )
+        val (minHeight, maxHeight) = applyAxisSpec(
+            spec = node.style.height,
+            minOffered = constraints.minHeight,
+            maxOffered = constraints.maxHeight,
+            ownMin = node.minSizeProp(horizontal = false, density = density, fontScale = fontScale),
+            ownMax = node.maxSizeProp(horizontal = false, density = density, fontScale = fontScale),
+        )
+        return Constraints(
+            minWidth = minWidth,
+            maxWidth = maxWidth,
+            minHeight = minHeight,
+            maxHeight = maxHeight,
+        )
     }
 
-    private fun applyAxisSpec(spec: SizeSpec?, constraints: Constraints, horizontal: Boolean): Constraints {
-        val maxOffered = if (horizontal) constraints.maxWidth else constraints.maxHeight
+    /** Effective (min, max) for one axis; see [applySizeSpec] for the rules. */
+    private fun applyAxisSpec(
+        spec: SizeSpec?,
+        minOffered: Double,
+        maxOffered: Double,
+        ownMin: Double?,
+        ownMax: Double?,
+    ): Pair<Double, Double> {
         val pinned: Double? = when (spec) {
             null, SizeSpec.Wrap -> null
             is SizeSpec.Fixed -> spec.dp
             SizeSpec.Fill -> if (maxOffered.isFinite()) maxOffered else null
             is SizeSpec.Fraction -> if (maxOffered.isFinite()) maxOffered * spec.fraction else null
         }
-        if (pinned == null) return constraints
-        val clamped = if (horizontal) constraints.constrainWidth(pinned) else constraints.constrainHeight(pinned)
-        return if (horizontal) {
-            constraints.copy(minWidth = clamped, maxWidth = clamped)
-        } else {
-            constraints.copy(minHeight = clamped, maxHeight = clamped)
+        if (pinned != null) {
+            var size = pinned
+            // Own maximum caps the pin, own minimum raises it (minimum
+            // wins a min > max conflict), parent maximum caps the result.
+            // The parent minimum deliberately does not participate.
+            if (ownMax != null) size = minOf(size, ownMax)
+            if (ownMin != null) size = maxOf(size, ownMin)
+            size = minOf(size, maxOffered).coerceAtLeast(0.0)
+            return size to size
         }
+        // Loose axis: narrow the offered range by the own props. An own
+        // minimum above the own maximum wins over that maximum, but the
+        // parent maximum still caps it; a parent stretch minimum is
+        // capped by the resulting maximum instead of exceeding it.
+        val ownFloor = ownMin ?: 0.0
+        val cap = minOf(maxOffered, ownMax ?: Double.POSITIVE_INFINITY)
+        val effectiveMax = if (ownFloor > cap) minOf(ownFloor, maxOffered) else cap
+        val effectiveMin = minOf(maxOf(minOffered, ownFloor), effectiveMax)
+        return effectiveMin to effectiveMax
     }
 
     private inner class EngineScope : MeasureScope {

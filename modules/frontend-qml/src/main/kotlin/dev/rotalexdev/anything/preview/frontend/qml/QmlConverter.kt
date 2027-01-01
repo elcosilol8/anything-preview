@@ -79,6 +79,15 @@ internal class NodeDraft(val node: QmlObject, val path: String, val kind: NodeKi
     var marginRight: Double? = null
     var marginBottom: Double? = null
 
+    // Declared anchors.* margins, kept apart from the style margin above
+    // (which Layout.* margins also write) so the normalized anchors map
+    // can publish effective per-edge values.
+    var anchorMarginAll: Double? = null
+    var anchorMarginLeft: Double? = null
+    var anchorMarginTop: Double? = null
+    var anchorMarginRight: Double? = null
+    var anchorMarginBottom: Double? = null
+
     fun paddingInsets(): Insets? {
         val any = listOf(
             paddingAll,
@@ -116,9 +125,33 @@ internal class NodeDraft(val node: QmlObject, val path: String, val kind: NodeKi
  * style/props/semantics; identifier values resolve from host inputs when
  * present; bindings and scripts are declared raw with a warning and never
  * evaluated or executed. Unknown types and properties degrade with a
- * warning and are kept, never silently dropped. Anchors and x/y are
- * declared props — no anchor solving or layout pass runs here, so bounds
- * stay null and the renderer lays out.
+ * warning and are kept, never silently dropped. No anchor solving or
+ * layout pass runs here, so bounds stay null and the renderer lays out;
+ * what this frontend owes the renderer is the shared vocabulary:
+ * `Layout.alignment` becomes `alignSelf` (plus `alignSelfHorizontal` /
+ * `alignSelfVertical`), `Layout.minimumWidth` and friends become
+ * `minWidth` / `maxWidth` / `minHeight` / `maxHeight` beside the
+ * `layout*` spellings, Row/Column/GridLayout spacing becomes `gap`
+ * (`columnGap` / `rowGap`), GridLayout `columns` / `rows` stay numeric,
+ * and anchors are normalized into one `anchors` MapVal:
+ *
+ * - `fill` / `centerIn`: Str target (`parent` or a sibling id)
+ * - `left` / `right` / `top` / `bottom` / `horizontalCenter` /
+ *   `verticalCenter` / `baseline`: Str `<target>.<line>`
+ *   (`parent.left`, `header.bottom`), orientation-checked
+ * - `margins`: the declared all-edges margin, when declared;
+ *   `leftMargin` / `topMargin` / `rightMargin` / `bottomMargin`: the
+ *   effective per-edge margins (specific value, else `margins`, else 0),
+ *   present whenever any anchor margin was declared
+ * - `horizontalCenterOffset` / `verticalCenterOffset` /
+ *   `baselineOffset` / `alignWhenCentered`: as declared
+ *
+ * The flat `anchorsFill` / `anchorsLeft` / … props keep the source
+ * spelling for fidelity, including values too malformed to normalize
+ * (those warn and stay out of the map). `anchors.fill: parent` and
+ * `anchors.centerIn: parent` additionally seed `alignSelf`
+ * (`stretch` / `center`) when `Layout.alignment` did not set it, so the
+ * current stack strategy already places them.
  */
 internal class QmlConverter(
     inputs: Map<String, PropValue>,
@@ -154,7 +187,7 @@ internal class QmlConverter(
         budget.charge(CONVERT_COST)
         val draft = NodeDraft(node, path, kindFor(node))
         draft.props["sourceKind"] = PropValue.Str(node.qualifiedName)
-        if (node.typeName in setOf("RowLayout", "ColumnLayout")) {
+        if (node.typeName in setOf("RowLayout", "ColumnLayout", "GridLayout")) {
             draft.props["qmlLayout"] = PropValue.Str(node.typeName)
         }
         val children = mutableListOf<UiNode>()
@@ -267,13 +300,27 @@ internal class QmlConverter(
                 draft.props[name] = PropValue.Dim(size, DimUnit.DP)
             }
 
-            "spacing" -> resolver.numeric(draft, assignment)?.let { spacing ->
-                if (spacing < 0.0) {
-                    resolver.invalid(draft, assignment, "a non-negative number")
-                } else {
-                    draft.props["spacing"] = PropValue.Dim(spacing, DimUnit.DP)
-                    draft.props["gap"] = PropValue.Dim(spacing, DimUnit.DP)
+            // Row/Column positioners and Row/Column/GridLayout all spell
+            // the shared flex/grid gap `spacing`; GridLayout refines it
+            // per axis with columnSpacing/rowSpacing.
+            "spacing" -> applySpacing(draft, assignment, "spacing", "gap")
+            "columnSpacing" -> applySpacing(draft, assignment, "columnSpacing", "columnGap")
+            "rowSpacing" -> applySpacing(draft, assignment, "rowSpacing", "rowGap")
+
+            "columns", "rows" -> {
+                if (draft.node.typeName != "GridLayout") return false
+                resolver.numeric(draft, assignment)?.let { count ->
+                    if (count < 1.0 || count % 1.0 != 0.0) {
+                        resolver.invalid(draft, assignment, "a positive integer")
+                    } else {
+                        draft.props[name] = PropValue.Num(count)
+                    }
                 }
+            }
+
+            "flow" -> {
+                if (draft.node.typeName != "GridLayout") return false
+                applyGridFlow(draft, assignment)
             }
 
             "radius" -> resolver.numeric(draft, assignment)?.let { radius ->
@@ -291,6 +338,44 @@ internal class QmlConverter(
             else -> return applyLayoutAttached(draft, assignment)
         }
         return true
+    }
+
+    /** QML spacing spelling plus the shared gap key the renderer reads. */
+    private fun applySpacing(
+        draft: NodeDraft,
+        assignment: QmlMember.Assignment,
+        qmlKey: String,
+        sharedKey: String,
+    ) {
+        resolver.numeric(draft, assignment)?.let { spacing ->
+            if (spacing < 0.0) {
+                resolver.invalid(draft, assignment, "a non-negative number")
+            } else {
+                draft.props[qmlKey] = PropValue.Dim(spacing, DimUnit.DP)
+                draft.props[sharedKey] = PropValue.Dim(spacing, DimUnit.DP)
+            }
+        }
+    }
+
+    private fun applyGridFlow(draft: NodeDraft, assignment: QmlMember.Assignment) {
+        val value = assignment.value
+        val flow = (value as? QmlValue.Ident)?.path?.lastOrNull()?.let {
+            when (it) {
+                "LeftToRight" -> "left-to-right"
+                "TopToBottom" -> "top-to-bottom"
+                else -> null
+            }
+        }
+        if (flow == null) {
+            resolver.preserveUntyped(
+                draft,
+                "flow",
+                assignment,
+                "GridLayout.LeftToRight or GridLayout.TopToBottom",
+            )
+        } else {
+            draft.props["flow"] = PropValue.Str(flow)
+        }
     }
 
     private fun applyLayoutAttached(draft: NodeDraft, assignment: QmlMember.Assignment): Boolean {
@@ -311,26 +396,71 @@ internal class QmlConverter(
                     }
                 }
 
+            // Shared min/max keys beside the layout* spellings, so the
+            // renderer clamps without knowing Qt attached properties.
             "Layout.minimumWidth", "Layout.maximumWidth",
             "Layout.minimumHeight", "Layout.maximumHeight",
             -> resolver.numeric(draft, assignment)?.let { size ->
-                val key = "layout" + name.substringAfter("Layout.")
-                    .replaceFirstChar { it.uppercaseChar() }
-                draft.props[key] = PropValue.Dim(size, DimUnit.DP)
+                if (size < 0.0) {
+                    resolver.invalid(draft, assignment, "a non-negative number")
+                } else {
+                    val suffix = name.substringAfter("Layout.")
+                    draft.props["layout" + suffix.replaceFirstChar { it.uppercaseChar() }] =
+                        PropValue.Dim(size, DimUnit.DP)
+                    val shared = when (suffix) {
+                        "minimumWidth" -> "minWidth"
+                        "maximumWidth" -> "maxWidth"
+                        "minimumHeight" -> "minHeight"
+                        else -> "maxHeight"
+                    }
+                    draft.props[shared] = PropValue.Dim(size, DimUnit.DP)
+                }
             }
 
             "Layout.row", "Layout.column", "Layout.rowSpan", "Layout.columnSpan" ->
                 resolver.numeric(draft, assignment)?.let { cell ->
-                    val key = when (name) {
-                        "Layout.row" -> "layoutRow"
-                        "Layout.column" -> "layoutColumn"
-                        "Layout.rowSpan" -> "rowSpan"
-                        else -> "columnSpan"
+                    val span = name.endsWith("Span")
+                    if (cell % 1.0 != 0.0 || cell < if (span) 1.0 else 0.0) {
+                        resolver.invalid(
+                            draft,
+                            assignment,
+                            if (span) "a positive integer" else "a non-negative integer",
+                        )
+                    } else {
+                        when (name) {
+                            "Layout.row" -> {
+                                draft.props["layoutRow"] = PropValue.Num(cell)
+                                draft.props["row"] = PropValue.Num(cell)
+                            }
+
+                            "Layout.column" -> {
+                                draft.props["layoutColumn"] = PropValue.Num(cell)
+                                draft.props["column"] = PropValue.Num(cell)
+                            }
+
+                            "Layout.rowSpan" -> draft.props["rowSpan"] = PropValue.Num(cell)
+                            else -> draft.props["columnSpan"] = PropValue.Num(cell)
+                        }
                     }
-                    draft.props[key] = PropValue.Num(cell)
                 }
 
-            "Layout.alignment" -> resolver.preserve(draft, "layoutAlignment", assignment.value, assignment.span)
+            "Layout.alignment" -> applyLayoutAlignment(draft, assignment)
+
+            "Layout.margins", "Layout.leftMargin", "Layout.topMargin",
+            "Layout.rightMargin", "Layout.bottomMargin",
+            -> applyLayoutMargin(draft, assignment)
+
+            "Layout.horizontalStretchFactor", "Layout.verticalStretchFactor" ->
+                resolver.numeric(draft, assignment)?.let { factor ->
+                    if (factor < 0.0) {
+                        resolver.invalid(draft, assignment, "a non-negative number")
+                    } else {
+                        val key = "layout" + name.substringAfter("Layout.")
+                            .replaceFirstChar { it.uppercaseChar() }
+                        draft.props[key] = PropValue.Num(factor)
+                    }
+                }
+
             else -> return false
         }
         return true
@@ -347,6 +477,166 @@ internal class QmlConverter(
         } else {
             draft.height = SizeSpec.Fill
             draft.fixedHeight = null
+        }
+    }
+
+    /** `Layout.*Margin(s)`: layout-cell margin, feeding the style margin. */
+    private fun applyLayoutMargin(draft: NodeDraft, assignment: QmlMember.Assignment) {
+        val suffix = assignment.name.substringAfter("Layout.")
+        val key = "layout" + suffix.replaceFirstChar { it.uppercaseChar() }
+        resolver.numeric(draft, assignment, key)?.let { margin ->
+            draft.props[key] = PropValue.Num(margin)
+            when (suffix) {
+                "margins" -> draft.marginAll = margin
+                "leftMargin" -> draft.marginLeft = margin
+                "topMargin" -> draft.marginTop = margin
+                "rightMargin" -> draft.marginRight = margin
+                else -> draft.marginBottom = margin
+            }
+        }
+    }
+
+    /**
+     * `Layout.alignment: Qt.AlignHCenter` (or a `|` combination such as
+     * `Qt.AlignRight | Qt.AlignBottom`) becomes the shared `alignSelf`
+     * the flex/stack/grid strategies read, plus the exact per-axis
+     * `alignSelfHorizontal` (`start`/`center`/`end`/`justify`) and
+     * `alignSelfVertical` (`top`/`center`/`bottom`/`baseline`) when that
+     * axis was declared. `layoutAlignment` keeps the Qt spelling: one
+     * EnumVal, or a ListVal of EnumVals for a combination. AlignJustify
+     * and AlignBaseline have no shared alignSelf token, so they only
+     * record their axis (baseline also `verticalAlign`); unknown or
+     * conflicting flags warn and set no alignSelf.
+     */
+    private fun applyLayoutAlignment(draft: NodeDraft, assignment: QmlMember.Assignment) {
+        draft.props.remove("alignSelf")
+        draft.props.remove("alignSelfHorizontal")
+        draft.props.remove("alignSelfVertical")
+        draft.props.remove("layoutAlignmentExpression")
+        val tokens = alignmentTokens(assignment.value)
+        if (tokens == null) {
+            resolver.preserve(draft, "layoutAlignment", assignment.value, assignment.span)
+            return
+        }
+        draft.props["layoutAlignment"] = if (tokens.size == 1) {
+            PropValue.EnumVal("Qt", tokens.single())
+        } else {
+            PropValue.ListVal(tokens.map { PropValue.EnumVal("Qt", it) })
+        }
+        if (tokens.size > 1) {
+            draft.props["layoutAlignmentExpression"] =
+                PropValue.Str(tokens.joinToString(" | ") { "Qt.$it" })
+        }
+        var horizontal: String? = null
+        var vertical: String? = null
+        var conflict = false
+        for (token in tokens) {
+            val axis = when (token) {
+                "AlignLeft" -> "start" to true
+                "AlignRight" -> "end" to true
+                "AlignHCenter", "AlignCenter" -> "center" to true
+                "AlignJustify" -> "justify" to true
+                "AlignTop" -> "top" to false
+                "AlignBottom" -> "bottom" to false
+                "AlignVCenter" -> "center" to false
+                "AlignBaseline" -> "baseline" to false
+                else -> null
+            }
+            if (axis == null) {
+                warn(
+                    "qml.invalid-value",
+                    "property 'Layout.alignment' expects Qt.Align* flags, got Qt.$token",
+                    assignment.span,
+                )
+                return
+            }
+            if (token == "AlignCenter") {
+                if ((horizontal != null && horizontal != "center") ||
+                    (vertical != null && vertical != "center")
+                ) {
+                    conflict = true
+                }
+                horizontal = "center"
+                vertical = "center"
+            } else if (axis.second) {
+                if (horizontal != null && horizontal != axis.first) conflict = true
+                horizontal = axis.first
+            } else {
+                if (vertical != null && vertical != axis.first) conflict = true
+                vertical = axis.first
+            }
+        }
+        if (conflict) {
+            warn(
+                "qml.invalid-value",
+                "property 'Layout.alignment' combines conflicting flags: " +
+                    tokens.joinToString(" | ") { "Qt.$it" },
+                assignment.span,
+            )
+            return
+        }
+        horizontal?.let { draft.props["alignSelfHorizontal"] = PropValue.Str(it) }
+        vertical?.let { draft.props["alignSelfVertical"] = PropValue.Str(it) }
+        if (vertical == "baseline") draft.props["verticalAlign"] = PropValue.Str("baseline")
+        alignSelfToken(horizontal, vertical)?.let {
+            draft.props["alignSelf"] = PropValue.Str(it)
+        }
+    }
+
+    /**
+     * The `Qt.Align*` flag names of a Layout.alignment value: a single
+     * identifier or a `|` combination of them (the one expression shape
+     * read structurally here, never evaluated). Null for anything else.
+     */
+    private fun alignmentTokens(value: QmlValue): List<String>? = when (value) {
+        is QmlValue.Ident -> when {
+            // A bare identifier that is not an Align* flag is a binding
+            // to a variable, declared raw like every other binding.
+            value.path.size == 1 && value.path.single().startsWith("Align") ->
+                listOf(value.path.single())
+
+            value.path.size == 2 && value.path.first() == "Qt" -> listOf(value.path.last())
+            else -> null
+        }
+
+        is QmlValue.Expression -> value.raw.split('|').map { it.trim() }
+            .takeIf { parts -> parts.all { ALIGNMENT_FLAG.matches(it) } }
+            ?.map { it.removePrefix("Qt.") }
+
+        else -> null
+    }
+
+    /**
+     * Shared alignSelf token for one or two declared axes, in the
+     * vocabulary the render strategies parse: a lone horizontal axis is
+     * `start`/`center`/`end`, a lone vertical axis maps top/center/
+     * bottom onto the same cross-axis tokens, and two axes collapse to
+     * `center`/`start`/`end` when they agree. Two disagreeing axes
+     * (`Qt.AlignHCenter | Qt.AlignTop`) get no token: a two-axis
+     * spelling would be misread as a cross-axis start by the flex
+     * strategy, so those rely on `alignSelfHorizontal` /
+     * `alignSelfVertical` plus the `layoutAlignmentExpression` the
+     * renderer scans per axis.
+     */
+    private fun alignSelfToken(horizontal: String?, vertical: String?): String? {
+        val h = horizontal?.takeIf { it in setOf("start", "center", "end") }
+        val v = vertical?.takeIf { it in setOf("top", "center", "bottom") }
+        return when {
+            h != null && v != null -> when {
+                h == "center" && v == "center" -> "center"
+                h == "start" && v == "top" -> "start"
+                h == "end" && v == "bottom" -> "end"
+                else -> null
+            }
+
+            h != null -> h
+            v != null -> when (v) {
+                "top" -> "start"
+                "bottom" -> "end"
+                else -> "center"
+            }
+
+            else -> null
         }
     }
 
@@ -367,46 +657,66 @@ internal class QmlConverter(
         }
     }
 
+    /**
+     * Anchors normalized for the renderer (contract on [QmlConverter]):
+     * fill/centerIn targets and `<target>.<line>` strings go into
+     * [NodeDraft.anchors]; margins accumulate on the draft and publish
+     * as effective per-edge values in [finishNode]. The flat
+     * `anchors<Name>` prop always keeps the source spelling. A value
+     * that cannot normalize (wrong orientation, an edge where an item
+     * belongs, a binding) warns and stays out of the map.
+     */
     private fun applyAnchors(draft: NodeDraft, assignment: QmlMember.Assignment): Boolean {
         val name = assignment.name
+        val suffix = name.substringAfter("anchors.", missingDelimiterValue = "")
+        val key = "anchors" + suffix.replaceFirstChar { it.uppercaseChar() }
         when {
-            name in ANCHOR_TARGETS -> {
-                val value = assignment.value
-                val key = "anchors" + name.substringAfter("anchors.")
-                    .replaceFirstChar { it.uppercaseChar() }
-                if (value is QmlValue.Ident) {
-                    draft.props[key] = PropValue.Str(value.dotted)
-                    draft.anchors[name.substringAfter("anchors.")] = PropValue.Str(value.dotted)
-                } else {
-                    resolver.preserve(draft, key, value, assignment.span)
-                }
-            }
+            name == "anchors.fill" || name == "anchors.centerIn" ->
+                applyAnchorItem(draft, assignment, suffix, key)
 
-            name == "anchors.margins" -> resolver.numeric(draft, assignment, "anchorsMargins")?.let {
-                draft.props["anchorsMargins"] = PropValue.Num(it)
-                draft.anchors["margins"] = PropValue.Num(it)
+            name in ANCHOR_HORIZONTAL || name in ANCHOR_VERTICAL ->
+                applyAnchorLine(draft, assignment, suffix, key)
+
+            name == "anchors.margins" -> resolver.numeric(draft, assignment, key)?.let {
+                draft.props[key] = PropValue.Num(it)
+                draft.anchorMarginAll = it
                 draft.marginAll = it
             }
 
-            name in setOf(
-                "anchors.leftMargin",
-                "anchors.topMargin",
-                "anchors.rightMargin",
-                "anchors.bottomMargin",
-            ) -> resolver.numeric(draft, assignment, anchorMarginKey(name))?.let { margin ->
-                draft.props[anchorMarginKey(name)] = PropValue.Num(margin)
-                draft.anchors[name.substringAfter("anchors.")] = PropValue.Num(margin)
-                when (name) {
-                    "anchors.leftMargin" -> draft.marginLeft = margin
-                    "anchors.topMargin" -> draft.marginTop = margin
-                    "anchors.rightMargin" -> draft.marginRight = margin
-                    else -> draft.marginBottom = margin
+            name in ANCHOR_MARGINS -> resolver.numeric(draft, assignment, key)?.let { margin ->
+                draft.props[key] = PropValue.Num(margin)
+                when (suffix) {
+                    "leftMargin" -> {
+                        draft.anchorMarginLeft = margin
+                        draft.marginLeft = margin
+                    }
+
+                    "topMargin" -> {
+                        draft.anchorMarginTop = margin
+                        draft.marginTop = margin
+                    }
+
+                    "rightMargin" -> {
+                        draft.anchorMarginRight = margin
+                        draft.marginRight = margin
+                    }
+
+                    else -> {
+                        draft.anchorMarginBottom = margin
+                        draft.marginBottom = margin
+                    }
                 }
             }
 
+            name in ANCHOR_OFFSETS -> resolver.numeric(draft, assignment, key)?.let {
+                draft.props[key] = PropValue.Num(it)
+                draft.anchors[suffix] = PropValue.Num(it)
+            }
+
             name == "anchors.alignWhenCentered" ->
-                resolver.boolValue(draft, assignment, "anchorsAlignWhenCentered")?.let {
-                    draft.props["anchorsAlignWhenCentered"] = PropValue.Bool(it)
+                resolver.boolValue(draft, assignment, key)?.let {
+                    draft.props[key] = PropValue.Bool(it)
+                    draft.anchors[suffix] = PropValue.Bool(it)
                 }
 
             else -> return false
@@ -414,8 +724,69 @@ internal class QmlConverter(
         return true
     }
 
-    private fun anchorMarginKey(name: String): String =
-        "anchors" + name.substringAfter("anchors.").replaceFirstChar { it.uppercaseChar() }
+    /** `anchors.fill` / `anchors.centerIn`: an item (`parent` or an id). */
+    private fun applyAnchorItem(
+        draft: NodeDraft,
+        assignment: QmlMember.Assignment,
+        suffix: String,
+        key: String,
+    ) {
+        val value = assignment.value
+        if (value is QmlValue.Ident && value.path.size == 1) {
+            draft.props[key] = PropValue.Str(value.path.single())
+            draft.anchors[suffix] = PropValue.Str(value.path.single())
+        } else {
+            draft.anchors.remove(suffix)
+            if (value is QmlValue.Ident) {
+                draft.props[key] = PropValue.Str(value.dotted)
+                warn(
+                    "qml.invalid-value",
+                    "property '${assignment.name}' expects an item (parent or an id), " +
+                        "got ${value.dotted}",
+                    assignment.span,
+                )
+            } else {
+                resolver.preserveUntyped(draft, key, assignment, "an item (parent or an id)")
+            }
+        }
+    }
+
+    /**
+     * One anchored line: `anchors.left: sibling.right` stays the string
+     * `"sibling.right"` the renderer splits, but only when the target
+     * line shares the anchored line's orientation, as in Qt.
+     */
+    private fun applyAnchorLine(
+        draft: NodeDraft,
+        assignment: QmlMember.Assignment,
+        suffix: String,
+        key: String,
+    ) {
+        val value = assignment.value
+        val lines = if (assignment.name in ANCHOR_HORIZONTAL) {
+            ANCHOR_HORIZONTAL_LINES
+        } else {
+            ANCHOR_VERTICAL_LINES
+        }
+        if (value is QmlValue.Ident && value.path.size == 2 && value.path.last() in lines) {
+            draft.props[key] = PropValue.Str(value.dotted)
+            draft.anchors[suffix] = PropValue.Str(value.dotted)
+        } else {
+            draft.anchors.remove(suffix)
+            if (value is QmlValue.Ident) {
+                draft.props[key] = PropValue.Str(value.dotted)
+                warn(
+                    "qml.invalid-value",
+                    "property '${assignment.name}' expects a " +
+                        (if (assignment.name in ANCHOR_HORIZONTAL) "horizontal" else "vertical") +
+                        " anchor line (${lines.joinToString("/")}), got ${value.dotted}",
+                    assignment.span,
+                )
+            } else {
+                resolver.preserveUntyped(draft, key, assignment, "an anchor line")
+            }
+        }
+    }
 
     private fun applyPaintText(draft: NodeDraft, assignment: QmlMember.Assignment): Boolean {
         when (assignment.name) {
@@ -640,7 +1011,10 @@ internal class QmlConverter(
             draft.props["checked"] = PropValue.Bool(override)
         }
         val nodeActions = registerActions(draft, nodeKey)
-        if (draft.anchors.isNotEmpty()) draft.props["anchors"] = PropValue.MapVal(draft.anchors)
+        normalizedAnchors(draft)?.let { anchors ->
+            draft.props["anchors"] = PropValue.MapVal(anchors)
+            seedAlignSelfFromAnchors(draft, anchors)
+        }
         if (draft.declaredProperties.isNotEmpty()) {
             draft.props["declaredProperties"] = PropValue.MapVal(draft.declaredProperties)
         }
@@ -685,6 +1059,62 @@ internal class QmlConverter(
             span = draft.node.span,
             actions = nodeActions,
         )
+    }
+
+    /**
+     * The normalized `anchors` map in a stable key order, or null when
+     * nothing normalized. Declared margins publish as the all-edges
+     * `margins` (when declared) plus effective per-edge values, so the
+     * renderer never re-derives Qt's specific-over-shorthand precedence.
+     */
+    private fun normalizedAnchors(draft: NodeDraft): LinkedHashMap<String, PropValue>? {
+        val declared = draft.anchors
+        val anyMargin = listOf(
+            draft.anchorMarginAll,
+            draft.anchorMarginLeft,
+            draft.anchorMarginTop,
+            draft.anchorMarginRight,
+            draft.anchorMarginBottom,
+        ).any { it != null }
+        if (declared.isEmpty() && !anyMargin) return null
+        val anchors = LinkedHashMap<String, PropValue>()
+        for (name in ANCHOR_MAP_ORDER) declared[name]?.let { anchors[name] = it }
+        if (anyMargin) {
+            draft.anchorMarginAll?.let { anchors["margins"] = PropValue.Num(it) }
+            anchors["leftMargin"] =
+                PropValue.Num(draft.anchorMarginLeft ?: draft.anchorMarginAll ?: 0.0)
+            anchors["topMargin"] =
+                PropValue.Num(draft.anchorMarginTop ?: draft.anchorMarginAll ?: 0.0)
+            anchors["rightMargin"] =
+                PropValue.Num(draft.anchorMarginRight ?: draft.anchorMarginAll ?: 0.0)
+            anchors["bottomMargin"] =
+                PropValue.Num(draft.anchorMarginBottom ?: draft.anchorMarginAll ?: 0.0)
+        }
+        declared["alignWhenCentered"]?.let { anchors["alignWhenCentered"] = it }
+        return anchors
+    }
+
+    /**
+     * `anchors.fill: parent` / `centerIn: parent` (and parent centers)
+     * seed the shared `alignSelf` the stack strategy already resolves,
+     * unless `Layout.alignment` set one explicitly. Sibling anchors
+     * cannot be expressed this way and stay map-only.
+     */
+    private fun seedAlignSelfFromAnchors(draft: NodeDraft, anchors: Map<String, PropValue>) {
+        if ("alignSelf" in draft.props) return
+        fun targetOf(name: String): String? =
+            (anchors[name] as? PropValue.Str)?.value?.substringBefore('.')
+        val alignSelf = when {
+            targetOf("fill") == "parent" -> "stretch"
+            targetOf("centerIn") == "parent" -> "center"
+            targetOf("horizontalCenter") == "parent" &&
+                targetOf("verticalCenter") == "parent" -> "center"
+
+            targetOf("horizontalCenter") == "parent" -> "center-horizontally"
+            targetOf("verticalCenter") == "parent" -> "center-vertically"
+            else -> null
+        }
+        alignSelf?.let { draft.props["alignSelf"] = PropValue.Str(it) }
     }
 
     private fun borderOf(draft: NodeDraft): Border? {
@@ -756,6 +1186,25 @@ internal class QmlConverter(
 }
 
 private const val MAX_RAW_PROP_CHARS: Int = 500
+
+/** One `Qt.Align*` flag inside a `Layout.alignment` combination. */
+private val ALIGNMENT_FLAG: Regex = Regex("""(Qt\.)?Align[A-Za-z]+""")
+
+/** Stable key order of the normalized `anchors` map (margins follow). */
+private val ANCHOR_MAP_ORDER: List<String> = listOf(
+    "fill",
+    "centerIn",
+    "left",
+    "right",
+    "top",
+    "bottom",
+    "horizontalCenter",
+    "verticalCenter",
+    "baseline",
+    "horizontalCenterOffset",
+    "verticalCenterOffset",
+    "baselineOffset",
+)
 
 internal fun truncated(raw: String): String =
     if (raw.length <= MAX_RAW_PROP_CHARS) raw else raw.take(MAX_RAW_PROP_CHARS) + "…"

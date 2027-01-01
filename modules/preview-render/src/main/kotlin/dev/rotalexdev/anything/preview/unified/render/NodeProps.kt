@@ -39,6 +39,14 @@ import dev.rotalexdev.anything.preview.unified.ir.UiNode
  * | `lineHeight` | Num/Dim | text line height in dp (unitless CSS multipliers resolve in the frontend) |
  * | `clip` | Bool | clip children to node bounds |
  * | `width`/`height` props | Num/Dim | intrinsic size hint for leaves |
+ * | `minWidth`/`maxWidth`/`minHeight`/`maxHeight` | Num/Dim | own size limits, applied by
+ * [LayoutEngine] on every node (QML aliases `layoutMinimumWidth`/`layoutMaximumWidth`/
+ * `layoutMinimumHeight`/`layoutMaximumHeight`, from `Layout.minimumWidth` etc.) |
+ * | `anchors` | MapVal | QML anchors against the parent (`fill`/`centerIn`/`left`/`right`/
+ * `top`/`bottom`/`horizontalCenter`/`verticalCenter` = `parent…` strings,
+ * `margins`/`leftMargin`/… numbers); resolved by the stack strategy |
+ * | `layoutAlignment` | EnumVal/Str | QML `Layout.alignment` (`Qt.AlignCenter`, …; combined
+ * flags arrive as `layoutAlignmentExpression`); acts as `alignSelf` when none is declared |
  * | `visibility` | EnumVal/Str | `gone` subtree was never placed: bounds stay null |
  * | `bounds` | MapVal | frontend-placed x/y/width/height in dp, promoted by the bounds pass |
  *
@@ -97,3 +105,23 @@ public val UiNode.marginInsets: Insets get() = style.margin ?: Insets.ZERO
 
 /** Flex weight from style or the `weight` prop; 0 means unweighted. */
 public fun UiNode.flexWeight(): Double = style.weight?.toDouble() ?: propDp("weight")?.coerceAtLeast(0.0) ?: 0.0
+
+/**
+ * Own minimum size on one axis in dp: `minWidth`/`minHeight`, falling back
+ * to the QML `Layout.minimumWidth` spelling the frontend records as
+ * `layoutMinimumWidth`/`layoutMinimumHeight`. Num and Dim both read
+ * (Dim through [density]/[fontScale]; a fraction Dim has no absolute size
+ * and reads as absent). Negative values clamp to 0.
+ */
+internal fun UiNode.minSizeProp(horizontal: Boolean, density: Float, fontScale: Float): Double? = if (horizontal) {
+    propDp("minWidth", "layoutMinimumWidth", density = density, fontScale = fontScale)
+} else {
+    propDp("minHeight", "layoutMinimumHeight", density = density, fontScale = fontScale)
+}?.coerceAtLeast(0.0)
+
+/** Own maximum size on one axis in dp; see [minSizeProp] for the spellings. */
+internal fun UiNode.maxSizeProp(horizontal: Boolean, density: Float, fontScale: Float): Double? = if (horizontal) {
+    propDp("maxWidth", "layoutMaximumWidth", density = density, fontScale = fontScale)
+} else {
+    propDp("maxHeight", "layoutMaximumHeight", density = density, fontScale = fontScale)
+}?.coerceAtLeast(0.0)

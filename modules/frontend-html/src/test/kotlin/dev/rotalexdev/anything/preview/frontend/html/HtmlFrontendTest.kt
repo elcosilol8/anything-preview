@@ -376,7 +376,9 @@ class HtmlFrontendTest {
             """.trimIndent(),
         )
         assertEquals(SizeSpec.Fraction(0.5), root.style.width)
-        assertEquals(SizeSpec.Fixed(160.0), root.style.height)
+        // content-box default: 10rem content + 8px top/bottom padding
+        // + 2px top/bottom border inside the border-box-total spec.
+        assertEquals(SizeSpec.Fixed(180.0), root.style.height)
         assertEquals(8.0, root.style.padding?.top)
         assertEquals(16.0, root.style.padding?.left)
         assertEquals(true, root.props.bool("marginAuto"))

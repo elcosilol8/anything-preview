@@ -274,8 +274,8 @@ internal class HtmlConverter(
         // (form controls, replaced boxes, link lists) formatting
         // whitespace is not an IR node, and flex/grid containers drop
         // whitespace-only sequences like CSS does.
-        val display = (draft.props["display"] as? PropValue.Str)?.value
-        val textFlow = display !in FLEX_GRID_DISPLAYS &&
+        val containerDisplay = (draft.props["display"] as? PropValue.Str)?.value
+        val textFlow = containerDisplay !in FLEX_GRID_DISPLAYS &&
             element.children.any { it is HtmlText && collapseWhitespace(it.text).isNotEmpty() }
         for ((position, child) in element.children.withIndex()) {
             when (child) {
@@ -307,6 +307,13 @@ internal class HtmlConverter(
             }
         }
         if (element.tag == "select") applySelectValue(draft, children)
+        // CSS `order` reorders flex/grid items visually (stable, default
+        // 0; anonymous text items included). The shared renderer has no
+        // order prop, so the frontend sorts the item list itself; node
+        // keys and action registration keep document order.
+        if (containerDisplay in FLEX_GRID_DISPLAYS && children.any { it.props.double("order") != null }) {
+            return children.sortedBy { it.props.double("order") ?: 0.0 }
+        }
         return children
     }
 
@@ -499,8 +506,7 @@ internal class HtmlConverter(
      */
     private fun applyInlineFlow(draft: NodeDraft, children: List<UiNode>) {
         if ("layout" in draft.props || draft.kind == NodeKinds.Button || draft.kind == NodeKinds.Grid) return
-        val display = (draft.props["display"] as? PropValue.Str)?.value
-        if (display in FLEX_GRID_DISPLAYS) return
+        if (containerDisplay in FLEX_GRID_DISPLAYS) return
         val hasInline = children.any { it.props.bool("inline") == true }
         if (!hasInline && draft.kind !in STACK_BLOCK_KINDS) return
         if (children.isEmpty()) return
@@ -675,6 +681,22 @@ internal class NodeDraft(val element: HtmlElement, val nodeKey: String, var kind
     var weight: Float? = null
     var attrWidth: SizeSpec? = null
     var attrHeight: SizeSpec? = null
+
+    // Declared fixed sizes before box-sizing/min-max/aspect-ratio
+    // adjustment (applyBoxModel), plus the dp min/max clamps and the
+    // horizontal auto margins that centering reads. Width/height start
+    // auto-or-absent; a definite non-fixed size (fraction, fill,
+    // fit-content) clears the flag so aspect-ratio does not override it.
+    var declaredWidthDp: Double? = null
+    var declaredHeightDp: Double? = null
+    var widthAutoOrAbsent: Boolean = true
+    var heightAutoOrAbsent: Boolean = true
+    var minWidthDp: Double? = null
+    var maxWidthDp: Double? = null
+    var minHeightDp: Double? = null
+    var maxHeightDp: Double? = null
+    var marginLeftAuto: Boolean = false
+    var marginRightAuto: Boolean = false
 
     fun isTextBearing(): Boolean = kind in TEXT_BEARING_KINDS || element.tag in TEXT_BEARING_TAGS
 

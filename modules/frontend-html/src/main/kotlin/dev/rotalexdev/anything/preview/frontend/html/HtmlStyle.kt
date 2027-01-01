@@ -83,6 +83,9 @@ internal fun HtmlConverter.applyCss(
     val childInherited = applyTextStyle(draft, declarations, inherited, ::take, ::invalid)
     applyFlex(draft, ::take, ::invalid)
     applyPositioning(draft, ::take, ::invalid)
+    // Last: box-sizing/aspect-ratio/min-max/margin-auto need the final
+    // padding, border, sizes and author align-self.
+    applyBoxModel(draft, declarations, ::take, ::invalid)
     for (property in RAW_PROP_PROPERTIES) {
         take(property)?.let { draft.props[camelCase(property)] = PropValue.Str(it) }
     }
@@ -161,40 +164,96 @@ internal fun HtmlConverter.applySizes(
 ) {
     for ((property, isWidth) in listOf("width" to true, "height" to false)) {
         val value = take(property) ?: continue
-        val spec = sizeSpec(value, draft)
-        if (spec == null) {
-            invalid(property, value, "a length, percentage or sizing keyword")
-        } else if (isWidth) {
-            draft.width = spec
-        } else {
-            draft.height = spec
+        when (val size = parseCssSize(value, viewport, draft.fontSizeDp)) {
+            is CssSize.Dp -> if (size.value < 0.0) {
+                invalid(property, value, "a length, percentage or sizing keyword")
+            } else {
+                // Provisional spec; applyBoxModel rewrites it with the
+                // box-sizing/min-max/aspect-ratio adjustment.
+                if (isWidth) {
+                    draft.width = SizeSpec.Fixed(size.value)
+                    draft.declaredWidthDp = size.value
+                    draft.widthAutoOrAbsent = false
+                } else {
+                    draft.height = SizeSpec.Fixed(size.value)
+                    draft.declaredHeightDp = size.value
+                    draft.heightAutoOrAbsent = false
+                }
+            }
+            is CssSize.Fraction -> if (size.value < 0.0) {
+                invalid(property, value, "a length, percentage or sizing keyword")
+            } else {
+                val spec = if (size.value >= 1.0) SizeSpec.Fill else SizeSpec.Fraction(size.value)
+                if (isWidth) {
+                    draft.width = spec
+                    draft.widthAutoOrAbsent = false
+                } else {
+                    draft.height = spec
+                    draft.heightAutoOrAbsent = false
+                }
+            }
+            CssSize.Auto -> if (isWidth) draft.width = SizeSpec.Wrap else draft.height = SizeSpec.Wrap
+            CssSize.Wrap -> {
+                if (isWidth) {
+                    draft.width = SizeSpec.Wrap
+                    draft.widthAutoOrAbsent = false
+                } else {
+                    draft.height = SizeSpec.Wrap
+                    draft.heightAutoOrAbsent = false
+                }
+            }
+            null -> invalid(property, value, "a length, percentage or sizing keyword")
         }
     }
     for (property in listOf("min-width", "max-width", "min-height", "max-height")) {
         val value = take(property) ?: continue
-        val dp = cssLengthDp(value, viewport, fontSizeDp = draft.fontSizeDp)
-        if (dp == null || dp < 0.0) {
-            invalid(property, value, "a non-negative length")
-        } else {
-            draft.props[camelCase(property)] = PropValue.Dim(dp, DimUnit.DP)
+        val keyword = value.trim().lowercase()
+        // The no-constraint keywords are valid and simply declare nothing.
+        if ((property.startsWith("max-") && keyword == "none") ||
+            (property.startsWith("min-") && keyword == "auto")
+        ) {
+            continue
+        }
+        // Percentages stay fractions of the containing block (shared
+        // minWidth/maxWidth/... prop vocabulary, DimUnit.FRACTION);
+        // resolving them against the viewport would invent a parent size.
+        // Absolute clamps also land on the draft so applyBoxModel can
+        // clamp a fixed spec the renderer would otherwise not clamp.
+        when (val size = parseCssSize(value, viewport, draft.fontSizeDp)) {
+            is CssSize.Dp -> if (size.value < 0.0) {
+                invalid(property, value, "a non-negative length or percentage")
+            } else {
+                draft.props[camelCase(property)] = PropValue.Dim(size.value, DimUnit.DP)
+                when (property) {
+                    "min-width" -> draft.minWidthDp = size.value
+                    "max-width" -> draft.maxWidthDp = size.value
+                    "min-height" -> draft.minHeightDp = size.value
+                    else -> draft.maxHeightDp = size.value
+                }
+            }
+            is CssSize.Fraction -> if (size.value < 0.0) {
+                invalid(property, value, "a non-negative length or percentage")
+            } else {
+                draft.props[camelCase(property)] = PropValue.Dim(size.value, DimUnit.FRACTION)
+            }
+            else -> invalid(property, value, "a non-negative length or percentage")
         }
     }
-    if ("width" !in declarations && draft.attrWidth != null) draft.width = draft.attrWidth
-    if ("height" !in declarations && draft.attrHeight != null) draft.height = draft.attrHeight
+    if ("width" !in declarations && draft.attrWidth != null) {
+        draft.width = draft.attrWidth
+        (draft.attrWidth as? SizeSpec.Fixed)?.let {
+            draft.declaredWidthDp = it.dp
+            draft.widthAutoOrAbsent = false
+        }
+    }
+    if ("height" !in declarations && draft.attrHeight != null) {
+        draft.height = draft.attrHeight
+        (draft.attrHeight as? SizeSpec.Fixed)?.let {
+            draft.declaredHeightDp = it.dp
+            draft.heightAutoOrAbsent = false
+        }
+    }
 }
-
-/** CSS size → IR [SizeSpec]: `100%` fills, other percentages stay fractions. */
-internal fun HtmlConverter.sizeSpec(value: String, draft: NodeDraft): SizeSpec? =
-    when (val size = parseCssSize(value, viewport, draft.fontSizeDp)) {
-        is CssSize.Dp -> if (size.value >= 0.0) SizeSpec.Fixed(size.value) else null
-        is CssSize.Fraction -> when {
-            size.value < 0.0 -> null
-            size.value >= 1.0 -> SizeSpec.Fill
-            else -> SizeSpec.Fraction(size.value)
-        }
-        CssSize.Auto, CssSize.Wrap -> SizeSpec.Wrap
-        null -> null
-    }
 
 internal fun HtmlConverter.applyBox(
     draft: NodeDraft,
@@ -203,35 +262,45 @@ internal fun HtmlConverter.applyBox(
     invalid: (String, String, String) -> Unit,
 ) {
     var sides: MutableList<Double>? = null
+    // Auto sides per index (top, right, bottom, left); only margin
+    // accepts auto, padding auto is invalid CSS and warns instead of
+    // silently becoming zero.
+    val autoSides = BooleanArray(4)
+    fun parseSide(token: String): Double? {
+        if (token.trim().lowercase() == "auto") return if (property == "margin") 0.0 else null
+        val dp = cssLengthDp(token, viewport, fontSizeDp = draft.fontSizeDp) ?: return null
+        return if (property == "padding" && dp < 0.0) null else dp
+    }
     take(property)?.let { value ->
         val expanded = expandBoxShorthand(value)
-        val parsed = expanded?.map { token ->
-            if (token.trim().lowercase() == "auto") 0.0 else cssLengthDp(token, viewport, fontSizeDp = draft.fontSizeDp)
-        }
-        if (parsed == null || parsed.any { it == null }) {
+        val parsed = expanded?.map(::parseSide)
+        if (expanded == null || parsed == null || parsed.any { it == null }) {
             invalid(property, value, "1 to 4 lengths")
         } else {
             sides = parsed.filterNotNull().toMutableList()
-            if (expandBoxShorthand(value)?.any { it.trim().lowercase() == "auto" } == true) {
-                draft.props[property + "Auto"] = PropValue.Bool(true)
+            expanded.forEachIndexed { index, token ->
+                autoSides[index] = token.trim().lowercase() == "auto"
             }
         }
     }
     for ((index, side) in listOf("top", "right", "bottom", "left").withIndex()) {
         val value = take("$property-$side") ?: continue
-        val dp = if (value.trim().lowercase() == "auto") {
-            0.0
-        } else {
-            cssLengthDp(value, viewport, fontSizeDp = draft.fontSizeDp)
-        }
+        val dp = parseSide(value)
         if (dp == null) {
             invalid("$property-$side", value, "a length")
         } else {
             val current = sides ?: mutableListOf(0.0, 0.0, 0.0, 0.0).also { sides = it }
             current[index] = dp
+            autoSides[index] = value.trim().lowercase() == "auto"
         }
     }
     val resolved = sides ?: return
     val insets = Insets(left = resolved[3], top = resolved[0], right = resolved[1], bottom = resolved[2])
-    if (property == "padding") draft.padding = insets else draft.margin = insets
+    if (property == "padding") {
+        draft.padding = insets
+    } else {
+        draft.margin = insets
+        draft.marginRightAuto = autoSides[1]
+        draft.marginLeftAuto = autoSides[3]
+    }
 }

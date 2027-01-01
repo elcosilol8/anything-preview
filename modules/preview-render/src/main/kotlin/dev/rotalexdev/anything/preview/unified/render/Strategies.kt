@@ -1,7 +1,9 @@
 package dev.rotalexdev.anything.preview.unified.render
 
+import dev.rotalexdev.anything.preview.unified.ir.Insets
 import dev.rotalexdev.anything.preview.unified.ir.NodeKind
 import dev.rotalexdev.anything.preview.unified.ir.NodeKinds
+import dev.rotalexdev.anything.preview.unified.ir.PropValue
 import dev.rotalexdev.anything.preview.unified.ir.UiNode
 import kotlin.math.ceil
 import kotlin.math.max
@@ -67,6 +69,53 @@ internal fun crossAlignmentOf(value: String?): CrossAlignment = when (value) {
 
 internal fun UiNode.gapDp(scope: MeasureScope): Double =
     (propDp("gap", "spacing", density = scope.density, fontScale = scope.fontScale) ?: 0.0).coerceAtLeast(0.0)
+
+/**
+ * QML `Layout.alignment` as (horizontal, vertical) alignment, either axis
+ * null when the flag set does not constrain it (`Qt.AlignHCenter` says
+ * nothing vertical). The frontend records a single flag as the
+ * `layoutAlignment` enum (`Qt.AlignCenter`); combined flags
+ * (`Qt.AlignLeft | Qt.AlignBottom`) are an expression it preserves raw in
+ * `layoutAlignmentExpression`, so both spellings are scanned for the
+ * known `Align*` names. `AlignCenter` centers both axes, `AlignBaseline`
+ * approximates to vertical start (no baseline geometry in the IR).
+ * Null when no recognized flag is present.
+ */
+internal fun UiNode.layoutAlignmentAxes(): Pair<CrossAlignment?, CrossAlignment?>? {
+    val raw = listOfNotNull(
+        props.enumName("layoutAlignment"),
+        propString("layoutAlignment"),
+        propString("layoutAlignmentExpression"),
+    ).joinToString(" ").lowercase().filter { it.isLetter() }
+    if (raw.isEmpty()) return null
+    var horizontal: CrossAlignment? = null
+    var vertical: CrossAlignment? = null
+    // Center first: "aligncenter" is not a substring of the H/V spellings,
+    // and an explicit edge flag below still wins over it per axis.
+    if ("aligncenter" in raw || raw == "center") {
+        horizontal = CrossAlignment.Center
+        vertical = CrossAlignment.Center
+    }
+    if ("alignhcenter" in raw) horizontal = CrossAlignment.Center
+    if ("alignvcenter" in raw) vertical = CrossAlignment.Center
+    if ("alignleft" in raw) horizontal = CrossAlignment.Start
+    if ("alignright" in raw) horizontal = CrossAlignment.End
+    if ("aligntop" in raw) vertical = CrossAlignment.Start
+    if ("alignbottom" in raw) vertical = CrossAlignment.End
+    if ("alignbaseline" in raw && vertical == null) vertical = CrossAlignment.Start
+    return if (horizontal == null && vertical == null) null else horizontal to vertical
+}
+
+/**
+ * This child's own cross-axis alignment in a flex container: `alignSelf`
+ * when declared, otherwise the cross component of QML `Layout.alignment`
+ * (which is exactly an align-self inside RowLayout/ColumnLayout). Null
+ * means the container alignment applies; a `Layout.alignment` that only
+ * constrains the main axis also yields null here.
+ */
+internal fun UiNode.alignSelfCross(horizontal: Boolean): CrossAlignment? =
+    propEnum("alignSelf")?.let { crossAlignmentOf(it) }
+        ?: layoutAlignmentAxes()?.let { axes -> if (horizontal) axes.second else axes.first }
 
 /**
  * Flexbox-style single-axis layout (row when [horizontal], column otherwise):
@@ -147,8 +196,13 @@ public class FlexLayout(public val horizontal: Boolean) : LayoutStrategy {
         var extent = max(line.maxOfOrNull { it.crossExtent } ?: 0.0, minCross)
         if (alignment != CrossAlignment.Stretch || extent <= 0.0) return extent
         for (item in line) {
-            // A child that declared its own cross alignment does not stretch.
-            val own = item.node.propEnum("alignSelf")?.let { crossAlignmentOf(it) }
+            // A child that declared its own cross alignment (alignSelf or
+            // QML Layout.alignment) does not stretch. A Fixed/Fraction
+            // cross size also survives the tight re-measure below: the
+            // engine does not inflate a pinned axis to the stretch
+            // minimum, so such a child keeps its size and is positioned
+            // by the alignment instead.
+            val own = item.node.alignSelfCross(horizontal)
             if (own != null && own != CrossAlignment.Stretch) continue
             val targetCross = (extent - item.marginCross).coerceAtLeast(0.0)
             if (item.crossOf(item.measured.size) < targetCross) {
@@ -163,7 +217,9 @@ public class FlexLayout(public val horizontal: Boolean) : LayoutStrategy {
                 )
             }
         }
-        extent = line.maxOfOrNull { it.crossExtent } ?: 0.0
+        // Pinned-size children may not have grown to the stretch target;
+        // the line still spans the container minimum they were offered.
+        extent = max(line.maxOfOrNull { it.crossExtent } ?: 0.0, minCross)
         return extent
     }
 
@@ -210,12 +266,12 @@ public class FlexLayout(public val horizontal: Boolean) : LayoutStrategy {
             }
             val lineCrossExtent = lineCross[lineIndex]
             for (item in line) {
-                // A child's own alignSelf (Compose Modifier.align) wins over
-                // the container alignment on the cross axis. Stretch is a
-                // sizing decision made while measuring the line, so a
-                // per-child stretch only positions at the start here.
-                val itemAlignment = item.node.propEnum("alignSelf")
-                    ?.let { crossAlignmentOf(it) } ?: alignment
+                // A child's own alignSelf (Compose Modifier.align, or QML
+                // Layout.alignment) wins over the container alignment on
+                // the cross axis. Stretch is a sizing decision made while
+                // measuring the line, so a per-child stretch only
+                // positions at the start here.
+                val itemAlignment = item.node.alignSelfCross(horizontal) ?: alignment
                 val crossOffset = when (itemAlignment) {
                     CrossAlignment.Start, CrossAlignment.Stretch -> 0.0
                     CrossAlignment.Center -> (lineCrossExtent - item.crossExtent) / 2
@@ -317,55 +373,239 @@ public class FlexLayout(public val horizontal: Boolean) : LayoutStrategy {
 /**
  * Overlap layout: children stack in document order (later = on top), each
  * positioned by the container's `alignment` prop or its own `alignSelf`
- * (`top-start`, `center`, `bottom-end`, `stretch`, …). Container size is
- * the largest child; a childless stack measures as a leaf, so controls
- * mapped here (button, chip) keep their intrinsic size when they have a
- * label prop instead of child nodes.
+ * (`top-start`, `center`, `bottom-end`, `stretch`, …), by QML
+ * `Layout.alignment` when it declares no `alignSelf`, or by its QML
+ * `anchors` against the parent (below). Container size is the largest
+ * child, raised to the incoming minimum when the container itself is
+ * pinned (Fixed/Fill/stretch); a childless stack measures as a leaf, so
+ * controls mapped here (button, chip) keep their intrinsic size when they
+ * have a label prop instead of child nodes.
+ *
+ * Anchors (the `anchors` MapVal the QML frontend records): `fill` and
+ * `centerIn` against `parent`, edge anchors `left`/`right`/`top`/`bottom`
+ * against `parent`, `parent.left`/`right`/`top`/`bottom` or the parent
+ * center lines, `horizontalCenter`/`verticalCenter` against the parent,
+ * and `margins`/`leftMargin`/`topMargin`/`rightMargin`/`bottomMargin`.
+ * Anchoring both edges of an axis determines the child's extent on that
+ * axis (parent extent minus margins, re-measured tight); a single edge or
+ * a center line only positions it. Margins shift edge anchors and shrink
+ * a determined extent; they do not shift a centered axis, as in QML.
+ * Anchors win per axis over alignment, which still positions any axis the
+ * anchors leave free. Anchor targets other than the parent (a sibling id,
+ * `baseline`) are not resolved — that anchor is ignored and alignment
+ * positions the axis instead. A child whose own size is pinned
+ * (Fixed/Fraction, or an own min/max prop) keeps that size inside an
+ * anchored extent rather than being inflated to it, the same rule stretch
+ * follows; QML would let the anchors override an explicit width, but the
+ * IR cannot tell an anchored extent from a stretch minimum once both are
+ * constraints, so the declared size wins consistently.
  */
 public object StackLayout : LayoutStrategy {
     override fun measure(node: UiNode, constraints: Constraints, scope: MeasureScope): MeasuredNode {
         if (node.children.isEmpty()) return LeafLayout.measure(node, constraints, scope)
         val loose = Constraints(maxWidth = constraints.maxWidth, maxHeight = constraints.maxHeight)
         val measured = node.children.map { child -> child to scope.measure(child, loose) }
-        val contentWidth = measured.maxOf { (child, childMeasured) ->
-            childMeasured.size.width + child.marginInsets.horizontal
+        val margins = node.children.map { child -> child.anchorMargins(scope) ?: child.marginInsets }
+        val contentWidth = measured.indices.maxOf { index ->
+            measured[index].second.size.width + margins[index].horizontal
         }
-        val contentHeight = measured.maxOf { (child, childMeasured) ->
-            childMeasured.size.height + child.marginInsets.vertical
+        val contentHeight = measured.indices.maxOf { index ->
+            measured[index].second.size.height + margins[index].vertical
         }
         val size = constraints.constrain(Size(contentWidth, contentHeight))
 
-        val placed = measured.map { (child, childMeasured) ->
-            val margin = child.marginInsets
-            val alignment = child.propEnum("alignSelf") ?: node.propEnum("alignment") ?: "topstart"
+        val placed = measured.mapIndexed { index, (child, childMeasured) ->
+            val margin = margins[index]
+            val anchors = child.parentAnchors()
+            val alignSelf = child.propEnum("alignSelf")
+            val stretch = alignSelf == "stretch" ||
+                alignSelf == "fill" ||
+                (alignSelf == null && node.propEnum("alignment") in setOf("stretch", "fill"))
+            val (horizontalAlign, verticalAlign) = alignmentAxes(child, node, alignSelf)
+
+            val anchoredWidth = anchors?.widthAxis(size.width, margin)
+            val anchoredHeight = anchors?.heightAxis(size.height, margin)
+            val targetWidth = anchoredWidth?.extent
+                ?: if (stretch) max(0.0, size.width - margin.horizontal) else null
+            val targetHeight = anchoredHeight?.extent
+                ?: if (stretch) max(0.0, size.height - margin.vertical) else null
+
             var finalMeasured = childMeasured
-            if (alignment == "stretch" || alignment == "fill") {
+            if (targetWidth != null || targetHeight != null) {
                 finalMeasured = scope.measure(
                     child,
-                    Constraints.tight(
-                        Size(
-                            width = max(0.0, size.width - margin.horizontal),
-                            height = max(0.0, size.height - margin.vertical),
-                        ),
+                    Constraints(
+                        minWidth = targetWidth ?: 0.0,
+                        maxWidth = targetWidth ?: constraints.maxWidth,
+                        minHeight = targetHeight ?: 0.0,
+                        maxHeight = targetHeight ?: constraints.maxHeight,
                     ),
                 )
             }
             val occupiedWidth = finalMeasured.size.width + margin.horizontal
             val occupiedHeight = finalMeasured.size.height + margin.vertical
-            val (horizontalAlign, verticalAlign) = parseStackAlignment(alignment)
-            val x = when (horizontalAlign) {
-                CrossAlignment.Center -> (size.width - occupiedWidth) / 2
-                CrossAlignment.End -> size.width - occupiedWidth
-                else -> 0.0
-            }
-            val y = when (verticalAlign) {
-                CrossAlignment.Center -> (size.height - occupiedHeight) / 2
-                CrossAlignment.End -> size.height - occupiedHeight
-                else -> 0.0
-            }
-            PlacedChild(Point(x + margin.left, y + margin.top), finalMeasured)
+            val x = anchoredWidth?.position(finalMeasured.size.width)
+                ?: alignedOffset(horizontalAlign, size.width, occupiedWidth) + margin.left
+            val y = anchoredHeight?.position(finalMeasured.size.height)
+                ?: alignedOffset(verticalAlign, size.height, occupiedHeight) + margin.top
+            PlacedChild(Point(x, y), finalMeasured)
         }
         return MeasuredNode(node, size, placed)
+    }
+
+    private fun alignedOffset(alignment: CrossAlignment, containerExtent: Double, occupied: Double): Double =
+        when (alignment) {
+            CrossAlignment.Center -> (containerExtent - occupied) / 2
+            CrossAlignment.End -> containerExtent - occupied
+            else -> 0.0
+        }
+
+    /**
+     * (horizontal, vertical) alignment for a child without anchor
+     * positioning on an axis: its `alignSelf` when declared, otherwise
+     * QML `Layout.alignment` per axis over the container `alignment`.
+     */
+    private fun alignmentAxes(child: UiNode, node: UiNode, alignSelf: String?): Pair<CrossAlignment, CrossAlignment> {
+        if (alignSelf != null) return parseStackAlignment(alignSelf)
+        val container = parseStackAlignment(node.propEnum("alignment") ?: "topstart")
+        val layout = child.layoutAlignmentAxes() ?: return container
+        return (layout.first ?: container.first) to (layout.second ?: container.second)
+    }
+
+    /** One anchored axis: a determined [extent] and/or a position by final size. */
+    private class AnchoredAxis(val extent: Double?, val position: (childExtent: Double) -> Double)
+
+    /** A parent edge/center line an anchor can attach to, along one axis. */
+    private enum class AnchorLine { Start, Center, End }
+
+    /** Parsed parent anchors of one child; null axes are unanchored. */
+    private class ParentAnchors(
+        val left: AnchorLine?,
+        val right: AnchorLine?,
+        val top: AnchorLine?,
+        val bottom: AnchorLine?,
+        val horizontalCenter: Boolean,
+        val verticalCenter: Boolean,
+    ) {
+        fun widthAxis(parentWidth: Double, margin: Insets): AnchoredAxis? =
+            axis(left, right, horizontalCenter, parentWidth, margin.left, margin.right)
+
+        fun heightAxis(parentHeight: Double, margin: Insets): AnchoredAxis? =
+            axis(top, bottom, verticalCenter, parentHeight, margin.top, margin.bottom)
+
+        private fun axis(
+            start: AnchorLine?,
+            end: AnchorLine?,
+            centered: Boolean,
+            parentExtent: Double,
+            marginStart: Double,
+            marginEnd: Double,
+        ): AnchoredAxis? {
+            fun lineCoordinate(line: AnchorLine): Double = when (line) {
+                AnchorLine.Start -> 0.0
+                AnchorLine.Center -> parentExtent / 2
+                AnchorLine.End -> parentExtent
+            }
+            return when {
+                start != null && end != null -> {
+                    val startPosition = lineCoordinate(start) + marginStart
+                    val extent = max(0.0, lineCoordinate(end) - marginEnd - startPosition)
+                    AnchoredAxis(extent) { startPosition }
+                }
+                start != null -> {
+                    val startPosition = lineCoordinate(start) + marginStart
+                    AnchoredAxis(null) { startPosition }
+                }
+                end != null -> {
+                    val endPosition = lineCoordinate(end) - marginEnd
+                    AnchoredAxis(null) { childExtent -> endPosition - childExtent }
+                }
+                centered -> AnchoredAxis(null) { childExtent -> (parentExtent - childExtent) / 2 }
+                else -> null
+            }
+        }
+    }
+
+    /**
+     * This child's anchors against the parent from its `anchors` MapVal,
+     * or null when it declares none that resolve here. `fill` expands to
+     * all four edges (an explicit edge anchor still wins over the fill
+     * edge it replaces) and `centerIn` to both center lines; edge anchors
+     * win over a center line on the same axis.
+     */
+    private fun UiNode.parentAnchors(): ParentAnchors? {
+        val entries = props.map("anchors") ?: return null
+        fun target(key: String): String? = (entries[key] as? PropValue.Str)?.value?.trim()
+        val fill = target("fill") == "parent"
+        val centerIn = target("centerIn") == "parent"
+        val left = edgeLine(target("left"), horizontal = true, startSide = true)
+            ?: if (fill) AnchorLine.Start else null
+        val right = edgeLine(target("right"), horizontal = true, startSide = false)
+            ?: if (fill) AnchorLine.End else null
+        val top = edgeLine(target("top"), horizontal = false, startSide = true)
+            ?: if (fill) AnchorLine.Start else null
+        val bottom = edgeLine(target("bottom"), horizontal = false, startSide = false)
+            ?: if (fill) AnchorLine.End else null
+        val horizontalCenter = centerIn ||
+            target("horizontalCenter") in setOf("parent", "parent.horizontalCenter")
+        val verticalCenter = centerIn ||
+            target("verticalCenter") in setOf("parent", "parent.verticalCenter")
+        if (left == null &&
+            right == null &&
+            top == null &&
+            bottom == null &&
+            !horizontalCenter &&
+            !verticalCenter
+        ) {
+            return null
+        }
+        return ParentAnchors(left, right, top, bottom, horizontalCenter, verticalCenter)
+    }
+
+    /**
+     * The parent line an edge anchor attaches to: bare `parent` means the
+     * matching parent edge, `parent.left`/`right`/`top`/`bottom` that
+     * edge, the parent center line for the axis. Anything else (sibling
+     * targets, the other axis's lines) does not resolve here.
+     */
+    private fun edgeLine(target: String?, horizontal: Boolean, startSide: Boolean): AnchorLine? = when (target) {
+        null -> null
+        "parent" -> if (startSide) AnchorLine.Start else AnchorLine.End
+        "parent.left" -> if (horizontal) AnchorLine.Start else null
+        "parent.right" -> if (horizontal) AnchorLine.End else null
+        "parent.top" -> if (horizontal) null else AnchorLine.Start
+        "parent.bottom" -> if (horizontal) null else AnchorLine.End
+        "parent.horizontalCenter" -> if (horizontal) AnchorLine.Center else null
+        "parent.verticalCenter" -> if (horizontal) null else AnchorLine.Center
+        else -> null
+    }
+
+    /**
+     * Anchor margins from the `anchors` MapVal (`margins` for all sides,
+     * per-side keys winning), or null when the map declares none. The QML
+     * frontend also folds these into style margin; when the map declares
+     * them they are the complete declaration and are used once, not added
+     * to the style margin. Negative margins are kept, as QML allows them.
+     */
+    private fun UiNode.anchorMargins(scope: MeasureScope): Insets? {
+        val entries = props.map("anchors") ?: return null
+        fun margin(key: String): Double? = when (val value = entries[key]) {
+            is PropValue.Num -> value.value
+            is PropValue.Dim -> value.toDp(scope.density, scope.fontScale)
+            else -> null
+        }
+        val all = margin("margins")
+        val left = margin("leftMargin")
+        val top = margin("topMargin")
+        val right = margin("rightMargin")
+        val bottom = margin("bottomMargin")
+        if (all == null && left == null && top == null && right == null && bottom == null) return null
+        return Insets(
+            left = left ?: all ?: 0.0,
+            top = top ?: all ?: 0.0,
+            right = right ?: all ?: 0.0,
+            bottom = bottom ?: all ?: 0.0,
+        )
     }
 
     /**
@@ -522,15 +762,29 @@ public object GridLayout : LayoutStrategy {
             val cellWidth = columnWidth * cell.columnSpan + columnGap * (cell.columnSpan - 1)
             val available = max(0.0, cellWidth - cell.node.marginInsets.horizontal)
             // Grid items stretch to their cell width by default (CSS grid
-            // behavior); alignSelf start/center/end opts into intrinsic width.
-            when (cell.node.propEnum("alignSelf")) {
+            // behavior); alignSelf start/center/end opts into intrinsic
+            // width, as does the horizontal component of QML
+            // Layout.alignment (GridLayout) when no alignSelf is declared.
+            // A Fixed width survives the stretch cell either way: the
+            // engine caps it by the cell maximum without inflating it to
+            // the cell minimum.
+            val cellAlign = when (cell.node.propEnum("alignSelf")) {
+                "start", "center", "end" -> cell.node.propEnum("alignSelf")
+                else -> when (cell.node.layoutAlignmentAxes()?.first) {
+                    CrossAlignment.Start -> "start"
+                    CrossAlignment.Center -> "center"
+                    CrossAlignment.End -> "end"
+                    else -> null
+                }
+            }
+            when (cellAlign) {
                 "start", "center", "end" -> {
                     cell.measured = scope.measure(
                         cell.node,
                         Constraints(maxWidth = available, maxHeight = constraints.maxHeight),
                     )
                     val slack = max(0.0, available - cell.measured.size.width)
-                    cell.xOffsetInCell = when (cell.node.propEnum("alignSelf")) {
+                    cell.xOffsetInCell = when (cellAlign) {
                         "center" -> slack / 2
                         "end" -> slack
                         else -> 0.0
