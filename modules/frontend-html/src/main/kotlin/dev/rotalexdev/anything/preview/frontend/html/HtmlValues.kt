@@ -164,5 +164,3 @@ internal fun parseAlpha(text: String?): Int? {
     } ?: return null
     return (fraction.coerceIn(0.0, 1.0) * 255.0).roundToInt()
 }
-
-/** Opacity: a 0–1 number or a percentage, clamped to the IR alpha range. */

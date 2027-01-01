@@ -3,6 +3,7 @@ package dev.rotalexdev.anything.preview.frontend.html
 import dev.rotalexdev.anything.preview.unified.ir.PropValue
 import dev.rotalexdev.anything.preview.unified.ir.SizeSpec
 
+/** `width`/`height` attributes: pixels, or a percentage of the parent. */
 internal fun applyDimensionAttributes(draft: NodeDraft) {
     draft.element.attrValue("width")?.let { draft.attrWidth = dimensionSpec(it) }
     draft.element.attrValue("height")?.let { draft.attrHeight = dimensionSpec(it) }

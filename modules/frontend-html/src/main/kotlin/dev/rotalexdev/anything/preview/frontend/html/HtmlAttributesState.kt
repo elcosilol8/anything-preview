@@ -122,5 +122,3 @@ internal fun HtmlConverter.applyInputSpecific(draft: NodeDraft) {
 
 internal fun MutableMap<String, PropValue>.numberOr(key: String, fallback: Double): Double =
     (this[key] as? PropValue.Num)?.value ?: fallback
-
-/** `width`/`height` attributes: pixels, or a percentage of the parent. */

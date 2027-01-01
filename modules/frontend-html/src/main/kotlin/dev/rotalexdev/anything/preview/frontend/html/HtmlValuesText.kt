@@ -2,6 +2,7 @@ package dev.rotalexdev.anything.preview.frontend.html
 
 import kotlin.math.roundToInt
 
+/** Opacity: a 0–1 number or a percentage, clamped to the IR alpha range. */
 internal fun parseCssOpacity(value: String): Float? {
     val text = value.trim()
     val fraction = if (text.endsWith("%")) {
