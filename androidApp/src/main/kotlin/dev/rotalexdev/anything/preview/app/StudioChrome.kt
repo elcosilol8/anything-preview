@@ -144,19 +144,28 @@ public fun StudioTopBar(
                     DropdownMenuItem(
                         text = { Text("Configuración") },
                         leadingIcon = { Icon(Icons.Filled.Settings, contentDescription = null) },
-                        onClick = { menuOpen = false; onOpenSettings() },
+                        onClick = {
+                            menuOpen = false
+                            onOpenSettings()
+                        },
                     )
                     DropdownMenuItem(
                         text = { Text("Acerca de") },
                         leadingIcon = { Icon(Icons.Filled.Info, contentDescription = null) },
-                        onClick = { menuOpen = false; onOpenAbout() },
+                        onClick = {
+                            menuOpen = false
+                            onOpenAbout()
+                        },
                     )
                     DropdownMenuItem(
                         text = { Text("Licencias") },
                         leadingIcon = {
                             Icon(Icons.AutoMirrored.Filled.List, contentDescription = null)
                         },
-                        onClick = { menuOpen = false; onOpenLicenses() },
+                        onClick = {
+                            menuOpen = false
+                            onOpenLicenses()
+                        },
                     )
                 }
             }
