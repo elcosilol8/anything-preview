@@ -221,18 +221,30 @@ public class DeterministicTextMeasurer : TextMeasurer {
             out += ""
             return
         }
+        // A space-only run is a real advance (the collapsed space
+        // between inline boxes), not an empty line: keep it whole so
+        // its measured width moves the next box.
+        if (paragraph.all { it == ' ' }) {
+            out += paragraph
+            return
+        }
+        // Leading spaces belong to the run fragment (` y` after a
+        // strong run); word splitting would drop them, so they are
+        // re-attached to the first wrapped line below.
+        val leading = paragraph.takeWhile { it == ' ' }
+        val lines = mutableListOf<String>()
         var line = StringBuilder()
         fun flush() {
-            out += line.toString()
+            lines += line.toString()
             line = StringBuilder()
         }
-        for (word in paragraph.split(' ')) {
+        for (word in paragraph.trimStart(' ').split(' ')) {
             var remaining = word
             // Hard-break words wider than a whole line.
             while (remaining.isNotEmpty() && lineWidth(remaining, paint) > maxWidth) {
                 if (line.isNotEmpty()) flush()
                 val cut = fittingPrefix(remaining, paint, maxWidth)
-                out += remaining.take(cut)
+                lines += remaining.take(cut)
                 remaining = remaining.drop(cut)
             }
             when {
@@ -246,6 +258,8 @@ public class DeterministicTextMeasurer : TextMeasurer {
             }
         }
         flush()
+        if (leading.isNotEmpty()) lines[0] = leading + lines[0]
+        out += lines
     }
 
     /** Longest prefix of [word] fitting [maxWidth]; at least one glyph. */

@@ -268,6 +268,15 @@ internal class HtmlConverter(
         val children = mutableListOf<UiNode>()
         var index = 0
         var listIndex = 0
+        // A whitespace-only run materializes as a space node only inside
+        // a text flow: the parent carries direct text and the space sits
+        // between text-level inline elements. In element-only containers
+        // (form controls, replaced boxes, link lists) formatting
+        // whitespace is not an IR node, and flex/grid containers drop
+        // whitespace-only sequences like CSS does.
+        val display = (draft.props["display"] as? PropValue.Str)?.value
+        val textFlow = display !in FLEX_GRID_DISPLAYS &&
+            element.children.any { it is HtmlText && collapseWhitespace(it.text).isNotEmpty() }
         for ((position, child) in element.children.withIndex()) {
             when (child) {
                 is HtmlText -> textNode(
@@ -276,6 +285,9 @@ internal class HtmlConverter(
                     inherited,
                     spaceBefore = isInlineSibling(element.children.getOrNull(position - 1)),
                     spaceAfter = isInlineSibling(element.children.getOrNull(position + 1)),
+                    standaloneSpace = textFlow &&
+                        isTextInlineSibling(element.children.getOrNull(position - 1)) &&
+                        isTextInlineSibling(element.children.getOrNull(position + 1)),
                 )?.let { children += it }
                 is HtmlElement -> {
                     // Path indexes count elements only, so whitespace text
@@ -393,11 +405,18 @@ internal class HtmlConverter(
     private fun isInlineSibling(sibling: HtmlNode?): Boolean =
         sibling is HtmlElement && sibling.tag in INLINE_LEVEL_TAGS && sibling.tag != "br"
 
+    /** True when [sibling] is a text-level inline element (not a control/replaced box). */
+    private fun isTextInlineSibling(sibling: HtmlNode?): Boolean =
+        sibling is HtmlElement && sibling.tag in INLINE_TAGS && sibling.tag != "wbr"
+
     /**
      * One text run as an inline-level text node. Whitespace collapses
-     * like CSS, but a single space survives where it separates inline
-     * content (`<span>a</span> <span>b</span>`, `Hola <strong>x</strong>`);
-     * whitespace at block boundaries still drops.
+     * like CSS: a run with text keeps one leading/trailing space where
+     * it separates inline content (`Hola <strong>x</strong>`), and a
+     * whitespace-only run becomes a single space node only when
+     * [standaloneSpace] says it sits inside a text flow between
+     * text-level inline elements; formatting whitespace between block
+     * or control content drops instead of polluting the node list.
      */
     private fun textNode(
         text: HtmlText,
@@ -405,10 +424,11 @@ internal class HtmlConverter(
         inherited: InheritedStyle,
         spaceBefore: Boolean = false,
         spaceAfter: Boolean = false,
+        standaloneSpace: Boolean = false,
     ): UiNode? {
         val collapsed = collapseWhitespace(text.text)
         val spaced = when {
-            collapsed.isEmpty() -> if (spaceBefore && spaceAfter) " " else return null
+            collapsed.isEmpty() -> if (standaloneSpace) " " else return null
             else -> buildString {
                 if (spaceBefore && text.text.first().isWhitespace()) append(' ')
                 append(collapsed)

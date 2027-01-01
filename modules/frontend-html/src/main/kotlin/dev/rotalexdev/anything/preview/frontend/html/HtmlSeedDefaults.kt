@@ -57,6 +57,12 @@ private fun seedDisplayDefaults(draft: NodeDraft) {
     if (tag in INLINE_LEVEL_TAGS || customElement) {
         draft.props.putIfAbsent("inline", PropValue.Bool(true))
         draft.props.putIfAbsent("alignSelf", PropValue.Str("start"))
+    } else if (tag in ELEMENT_KINDS) {
+        // Known block-level tags declare it explicitly: several map to
+        // the shared text kind (`p`, headings, `dt`), whose kind alone
+        // would read as inline-level to the inline-flow strategy and
+        // pack a paragraph into the surrounding line box.
+        draft.props.putIfAbsent("inline", PropValue.Bool(false))
     }
     if (tag == "br") draft.props.putIfAbsent("lineBreak", PropValue.Bool(true))
     when (tag) {
