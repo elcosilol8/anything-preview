@@ -335,12 +335,7 @@ class OracleDifferentialTest {
         }
     }
 
-    private fun collectViewBounds(
-        view: View,
-        offsetX: Int,
-        offsetY: Int,
-        into: MutableMap<String, Bounds>,
-    ) {
+    private fun collectViewBounds(view: View, offsetX: Int, offsetY: Int, into: MutableMap<String, Bounds>) {
         val left = offsetX + view.left
         val top = offsetY + view.top
         (view.tag as? String)?.let { tag ->
@@ -390,8 +385,10 @@ class OracleDifferentialTest {
 
     private fun subjectBoundsPx(root: UiNode, tag: String, oracleDensity: Double): Bounds {
         val node = root.findByTestTag(tag)
-            ?: error("subject tree has no node tagged $tag; tags=" +
-                root.walk().mapNotNull { it.semantics.testTag }.toList())
+            ?: error(
+                "subject tree has no node tagged $tag; tags=" +
+                    root.walk().mapNotNull { it.semantics.testTag }.toList(),
+            )
         val bounds = node.bounds
             ?: error("subject node $tag has no laid-out bounds (unknown degrades, never invented)")
         return Bounds(
@@ -487,8 +484,7 @@ class OracleDifferentialTest {
         println(report)
     }
 
-    private fun format(bounds: Bounds): String =
-        "[x=${bounds.x} y=${bounds.y} w=${bounds.width} h=${bounds.height}]"
+    private fun format(bounds: Bounds): String = "[x=${bounds.x} y=${bounds.y} w=${bounds.width} h=${bounds.height}]"
 
     private companion object {
         const val VIEWPORT_WIDTH_DP: Double = 412.0

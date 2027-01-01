@@ -261,8 +261,7 @@ class HtmlFrontendTest {
             )
             assertEquals(true, saved.root.findById("save")?.props?.bool("clicked"))
             val summaryAction = saved.root.actionIds().first {
-                it.startsWith("click@") &&
-                    it.contains("summary") ||
+                (it.startsWith("click@") && it.contains("summary")) ||
                     it == "click@0.4.0"
             }
             val opened = success(session.dispatch(summaryAction))
