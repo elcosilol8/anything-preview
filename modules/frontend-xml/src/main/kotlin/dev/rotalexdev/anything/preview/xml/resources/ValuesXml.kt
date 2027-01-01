@@ -156,15 +156,15 @@ public object ValuesXml {
             .map { it.trim() }.filter { it.isNotEmpty() }
             .mapNotNull { token ->
                 when (token) {
-                    "reference" -> AttrFormat.REFERENCE;
+                    "reference" -> AttrFormat.REFERENCE
                     "color" -> AttrFormat.COLOR
-                    "boolean" -> AttrFormat.BOOLEAN;
+                    "boolean" -> AttrFormat.BOOLEAN
                     "dimension" -> AttrFormat.DIMENSION
-                    "float" -> AttrFormat.FLOAT;
+                    "float" -> AttrFormat.FLOAT
                     "integer" -> AttrFormat.INTEGER
-                    "fraction" -> AttrFormat.FRACTION;
+                    "fraction" -> AttrFormat.FRACTION
                     "string" -> AttrFormat.STRING
-                    "enum" -> AttrFormat.ENUM;
+                    "enum" -> AttrFormat.ENUM
                     "flags" -> AttrFormat.FLAGS
                     else -> null
                 }

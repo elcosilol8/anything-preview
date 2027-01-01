@@ -88,8 +88,10 @@ public class ComposeAdapter(
         decl.kind == DeclKind.PROPERTY && decl.receiver.substringAfterLast('.') == "Modifier" ->
             ApiRole.MODIFIER
         decl.kind == DeclKind.PROPERTY && decl.hasAnnotation("Composable") -> ApiRole.TOKEN
-        decl.kind == DeclKind.CLASS || decl.kind == DeclKind.INTERFACE ||
-            decl.kind == DeclKind.OBJECT || decl.kind == DeclKind.ENUM -> ApiRole.TOKEN
+        decl.kind == DeclKind.CLASS ||
+            decl.kind == DeclKind.INTERFACE ||
+            decl.kind == DeclKind.OBJECT ||
+            decl.kind == DeclKind.ENUM -> ApiRole.TOKEN
         decl.kind == DeclKind.ENUM_ENTRY -> ApiRole.TOKEN
         else -> ApiRole.IGNORE
     }
@@ -124,8 +126,10 @@ public class AndroidXmlAdapter(
                 else -> ApiRole.IGNORE
             }
         }
-        if (decl.kind == DeclKind.FUNCTION && decl.owner.isNotEmpty() &&
-            decl.name.startsWith("set") && decl.name.length > 3
+        if (decl.kind == DeclKind.FUNCTION &&
+            decl.owner.isNotEmpty() &&
+            decl.name.startsWith("set") &&
+            decl.name.length > 3
         ) {
             return ApiRole.PROPERTY
         }

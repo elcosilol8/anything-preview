@@ -108,7 +108,8 @@ public object ClassFileExtractor {
             val members = (fields + methods).filterNot { decl ->
                 // Synthetics are compiler plumbing, not API: $default, access$,
                 // lambda bodies, bridges' targets keep the real declaration.
-                decl.name.contains('$') || "synthetic" in decl.modifiers ||
+                decl.name.contains('$') ||
+                    "synthetic" in decl.modifiers ||
                     "bridge" in decl.modifiers
             }
             return Result(listOf(typeDecl) + members, isKotlin)
@@ -285,13 +286,13 @@ public object ClassFileExtractor {
         }
         if (i >= descriptor.length) return ApiType.UNKNOWN to i
         val base = when (descriptor[i]) {
-            'B' -> "Byte";
-            'C' -> "Char";
-            'D' -> "Double";
+            'B' -> "Byte"
+            'C' -> "Char"
+            'D' -> "Double"
             'F' -> "Float"
-            'I' -> "Int";
-            'J' -> "Long";
-            'S' -> "Short";
+            'I' -> "Int"
+            'J' -> "Long"
+            'S' -> "Short"
             'Z' -> "Boolean"
             'V' -> "Unit"
             'L' -> {

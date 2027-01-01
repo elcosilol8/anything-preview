@@ -148,10 +148,10 @@ public object SpanXml {
                 if (semi in (i + 1)..(i + 12)) {
                     val body = raw.substring(i + 1, semi)
                     val decoded: Char? = when (body) {
-                        "amp" -> '&';
-                        "lt" -> '<';
-                        "gt" -> '>';
-                        "quot" -> '"';
+                        "amp" -> '&'
+                        "lt" -> '<'
+                        "gt" -> '>'
+                        "quot" -> '"'
                         "apos" -> '\''
                         else -> when {
                             body.startsWith("#x") || body.startsWith("#X") ->

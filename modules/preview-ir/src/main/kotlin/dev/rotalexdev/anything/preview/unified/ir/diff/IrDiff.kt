@@ -88,15 +88,21 @@ public class HeaderChanges(
     public val actionsChanged: Boolean,
 ) {
     public val isEmpty: Boolean
-        get() = !idChanged && changedPropKeys.isEmpty() && addedPropKeys.isEmpty() &&
-            removedPropKeys.isEmpty() && !styleChanged && !semanticsChanged && !actionsChanged
+        get() = !idChanged &&
+            changedPropKeys.isEmpty() &&
+            addedPropKeys.isEmpty() &&
+            removedPropKeys.isEmpty() &&
+            !styleChanged &&
+            !semanticsChanged &&
+            !actionsChanged
 
     /** Coarsest dirty kind this header edit alone implies, null when empty. */
     public val dirtyKind: DirtyKind?
         get() = when {
             layoutStyleChanged || (changedPropKeys + addedPropKeys + removedPropKeys).any { it in LAYOUT_PROP_KEYS } ->
                 DirtyKind.LAYOUT
-            paintStyleChanged || idChanged ||
+            paintStyleChanged ||
+                idChanged ||
                 (changedPropKeys + addedPropKeys + removedPropKeys).isNotEmpty() -> DirtyKind.PAINT
             semanticsChanged || actionsChanged -> DirtyKind.SEMANTICS
             else -> null
@@ -271,8 +277,10 @@ private class DiffContext(private val hasher: SubtreeHasher) {
         val oldProps = old.props.asMap()
         val newProps = new.props.asMap()
         val layoutStyleChanged =
-            old.style.padding != new.style.padding || old.style.margin != new.style.margin ||
-                old.style.width != new.style.width || old.style.height != new.style.height ||
+            old.style.padding != new.style.padding ||
+                old.style.margin != new.style.margin ||
+                old.style.width != new.style.width ||
+                old.style.height != new.style.height ||
                 old.style.weight != new.style.weight
         val paintStyleChanged =
             old.style.background != new.style.background ||

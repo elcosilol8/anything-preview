@@ -262,7 +262,9 @@ internal class XamlXmlParser(
         return if (pos == start) null else source.substring(start, pos)
     }
 
-    private fun isNameChar(char: Char, first: Boolean): Boolean = char.isLetter() || char == '_' || char == ':' ||
+    private fun isNameChar(char: Char, first: Boolean): Boolean = char.isLetter() ||
+        char == '_' ||
+        char == ':' ||
         (!first && (char.isDigit() || char == '-' || char == '.'))
 
     private fun skipWhitespace() {

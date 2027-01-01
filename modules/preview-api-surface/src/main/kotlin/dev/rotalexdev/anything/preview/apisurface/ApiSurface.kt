@@ -79,7 +79,7 @@ public data class ApiType(public val raw: String) {
             var end = -1
             for (i in start until raw.length) {
                 when (raw[i]) {
-                    '<' -> depth++;
+                    '<' -> depth++
                     '>' -> {
                         depth--
                         if (depth == 0) {
@@ -308,8 +308,11 @@ public data class SurfaceDiff(
     public val removedAttributes: List<ApiAttribute>,
 ) {
     public val isEmpty: Boolean
-        get() = added.isEmpty() && removed.isEmpty() && changed.isEmpty() &&
-            addedAttributes.isEmpty() && removedAttributes.isEmpty()
+        get() = added.isEmpty() &&
+            removed.isEmpty() &&
+            changed.isEmpty() &&
+            addedAttributes.isEmpty() &&
+            removedAttributes.isEmpty()
 }
 
 public fun ApiSurface.diffTo(newer: ApiSurface): SurfaceDiff {
@@ -318,8 +321,10 @@ public fun ApiSurface.diffTo(newer: ApiSurface): SurfaceDiff {
     val changed = ArrayList<Pair<ApiDeclaration, ApiDeclaration>>()
     for ((id, old) in oldById) {
         val new = newById[id] ?: continue
-        if (old.params != new.params || old.deprecation != new.deprecation ||
-            old.annotations != new.annotations || old.returnType != new.returnType
+        if (old.params != new.params ||
+            old.deprecation != new.deprecation ||
+            old.annotations != new.annotations ||
+            old.returnType != new.returnType
         ) {
             changed += old to new
         }

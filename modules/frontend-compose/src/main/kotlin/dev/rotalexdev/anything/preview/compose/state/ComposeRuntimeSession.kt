@@ -180,7 +180,8 @@ public class ComposeRuntimeSession(
         }
         val chosen = when {
             previewName != null -> discovery.previews.firstOrNull {
-                it.displayName == previewName || it.functionName == previewName ||
+                it.displayName == previewName ||
+                    it.functionName == previewName ||
                     it.id == previewName
             }
             else -> discovery.previews.firstOrNull()

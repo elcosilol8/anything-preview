@@ -241,7 +241,8 @@ public object ArtifactExtractor {
             lower.endsWith(".kt") || lower.endsWith(".kts") -> EntryKind.KOTLIN_SOURCE
             lower.endsWith(".java") -> EntryKind.JAVA_SOURCE
             lower.endsWith(".class") -> EntryKind.CLASS_FILE
-            file == "attrs.xml" || (file.contains("attrs") && lower.endsWith(".xml")) ||
+            file == "attrs.xml" ||
+                (file.contains("attrs") && lower.endsWith(".xml")) ||
                 (lower.contains("res/values") && lower.endsWith(".xml")) -> EntryKind.ATTRS_XML
             lower.endsWith(".css") -> EntryKind.CSS
             lower.endsWith(".html") || lower.endsWith(".htm") -> EntryKind.HTML

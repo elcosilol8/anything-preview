@@ -243,7 +243,8 @@ internal class QmlParser(source: String, sourceName: String?, private val budget
             first == '"' || first == '\'' || first == '`' ->
                 QmlValue.Str(scanner.readString(), scanner.spanFrom(start))
 
-            first.isDigit() || (first == '.' && scanner.peek(1)?.isDigit() == true) ||
+            first.isDigit() ||
+                (first == '.' && scanner.peek(1)?.isDigit() == true) ||
                 (first == '-' && scanner.peek(1)?.isDigit() == true) -> readNumber(start)
 
             first == '(' -> QmlValue.Expression(scanner.captureBalanced(), scanner.spanFrom(start))
@@ -381,7 +382,9 @@ internal class QmlParser(source: String, sourceName: String?, private val budget
             val char = scanner.peek() ?: break
             val previous = scanner.source.getOrNull(scanner.pos - 1)
             val exponentSign = (char == '+' || char == '-') && (previous == 'e' || previous == 'E')
-            val numberChar = char.isDigit() || char in ".eE" || exponentSign ||
+            val numberChar = char.isDigit() ||
+                char in ".eE" ||
+                exponentSign ||
                 (char == '-' && scanner.pos == start.pos)
             if (numberChar) scanner.advance() else break
         }

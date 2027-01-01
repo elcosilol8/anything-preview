@@ -296,12 +296,11 @@ public object InlineFlowLayout : LayoutStrategy {
     private fun loose(constraints: Constraints): Constraints =
         Constraints(maxWidth = constraints.maxWidth, maxHeight = constraints.maxHeight)
 
-    private fun remainingWidth(constraints: Constraints, lineWidth: Double): Double =
-        if (constraints.hasBoundedWidth) {
-            max(0.0, constraints.maxWidth - lineWidth)
-        } else {
-            Double.POSITIVE_INFINITY
-        }
+    private fun remainingWidth(constraints: Constraints, lineWidth: Double): Double = if (constraints.hasBoundedWidth) {
+        max(0.0, constraints.maxWidth - lineWidth)
+    } else {
+        Double.POSITIVE_INFINITY
+    }
 
     /** One line of [child]'s own text, padding included. */
     private fun singleLineHeight(child: UiNode): Double =
@@ -358,12 +357,11 @@ public object InlineFlowLayout : LayoutStrategy {
         propBool("lineBreak") == true || (kind == NodeKinds.Spacer && propString("sourceKind") == "br")
 
     /** Plain text that may wrap word by word instead of moving whole. */
-    private fun UiNode.isBreakableText(): Boolean =
-        kind == NodeKinds.Text &&
-            children.isEmpty() &&
-            !textContent().isNullOrEmpty() &&
-            propEnum("display") != "inlineblock" &&
-            (style.width == null || style.width == SizeSpec.Wrap)
+    private fun UiNode.isBreakableText(): Boolean = kind == NodeKinds.Text &&
+        children.isEmpty() &&
+        !textContent().isNullOrEmpty() &&
+        propEnum("display") != "inlineblock" &&
+        (style.width == null || style.width == SizeSpec.Wrap)
 
     private fun UiNode.verticalAlign(): String = propEnum("verticalAlign") ?: "baseline"
 

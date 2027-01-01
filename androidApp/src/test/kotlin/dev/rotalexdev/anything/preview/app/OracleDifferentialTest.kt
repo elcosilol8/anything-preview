@@ -660,8 +660,7 @@ class OracleDifferentialTest {
         }
     }
 
-    private fun dpPx(context: Context, dp: Int): Int =
-        (dp * context.resources.displayMetrics.density).roundToInt()
+    private fun dpPx(context: Context, dp: Int): Int = (dp * context.resources.displayMetrics.density).roundToInt()
 
     /** Inflates a compiled layout resource with the framework inflater. */
     private fun inflateOracleLayout(context: Context, layoutId: Int): View =

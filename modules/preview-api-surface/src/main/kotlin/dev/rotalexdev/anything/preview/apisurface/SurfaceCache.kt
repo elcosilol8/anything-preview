@@ -36,7 +36,8 @@ public class SurfaceCache(private val directory: File? = null, private val maxMe
         } catch (e: Exception) {
             null
         }
-        if (decoded == null || decoded.artifact.hash != hash ||
+        if (decoded == null ||
+            decoded.artifact.hash != hash ||
             decoded.extractorVersion != ApiSurface.EXTRACTOR_VERSION
         ) {
             file.delete()
@@ -259,9 +260,9 @@ public object SurfaceCodec {
         while (i < value.length) {
             if (value[i] == '\\' && i + 1 < value.length) {
                 when (value[i + 1]) {
-                    't' -> sb.append('\t');
+                    't' -> sb.append('\t')
                     'n' -> sb.append('\n')
-                    'r' -> sb.append('\r');
+                    'r' -> sb.append('\r')
                     '\\' -> sb.append('\\')
                     else -> {
                         sb.append(value[i])

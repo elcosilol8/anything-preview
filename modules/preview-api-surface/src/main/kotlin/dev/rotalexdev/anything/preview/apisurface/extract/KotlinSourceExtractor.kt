@@ -122,7 +122,9 @@ public object KotlinSourceExtractor {
                             pendingModifiers += word
                             i = wordEnd
                         }
-                        word == "class" || word == "interface" || word == "object" ||
+                        word == "class" ||
+                            word == "interface" ||
+                            word == "object" ||
                             (word == "enum") -> {
                             val parsed = parseType(
                                 source, masked, i, word, pkg, owner(),
@@ -256,7 +258,8 @@ public object KotlinSourceExtractor {
         var i = skipWs(masked, at + 1)
         // use-site target: @get:JvmName, @file:JvmName
         val firstEnd = readIdent(masked, i)
-        if (firstEnd < masked.length && masked[firstEnd] == ':' &&
+        if (firstEnd < masked.length &&
+            masked[firstEnd] == ':' &&
             masked.substring(i, firstEnd) in
             setOf("get", "set", "field", "file", "param", "property", "receiver", "delegate", "setparam")
         ) {
@@ -512,7 +515,9 @@ public object KotlinSourceExtractor {
                     val wEnd = readIdent(masked, next)
                     val w = masked.substring(next, wEnd)
                     if (w in setOf("fun", "val", "var", "class", "interface", "object", "typealias", "enum") ||
-                        w in MODIFIERS || masked[next] == '@' || masked[next] == '}'
+                        w in MODIFIERS ||
+                        masked[next] == '@' ||
+                        masked[next] == '}'
                     ) {
                         return -1
                     }
@@ -546,7 +551,8 @@ public object KotlinSourceExtractor {
             }
             val nameEnd = readIdent(masked, i)
             val name = masked.substring(i, nameEnd).trim('`')
-            if (name.isEmpty() || name in MODIFIERS ||
+            if (name.isEmpty() ||
+                name in MODIFIERS ||
                 name in setOf("fun", "val", "var", "class", "object", "constructor", "init", "companion")
             ) {
                 return i

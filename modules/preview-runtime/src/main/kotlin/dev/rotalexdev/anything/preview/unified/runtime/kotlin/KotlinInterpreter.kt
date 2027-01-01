@@ -1,6 +1,5 @@
 package dev.rotalexdev.anything.preview.unified.runtime.kotlin
 
-import dev.rotalexdev.anything.preview.unified.runtime.state.MutableState
 import kotlin.math.abs
 import kotlin.math.ceil
 import kotlin.math.floor
@@ -343,7 +342,8 @@ public class KotlinInterpreter(
         when (target) {
             is KName -> {
                 val receiver = env.lookup("this") as? KValue.KInstance
-                if (receiver != null && target.name in receiver.fields &&
+                if (receiver != null &&
+                    target.name in receiver.fields &&
                     env.lookupEntry(target.name) == null
                 ) {
                     receiver.fields[target.name] = value
@@ -613,23 +613,24 @@ public class KotlinInterpreter(
         }
         for (branch in expr.branches) {
             val conditions = branch.conditions
-            val matches = conditions == null || conditions.any { condition ->
-                when (condition) {
-                    is KWhenCondition.Value -> {
-                        val value = eval(condition.expr, branchEnv)
-                        if (subject == null) value.truthy() else valuesEqual(subject, value)
-                    }
-                    is KWhenCondition.IsType -> {
-                        val result = subject != null && isInstanceOf(subject, condition.typeName)
-                        if (condition.negated) !result else result
-                    }
-                    is KWhenCondition.InRange -> {
-                        val container = eval(condition.expr, branchEnv)
-                        val result = subject != null && containsValue(container, subject, expr.pos)
-                        if (condition.negated) !result else result
+            val matches = conditions == null ||
+                conditions.any { condition ->
+                    when (condition) {
+                        is KWhenCondition.Value -> {
+                            val value = eval(condition.expr, branchEnv)
+                            if (subject == null) value.truthy() else valuesEqual(subject, value)
+                        }
+                        is KWhenCondition.IsType -> {
+                            val result = subject != null && isInstanceOf(subject, condition.typeName)
+                            if (condition.negated) !result else result
+                        }
+                        is KWhenCondition.InRange -> {
+                            val container = eval(condition.expr, branchEnv)
+                            val result = subject != null && containsValue(container, subject, expr.pos)
+                            if (condition.negated) !result else result
+                        }
                     }
                 }
-            }
             if (matches) return executeBlock(branch.body, branchEnv.child())
         }
         return KValue.KUnit
@@ -654,7 +655,8 @@ public class KotlinInterpreter(
             "Unit" -> value == KValue.KUnit
             else -> when (value) {
                 is KValue.KInstance ->
-                    value.className == simple || simple in value.supertypes ||
+                    value.className == simple ||
+                        simple in value.supertypes ||
                         supertypeClosure(value.className).contains(simple)
                 is KValue.KHostObject ->
                     value.hostType == simple ||
@@ -699,7 +701,8 @@ public class KotlinInterpreter(
             return executeBlock(expr.body, env.child())
         } catch (thrown: KThrowSignal) {
             for (catch in expr.catches) {
-                if (catch.typeName == null || isInstanceOf(thrown.value, catch.typeName) ||
+                if (catch.typeName == null ||
+                    isInstanceOf(thrown.value, catch.typeName) ||
                     catch.typeName.substringAfterLast('.') in
                     setOf("Exception", "Throwable", "RuntimeException")
                 ) {

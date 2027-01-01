@@ -92,10 +92,10 @@ public fun lineOf(text: String, offset: Int): Int {
 public fun matchingBracket(text: String, open: Int): Int {
     val openCh = text[open]
     val closeCh = when (openCh) {
-        '(' -> ')';
-        '{' -> '}';
-        '[' -> ']';
-        '<' -> '>';
+        '(' -> ')'
+        '{' -> '}'
+        '[' -> ']'
+        '<' -> '>'
         else -> return -1
     }
     var depth = 0

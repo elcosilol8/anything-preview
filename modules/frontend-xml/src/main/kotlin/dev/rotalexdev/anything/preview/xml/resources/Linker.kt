@@ -444,9 +444,9 @@ public class ResourceResolver2(
             )
         }
         val wanted = when (quantity) {
-            0 -> "zero";
-            1 -> "one";
-            2 -> "two";
+            0 -> "zero"
+            1 -> "one"
+            2 -> "two"
             else -> "other"
         }
         val picked = plurals.firstOrNull { it.quantity == wanted }

@@ -716,7 +716,8 @@ public class KotlinParser(private val maxDepth: Int = 400) {
         val pos = current().pos
         // Label: name@
         var label: String? = null
-        if (current().kind == TokKind.Ident && peekAt(1).text == "@" &&
+        if (current().kind == TokKind.Ident &&
+            peekAt(1).text == "@" &&
             current().text !in STATEMENT_KEYWORDS
         ) {
             label = advance().text
@@ -725,9 +726,14 @@ public class KotlinParser(private val maxDepth: Int = 400) {
         }
         return when {
             checkIdent("fun") -> parseFunDecl(annotations, modifiers)
-            checkIdent("class") || checkIdent("interface") || checkIdent("object") ||
-                "data" in modifiers || "sealed" in modifiers || "enum" in modifiers ||
-                "value" in modifiers || "annotation" in modifiers ->
+            checkIdent("class") ||
+                checkIdent("interface") ||
+                checkIdent("object") ||
+                "data" in modifiers ||
+                "sealed" in modifiers ||
+                "enum" in modifiers ||
+                "value" in modifiers ||
+                "annotation" in modifiers ->
                 parseClassDecl(annotations, modifiers)
             checkIdent("val") || checkIdent("var") -> parseValDecl(annotations)
             checkIdent("typealias") -> {
@@ -740,8 +746,10 @@ public class KotlinParser(private val maxDepth: Int = 400) {
             checkIdent("return") -> {
                 advance()
                 val returnLabel = if (matchSymbol("@")) expectIdent("return label").text else null
-                val expr = if (current().kind == TokKind.Newline || checkSymbol(";") ||
-                    checkSymbol("}") || atEof()
+                val expr = if (current().kind == TokKind.Newline ||
+                    checkSymbol(";") ||
+                    checkSymbol("}") ||
+                    atEof()
                 ) {
                     null
                 } else {
@@ -977,7 +985,8 @@ public class KotlinParser(private val maxDepth: Int = 400) {
                     plausible = false
                     break
                 }
-                depthAngle == 1 && t.kind == TokKind.Ident &&
+                depthAngle == 1 &&
+                    t.kind == TokKind.Ident &&
                     t.text !in TYPE_PARAM_KEYWORDS -> names.add(t.text)
             }
             cursor++
@@ -1222,10 +1231,12 @@ public class KotlinParser(private val maxDepth: Int = 400) {
         while (true) {
             skipNewlines()
             when {
-                checkSymbol("->") && (
-                    sb.startsWith("(") || sb.contains(".(") ||
-                        sb.startsWith("suspend")
-                    ) -> {
+                checkSymbol("->") &&
+                    (
+                        sb.startsWith("(") ||
+                            sb.contains(".(") ||
+                            sb.startsWith("suspend")
+                        ) -> {
                     // Function-type tail only after a parenthesised
                     // parameter list; a bare `is String ->` arrow belongs
                     // to the when branch, not the type.

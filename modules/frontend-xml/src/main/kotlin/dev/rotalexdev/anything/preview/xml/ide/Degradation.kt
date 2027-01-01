@@ -55,10 +55,13 @@ public object KnownTags {
     public fun isKnown(tag: String): Boolean {
         val local = tag.substringAfterLast('.')
         // Fully-qualified names of known widgets are known; custom classes are not.
-        return local in ALL && (
-            tag == local || tag.startsWith("android.") ||
-                tag.startsWith("androidx.") || tag.startsWith("com.google.android.material.")
-            )
+        return local in ALL &&
+            (
+                tag == local ||
+                    tag.startsWith("android.") ||
+                    tag.startsWith("androidx.") ||
+                    tag.startsWith("com.google.android.material.")
+                )
     }
 
     /** Closest known tag by edit distance, or null when nothing is close. */

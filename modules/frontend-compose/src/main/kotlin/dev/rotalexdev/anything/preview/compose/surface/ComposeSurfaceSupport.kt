@@ -56,9 +56,10 @@ public fun ApiDeclaration.composeRole(): ComposeDeclarationRole = when {
     parameters.any { SurfaceDerivation.isFunctionType(it.type) } &&
         returnType?.let { SurfaceDerivation.simpleTypeName(it) } == "Unit" &&
         simpleName.endsWith("Effect") -> ComposeDeclarationRole.Effect
-    simpleName.startsWith("animate") || returnType?.let {
-        SurfaceDerivation.simpleTypeName(it)
-    } == "Animatable" -> ComposeDeclarationRole.Animation
+    simpleName.startsWith("animate") ||
+        returnType?.let {
+            SurfaceDerivation.simpleTypeName(it)
+        } == "Animatable" -> ComposeDeclarationRole.Animation
     else -> ComposeDeclarationRole.Other
 }
 
@@ -133,7 +134,8 @@ public class ComposeSurfaceSupport(override val capabilities: RendererCapabiliti
                 }
                 if (declaration.parameters.any {
                         SurfaceDerivation.simpleTypeName(it.type) == "Modifier"
-                    } && !capabilities.appliesModifierChain
+                    } &&
+                    !capabilities.appliesModifierChain
                 ) {
                     extraReasons += "modifier chain cannot be applied by this renderer"
                 }

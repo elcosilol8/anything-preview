@@ -286,10 +286,10 @@ public object DiagnosticJson {
         append('"')
         for (c in value) {
             when (c) {
-                '"' -> append("\\\"");
+                '"' -> append("\\\"")
                 '\\' -> append("\\\\")
-                '\n' -> append("\\n");
-                '\r' -> append("\\r");
+                '\n' -> append("\\n")
+                '\r' -> append("\\r")
                 '\t' -> append("\\t")
                 else -> if (c.code < 0x20) append("\\u%04x".format(c.code)) else append(c)
             }

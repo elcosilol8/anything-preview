@@ -303,7 +303,8 @@ public data class BoundsDiffMetrics(
 
     /** True only when every oracle node exists and is within tolerance. */
     public val passesL1Shape: Boolean
-        get() = sharedPaths.isNotEmpty() && missingInSubject.isEmpty() &&
+        get() = sharedPaths.isNotEmpty() &&
+            missingInSubject.isEmpty() &&
             maxEdgeDeltaPx <= tolerancePx
 }
 
