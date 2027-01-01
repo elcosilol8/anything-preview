@@ -52,8 +52,8 @@ public data class CssPropertyProbe(public val name: String, public val group: St
  * interpreted, not that the property's full value grammar is — other
  * values may still degrade raw with a warning (`calc()`, gradients,
  * multi-value forms the subset truncates). Some supported properties
- * land as typed props the shared renderer does not consume yet
- * (flex-shrink/flex-basis, position/offsets, percentage min/max);
+ * land as typed props the shared renderer consumes (flex-shrink/
+ * flex-basis, position/offsets, percentage min/max, direction);
  * others change geometry here (margin-auto centering, aspect-ratio
  * derivation, box-sizing spec adjustment, order sorting, absolute
  * min/max clamping). Coverage stays UNPROVEN until oracle evidence
@@ -411,4 +411,6 @@ internal val INTERPRETED_CSS_PROPERTIES: Set<String> = setOf(
     "inset-inline-start", "inset-inline-end", "inset-block-start", "inset-block-end",
     "color", "font-family", "font-size", "font-weight", "font-style",
     "line-height", "letter-spacing", "text-align",
+    "text-transform", "white-space", "vertical-align", "object-fit",
+    "text-overflow", "grid-column", "grid-row", "direction",
 )

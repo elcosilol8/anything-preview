@@ -87,7 +87,7 @@ public object InlineFlowLayout : LayoutStrategy {
             lineWidth = 0.0
         }
 
-        for ((index, child) in node.children.withIndex()) {
+        for ((index, child) in node.children.withIndex().filter { !it.value.isOutOfFlow() }) {
             when {
                 child.isLineBreak() -> {
                     line += Item(index, child, scope.measure(child, loose(constraints)))
@@ -123,7 +123,10 @@ public object InlineFlowLayout : LayoutStrategy {
         stretchBlockRows(rows, contentWidth, constraints, scope)
         val width = constraints.constrainWidth(contentWidth)
         val height = rows.sumOf { it.height }
-        return MeasuredNode(node, constraints.constrain(Size(width, height)), placeRows(node, rows, width))
+        val size = constraints.constrain(Size(width, height))
+        val placed = placeRows(node, rows, width) +
+            placeOutOfFlowChildren(node.children.filter { it.isOutOfFlow() }, size, scope)
+        return MeasuredNode(node, size, placed)
     }
 
     /**

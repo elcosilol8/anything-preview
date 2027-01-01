@@ -1,10 +1,13 @@
 package dev.rotalexdev.anything.preview.unified.render
 
+import dev.rotalexdev.anything.preview.unified.ir.DimUnit
 import dev.rotalexdev.anything.preview.unified.ir.Insets
 import dev.rotalexdev.anything.preview.unified.ir.NodeKind
 import dev.rotalexdev.anything.preview.unified.ir.NodeKinds
 import dev.rotalexdev.anything.preview.unified.ir.PropValue
+import dev.rotalexdev.anything.preview.unified.ir.SizeSpec
 import dev.rotalexdev.anything.preview.unified.ir.UiNode
+import kotlin.math.abs
 import kotlin.math.ceil
 import kotlin.math.max
 import kotlin.math.sqrt
@@ -40,7 +43,22 @@ internal fun UiNode.textPaint(defaultColor: Argb, defaultSize: Double = 14.0): T
     )
 }
 
-internal enum class MainArrangement { Start, Center, End, SpaceBetween, SpaceAround, SpaceEvenly }
+internal enum class MainArrangement {
+    Start,
+    Center,
+    End,
+    SpaceBetween,
+    SpaceAround,
+    SpaceEvenly,
+    ;
+
+    /** The same distribution seen from the opposite main end. */
+    fun mirrored(): MainArrangement = when (this) {
+        Start -> End
+        End -> Start
+        else -> this
+    }
+}
 
 internal enum class CrossAlignment { Start, Center, End, Stretch }
 
@@ -118,15 +136,85 @@ internal fun UiNode.alignSelfCross(horizontal: Boolean): CrossAlignment? =
         ?: layoutAlignmentAxes()?.let { axes -> if (horizontal) axes.second else axes.first }
 
 /**
+ * Places a CSS out-of-flow child (`position: absolute/fixed/sticky`)
+ * against its containing block, approximated as the parent content box
+ * [container] (a strategy has no viewport, so `fixed` anchors like
+ * `absolute`; `sticky` has no scroll offset to stick against and also
+ * places like absolute — both declared approximations). Offsets resolve
+ * fractions against the container extent on their axis; declaring both
+ * offsets of an axis with an auto size stretches the child between them
+ * (margins inside), one offset positions that edge, none keeps the
+ * static position at the content-box start. The child never contributes
+ * to the container's size; callers append it after in-flow children
+ * (positioned boxes paint above in-flow ones), ordered by `zIndex`.
+ */
+internal fun placeOutOfFlow(child: UiNode, container: Size, scope: MeasureScope): PlacedChild {
+    val margin = child.marginInsets
+    val left = child.offsetProp("left", container.width, scope.density, scope.fontScale)
+    val right = child.offsetProp("right", container.width, scope.density, scope.fontScale)
+    val top = child.offsetProp("top", container.height, scope.density, scope.fontScale)
+    val bottom = child.offsetProp("bottom", container.height, scope.density, scope.fontScale)
+    val stretchWidth = if (left != null && right != null && child.style.width.isAutoSize()) {
+        max(0.0, container.width - left - right - margin.horizontal)
+    } else {
+        null
+    }
+    val stretchHeight = if (top != null && bottom != null && child.style.height.isAutoSize()) {
+        max(0.0, container.height - top - bottom - margin.vertical)
+    } else {
+        null
+    }
+    val measured = scope.measure(
+        child,
+        Constraints(
+            minWidth = stretchWidth ?: 0.0,
+            maxWidth = stretchWidth ?: max(0.0, container.width - margin.horizontal),
+            minHeight = stretchHeight ?: 0.0,
+            maxHeight = stretchHeight ?: max(0.0, container.height - margin.vertical),
+        ),
+    )
+    val x = when {
+        left != null -> left + margin.left
+        right != null -> container.width - right - margin.right - measured.size.width
+        else -> margin.left
+    }
+    val y = when {
+        top != null -> top + margin.top
+        bottom != null -> container.height - bottom - margin.bottom - measured.size.height
+        else -> margin.top
+    }
+    return PlacedChild(Point(x, y), measured)
+}
+
+/** True when a size spec leaves the axis to content (`null`/`Wrap`). */
+internal fun SizeSpec?.isAutoSize(): Boolean = this == null || this == SizeSpec.Wrap
+
+/** Out-of-flow children placed against [container], `zIndex` ascending. */
+internal fun placeOutOfFlowChildren(children: List<UiNode>, container: Size, scope: MeasureScope): List<PlacedChild> =
+    children
+        .sortedBy { it.propDp("zIndex") ?: 0.0 }
+        .map { placeOutOfFlow(it, container, scope) }
+
+/**
  * Flexbox-style single-axis layout (row when [horizontal], column otherwise):
- * weighted children share the remaining main-axis space, [MainArrangement]
- * distributes leftover space, [CrossAlignment] positions children on the
- * cross axis, and `wrap` packs children into multiple lines. Weighted
- * children in wrap mode are measured at intrinsic size (a line's remaining
- * space is not known until packing finishes; documented simplification).
+ * each item starts from its flex base size (`flexBasis` when definite,
+ * else its size spec / intrinsic size), free space distributes by grow
+ * weight (`Style.weight`), overflow shrinks by `flexShrink` scaled by
+ * base size — both freezing items at their own min/max main size and
+ * redistributing — [MainArrangement] distributes any leftover, and
+ * [CrossAlignment] positions children on the cross axis. `wrap` packs
+ * items into lines by base size, then resolves grow/shrink per line.
+ * Out-of-flow children (`position: absolute` etc.) leave the line and
+ * place against the container (see [placeOutOfFlow]).
  */
 public class FlexLayout(public val horizontal: Boolean) : LayoutStrategy {
     private inner class Item(val node: UiNode, var measured: MeasuredNode, val weight: Double) {
+        /** Flex base main size before grow/shrink resolution. */
+        var baseMain: Double = 0.0
+
+        /** Resolved main size after grow/shrink; starts at the base. */
+        var targetMain: Double = 0.0
+
         val marginMain: Double
             get() = if (horizontal) node.marginInsets.horizontal else node.marginInsets.vertical
         val marginCross: Double
@@ -144,9 +232,10 @@ public class FlexLayout(public val horizontal: Boolean) : LayoutStrategy {
         val maxCross = if (horizontal) constraints.maxHeight else constraints.maxWidth
         val wrap = (node.propBool("wrap") ?: false) && maxMain.isFinite()
 
-        val items = node.children.map { child ->
+        val items = node.children.filter { !it.isOutOfFlow() }.map { child ->
             Item(child, MeasuredNode(child, Size.ZERO), child.flexWeight())
         }
+        val outOfFlow = node.children.filter { it.isOutOfFlow() }
 
         val lines: List<List<Item>> = if (wrap) {
             packLines(items, scope, gap, maxMain, maxCross)
@@ -173,14 +262,20 @@ public class FlexLayout(public val horizontal: Boolean) : LayoutStrategy {
             lineCross
         }
 
+        // row/column-reverse (the `reverse` prop) and, on a row,
+        // direction: rtl mirror the main axis: items pack from the main
+        // end in document order, which is reversed order with a mirrored
+        // arrangement. Both together cancel, as in CSS.
+        val reversed = (node.propBool("reverse") ?: false) xor
+            (horizontal && node.propEnum("direction") == "rtl")
         val placed = placeLines(
-            lines = lines,
+            lines = if (reversed) lines.map { it.reversed() } else lines,
             lineCross = effectiveLineCross,
             containerMain = containerMain,
             gap = gap,
-            arrangement = node.mainArrangement(),
+            arrangement = if (reversed) node.mainArrangement().mirrored() else node.mainArrangement(),
             alignment = alignment,
-        )
+        ) + placeOutOfFlowChildren(outOfFlow, size, scope)
         return MeasuredNode(node, size, placed)
     }
 
@@ -206,14 +301,12 @@ public class FlexLayout(public val horizontal: Boolean) : LayoutStrategy {
             if (own != null && own != CrossAlignment.Stretch) continue
             val targetCross = (extent - item.marginCross).coerceAtLeast(0.0)
             if (item.crossOf(item.measured.size) < targetCross) {
-                item.measured = scope.measure(
-                    item.node,
-                    childConstraints(
-                        mainMin = item.mainOf(item.measured.size),
-                        mainMax = item.mainOf(item.measured.size),
-                        crossMin = targetCross,
-                        crossMax = targetCross,
-                    ),
+                item.measured = measureAtMain(
+                    item,
+                    main = item.mainOf(item.measured.size),
+                    crossMin = targetCross,
+                    crossMax = targetCross,
+                    scope = scope,
                 )
             }
         }
@@ -301,33 +394,8 @@ public class FlexLayout(public val horizontal: Boolean) : LayoutStrategy {
         maxMain: Double,
         maxCross: Double,
     ) {
-        val gapsTotal = gap * max(0, items.size - 1)
-        var unweightedMain = 0.0
-        for (item in items) {
-            if (item.weight > 0.0 && maxMain.isFinite()) continue
-            item.measured = scope.measure(
-                item.node,
-                childConstraints(mainMin = 0.0, mainMax = maxMain, crossMin = 0.0, crossMax = maxCross),
-            )
-            unweightedMain += item.mainExtent
-        }
-        val totalWeight = items.filter { it.weight > 0.0 }.sumOf { it.weight }
-        if (totalWeight <= 0.0 || !maxMain.isFinite()) return
-        val remaining = max(0.0, maxMain - unweightedMain - gapsTotal)
-        for (item in items) {
-            if (item.weight <= 0.0) continue
-            val share = remaining * item.weight / totalWeight
-            val targetMain = (share - item.marginMain).coerceAtLeast(0.0)
-            item.measured = scope.measure(
-                item.node,
-                childConstraints(
-                    mainMin = targetMain,
-                    mainMax = targetMain,
-                    crossMin = 0.0,
-                    crossMax = maxCross,
-                ),
-            )
-        }
+        for (item in items) measureBase(item, scope, maxMain, maxCross)
+        resolveFlexLine(items, scope, gap, maxMain, maxCross)
     }
 
     private fun packLines(
@@ -337,27 +405,175 @@ public class FlexLayout(public val horizontal: Boolean) : LayoutStrategy {
         maxMain: Double,
         maxCross: Double,
     ): List<List<Item>> {
-        for (item in items) {
-            item.measured = scope.measure(
-                item.node,
-                childConstraints(mainMin = 0.0, mainMax = maxMain, crossMin = 0.0, crossMax = maxCross),
-            )
-        }
+        for (item in items) measureBase(item, scope, maxMain, maxCross)
         val lines = mutableListOf<MutableList<Item>>()
         var current = mutableListOf<Item>()
         var currentExtent = 0.0
         for (item in items) {
-            val needed = if (current.isEmpty()) item.mainExtent else currentExtent + gap + item.mainExtent
+            val baseExtent = item.baseMain + item.marginMain
+            val needed = if (current.isEmpty()) baseExtent else currentExtent + gap + baseExtent
             if (current.isNotEmpty() && needed > maxMain) {
                 lines += current
                 current = mutableListOf()
                 currentExtent = 0.0
             }
-            currentExtent = if (current.isEmpty()) item.mainExtent else currentExtent + gap + item.mainExtent
+            currentExtent = if (current.isEmpty()) baseExtent else currentExtent + gap + baseExtent
             current += item
         }
         if (current.isNotEmpty() || lines.isEmpty()) lines += current
+        for (line in lines) resolveFlexLine(line, scope, gap, maxMain, maxCross)
         return lines
+    }
+
+    /**
+     * Measures an item at its flex base size: a definite `flexBasis`
+     * (length or fraction of the container main size) replaces the main
+     * size spec, as in CSS; otherwise the item measures under the offered
+     * main maximum, so a wrap item's base is its intrinsic size capped by
+     * the container (text wraps at the container, a documented
+     * simplification of min-content sizing). Own min/max main props clamp
+     * the base through the engine.
+     */
+    private fun measureBase(item: Item, scope: MeasureScope, maxMain: Double, maxCross: Double) {
+        val basis = item.node.flexBasisDp(maxMain, scope.density, scope.fontScale)
+        item.measured = if (basis != null) {
+            // Own min/max (percentages of the container) clamp the basis
+            // here; measureAtMain strips them so the engine does not
+            // re-resolve a percentage against the tight target instead.
+            val floor = item.node.minSizeProp(horizontal, scope.density, scope.fontScale, basis = maxMain)
+            val cap = item.node.maxSizeProp(horizontal, scope.density, scope.fontScale, basis = maxMain)
+            var clamped = basis
+            if (cap != null) clamped = minOf(clamped, cap)
+            if (floor != null) clamped = maxOf(clamped, floor)
+            measureAtMain(item, main = clamped, crossMin = 0.0, crossMax = maxCross, scope = scope)
+        } else {
+            scope.measure(
+                item.node,
+                childConstraints(mainMin = 0.0, mainMax = maxMain, crossMin = 0.0, crossMax = maxCross),
+            )
+        }
+        item.baseMain = item.mainOf(item.measured.size)
+        item.targetMain = item.baseMain
+    }
+
+    /**
+     * Resolves one line's free space: positive space grows items by
+     * weight, negative space shrinks them by `flexShrink` scaled by base
+     * size (the CSS scaled shrink factor). Items freeze at their own
+     * min/max main size (percentages of the container) and the remainder
+     * redistributes among the rest, iterating until stable. Items whose
+     * resolved size differs from the base re-measure at that exact main
+     * size. An unbounded container never grows or shrinks.
+     */
+    private fun resolveFlexLine(
+        line: List<Item>,
+        scope: MeasureScope,
+        gap: Double,
+        maxMain: Double,
+        maxCross: Double,
+    ) {
+        if (!maxMain.isFinite() || line.isEmpty()) return
+        val gapsTotal = gap * max(0, line.size - 1)
+        val baseTotal = line.sumOf { it.baseMain + it.marginMain } + gapsTotal
+        val free = maxMain - baseTotal
+        when {
+            free > EPSILON -> distribute(line, free, grow = true, maxMain, scope)
+            free < -EPSILON -> distribute(line, -free, grow = false, maxMain, scope)
+            else -> return
+        }
+        for (item in line) {
+            if (abs(item.targetMain - item.baseMain) > EPSILON) {
+                item.measured = measureAtMain(
+                    item,
+                    main = item.targetMain,
+                    crossMin = 0.0,
+                    crossMax = maxCross,
+                    scope = scope,
+                )
+                item.targetMain = item.mainOf(item.measured.size)
+            }
+        }
+    }
+
+    /** Iterative grow/shrink distribution with min/max freezing. */
+    private fun distribute(line: List<Item>, amount: Double, grow: Boolean, maxMain: Double, scope: MeasureScope) {
+        var remaining = amount
+        val frozen = mutableSetOf<Item>()
+        while (remaining > EPSILON) {
+            val active = line.filter { item ->
+                item !in frozen && factorOf(item, grow) > 0.0 && roomOf(item, grow, maxMain, scope) > EPSILON
+            }
+            if (active.isEmpty()) return
+            val totalFactor = active.sumOf { factorOf(it, grow) }
+            var distributed = 0.0
+            for (item in active) {
+                val share = remaining * factorOf(item, grow) / totalFactor
+                val applied = minOf(share, roomOf(item, grow, maxMain, scope))
+                item.targetMain += if (grow) applied else -applied
+                distributed += applied
+                if (roomOf(item, grow, maxMain, scope) <= EPSILON) frozen += item
+            }
+            if (distributed <= EPSILON) return
+            remaining -= distributed
+        }
+    }
+
+    /** Grow weight, or scaled shrink factor (`flexShrink` x base size). */
+    private fun factorOf(item: Item, grow: Boolean): Double =
+        if (grow) item.weight else item.node.flexShrink() * item.baseMain
+
+    /** How far an item can still move in the distribution direction. */
+    private fun roomOf(item: Item, grow: Boolean, maxMain: Double, scope: MeasureScope): Double {
+        val node = item.node
+        return if (grow) {
+            val cap = node.maxSizeProp(horizontal, scope.density, scope.fontScale, basis = maxMain)
+            if (cap == null) Double.POSITIVE_INFINITY else max(0.0, cap - item.targetMain)
+        } else {
+            val floor = node.minSizeProp(horizontal, scope.density, scope.fontScale, basis = maxMain) ?: 0.0
+            max(0.0, item.targetMain - floor)
+        }
+    }
+
+    /**
+     * Measures an item at an exact main size: the node copy carries that
+     * size as its main spec (so a declared Fixed width neither caps a
+     * larger basis/grown size nor inflates a shrunk one), while own
+     * min/max props still clamp through the engine. The placed node is
+     * the original, not the copy.
+     */
+    private fun measureAtMain(
+        item: Item,
+        main: Double,
+        crossMin: Double,
+        crossMax: Double,
+        scope: MeasureScope,
+    ): MeasuredNode {
+        val style = if (horizontal) {
+            item.node.style.copy(width = SizeSpec.Fixed(main))
+        } else {
+            item.node.style.copy(height = SizeSpec.Fixed(main))
+        }
+        // Percentage min/max on the main axis already resolved against
+        // the container during distribution; strip them from the copy
+        // so the engine does not re-resolve them against this tight
+        // target (25% of the target is not 25% of the container).
+        val mainLimitKeys = if (horizontal) {
+            listOf("minWidth", "maxWidth", "layoutMinimumWidth", "layoutMaximumWidth")
+        } else {
+            listOf("minHeight", "maxHeight", "layoutMinimumHeight", "layoutMaximumHeight")
+        }
+        var props = item.node.props
+        for (key in mainLimitKeys) {
+            val value = props[key]
+            if (value is PropValue.Dim && value.unit == DimUnit.FRACTION) {
+                props -= key
+            }
+        }
+        val measured = scope.measure(
+            item.node.copy(style = style, props = props),
+            childConstraints(mainMin = main, mainMax = main, crossMin = crossMin, crossMax = crossMax),
+        )
+        return MeasuredNode(item.node, measured.size, measured.children)
     }
 
     private fun childConstraints(mainMin: Double, mainMax: Double, crossMin: Double, crossMax: Double): Constraints =
@@ -368,6 +584,10 @@ public class FlexLayout(public val horizontal: Boolean) : LayoutStrategy {
         }
 
     private fun sizeOf(main: Double, cross: Double): Size = if (horizontal) Size(main, cross) else Size(cross, main)
+
+    private companion object {
+        const val EPSILON: Double = 0.001
+    }
 }
 
 /**
@@ -375,62 +595,98 @@ public class FlexLayout(public val horizontal: Boolean) : LayoutStrategy {
  * positioned by the container's `alignment` prop or its own `alignSelf`
  * (`top-start`, `center`, `bottom-end`, `stretch`, …), by QML
  * `Layout.alignment` when it declares no `alignSelf`, or by its QML
- * `anchors` against the parent (below). Container size is the largest
- * child, raised to the incoming minimum when the container itself is
- * pinned (Fixed/Fill/stretch); a childless stack measures as a leaf, so
- * controls mapped here (button, chip) keep their intrinsic size when they
- * have a label prop instead of child nodes.
+ * `anchors` (below). Container size is the largest in-flow child, raised
+ * to the incoming minimum when the container itself is pinned
+ * (Fixed/Fill/stretch); a childless stack measures as a leaf, so controls
+ * mapped here (button, chip) keep their intrinsic size when they have a
+ * label prop instead of child nodes. Out-of-flow children
+ * (`position: absolute` etc.) place against the container after the
+ * in-flow ones (see [placeOutOfFlow]).
  *
  * Anchors (the `anchors` MapVal the QML frontend records): `fill` and
- * `centerIn` against `parent`, edge anchors `left`/`right`/`top`/`bottom`
- * against `parent`, `parent.left`/`right`/`top`/`bottom` or the parent
- * center lines, `horizontalCenter`/`verticalCenter` against the parent,
- * and `margins`/`leftMargin`/`topMargin`/`rightMargin`/`bottomMargin`.
+ * `centerIn` against `parent` or a sibling id, edge anchors
+ * `left`/`right`/`top`/`bottom` against `parent`, a sibling
+ * (`header.bottom`), or center lines (`parent.horizontalCenter`,
+ * `sibling.verticalCenter`), `horizontalCenter`/`verticalCenter` against
+ * parent or sibling, `baseline` against a sibling/parent baseline, and
+ * `margins`/`leftMargin`/`topMargin`/`rightMargin`/`bottomMargin` plus
+ * `horizontalCenterOffset`/`verticalCenterOffset`/`baselineOffset`.
+ * Sibling targets resolve in dependency order (a child anchored to a
+ * later sibling still places after it); an anchor cycle or an unknown /
+ * out-of-flow target leaves that axis to alignment instead of looping.
  * Anchoring both edges of an axis determines the child's extent on that
- * axis (parent extent minus margins, re-measured tight); a single edge or
- * a center line only positions it. Margins shift edge anchors and shrink
- * a determined extent; they do not shift a centered axis, as in QML.
- * Anchors win per axis over alignment, which still positions any axis the
- * anchors leave free. Anchor targets other than the parent (a sibling id,
- * `baseline`) are not resolved — that anchor is ignored and alignment
- * positions the axis instead. A child whose own size is pinned
- * (Fixed/Fraction, or an own min/max prop) keeps that size inside an
- * anchored extent rather than being inflated to it, the same rule stretch
- * follows; QML would let the anchors override an explicit width, but the
- * IR cannot tell an anchored extent from a stretch minimum once both are
+ * axis (line distance minus margins, re-measured tight); a single edge,
+ * a center line or a baseline only positions it. Margins shift edge
+ * anchors and shrink a determined extent; they do not shift a centered
+ * axis, as in QML — the center offsets do. Anchors win per axis over
+ * alignment, which still positions any axis the anchors leave free. A
+ * baseline is approximated: text nodes sit at padding + 0.8em ascent,
+ * other nodes at their bottom edge (the deterministic measurer has no
+ * real font metrics). A child whose own size is pinned (Fixed/Fraction,
+ * or an own min/max prop) keeps that size inside an anchored extent
+ * rather than being inflated to it, the same rule stretch follows; QML
+ * would let the anchors override an explicit width, but the IR cannot
+ * tell an anchored extent from a stretch minimum once both are
  * constraints, so the declared size wins consistently.
  */
 public object StackLayout : LayoutStrategy {
     override fun measure(node: UiNode, constraints: Constraints, scope: MeasureScope): MeasuredNode {
         if (node.children.isEmpty()) return LeafLayout.measure(node, constraints, scope)
+        val inFlow = node.children.filter { !it.isOutOfFlow() }
+        val outOfFlow = node.children.filter { it.isOutOfFlow() }
         val loose = Constraints(maxWidth = constraints.maxWidth, maxHeight = constraints.maxHeight)
-        val measured = node.children.map { child -> child to scope.measure(child, loose) }
-        val margins = node.children.map { child -> child.anchorMargins(scope) ?: child.marginInsets }
-        val contentWidth = measured.indices.maxOf { index ->
-            measured[index].second.size.width + margins[index].horizontal
-        }
-        val contentHeight = measured.indices.maxOf { index ->
-            measured[index].second.size.height + margins[index].vertical
-        }
+        val measured = inFlow.map { child -> scope.measure(child, loose) }
+        val margins = inFlow.map { child -> child.anchorMargins(scope) ?: child.marginInsets }
+        val contentWidth = measured.indices.maxOfOrNull { index ->
+            measured[index].size.width + margins[index].horizontal
+        } ?: 0.0
+        val contentHeight = measured.indices.maxOfOrNull { index ->
+            measured[index].size.height + margins[index].vertical
+        } ?: 0.0
         val size = constraints.constrain(Size(contentWidth, contentHeight))
+        val resolver = StackResolver(node, constraints, scope, size, inFlow, measured, margins)
+        val placed = inFlow.indices.map { resolver.resolve(it) } +
+            placeOutOfFlowChildren(outOfFlow, size, scope)
+        return MeasuredNode(node, size, placed)
+    }
 
-        val placed = measured.mapIndexed { index, (child, childMeasured) ->
+    /** Resolves in-flow children, siblings first when anchors demand it. */
+    private class StackResolver(
+        private val node: UiNode,
+        private val constraints: Constraints,
+        private val scope: MeasureScope,
+        private val size: Size,
+        private val children: List<UiNode>,
+        private val measured: List<MeasuredNode>,
+        private val margins: List<Insets>,
+    ) {
+        private val placed = arrayOfNulls<PlacedChild>(children.size)
+        private val visiting = mutableSetOf<Int>()
+        private val indexById: Map<String, Int> = buildMap {
+            children.forEachIndexed { index, child -> child.id?.let { if (it !in this) put(it, index) } }
+        }
+
+        fun resolve(index: Int): PlacedChild {
+            placed[index]?.let { return it }
+            val child = children[index]
             val margin = margins[index]
-            val anchors = child.parentAnchors()
+            visiting += index
+            val spec = child.anchorSpec()
+            val anchoredWidth = spec?.axis(horizontal = true, self = index, margin = margin)
+            val anchoredHeight = spec?.axis(horizontal = false, self = index, margin = margin)
+            visiting -= index
+
             val alignSelf = child.propEnum("alignSelf")
             val stretch = alignSelf == "stretch" ||
                 alignSelf == "fill" ||
                 (alignSelf == null && node.propEnum("alignment") in setOf("stretch", "fill"))
             val (horizontalAlign, verticalAlign) = alignmentAxes(child, node, alignSelf)
-
-            val anchoredWidth = anchors?.widthAxis(size.width, margin)
-            val anchoredHeight = anchors?.heightAxis(size.height, margin)
             val targetWidth = anchoredWidth?.extent
                 ?: if (stretch) max(0.0, size.width - margin.horizontal) else null
             val targetHeight = anchoredHeight?.extent
                 ?: if (stretch) max(0.0, size.height - margin.vertical) else null
 
-            var finalMeasured = childMeasured
+            var finalMeasured = measured[index]
             if (targetWidth != null || targetHeight != null) {
                 finalMeasured = scope.measure(
                     child,
@@ -448,9 +704,133 @@ public object StackLayout : LayoutStrategy {
                 ?: alignedOffset(horizontalAlign, size.width, occupiedWidth) + margin.left
             val y = anchoredHeight?.position(finalMeasured.size.height)
                 ?: alignedOffset(verticalAlign, size.height, occupiedHeight) + margin.top
-            PlacedChild(Point(x, y), finalMeasured)
+            return PlacedChild(Point(x, y), finalMeasured).also { placed[index] = it }
         }
-        return MeasuredNode(node, size, placed)
+
+        /** Parsed `anchors` map of one child, or null when it declares none. */
+        private inner class AnchorSpec(private val entries: Map<String, PropValue>) {
+            private fun target(key: String): String? = (entries[key] as? PropValue.Str)?.value?.trim()
+
+            private fun number(key: String): Double = when (val value = entries[key]) {
+                is PropValue.Num -> value.value
+                is PropValue.Dim -> value.toDp(scope.density, scope.fontScale) ?: 0.0
+                else -> 0.0
+            }
+
+            /** One anchored axis against parent/sibling lines; null = free. */
+            fun axis(horizontal: Boolean, self: Int, margin: Insets): AnchoredAxis? {
+                val fill = target("fill")
+                val centerIn = target("centerIn")
+                val start = target(if (horizontal) "left" else "top")
+                    ?: fill?.let { "$it.${if (horizontal) "left" else "top"}" }
+                val end = target(if (horizontal) "right" else "bottom")
+                    ?: fill?.let { "$it.${if (horizontal) "right" else "bottom"}" }
+                val centerLine = if (horizontal) "horizontalCenter" else "verticalCenter"
+                val center = target(centerLine)?.let { if ('.' in it) it else "$it.$centerLine" }
+                    ?: centerIn?.let { "$it.$centerLine" }
+                val marginStart = if (horizontal) margin.left else margin.top
+                val marginEnd = if (horizontal) margin.right else margin.bottom
+                val startCoord = start?.let { lineCoordinate(it, horizontal, self, startSide = true) }
+                val endCoord = end?.let { lineCoordinate(it, horizontal, self, startSide = false) }
+                return when {
+                    startCoord != null && endCoord != null -> {
+                        val position = startCoord + marginStart
+                        val extent = max(0.0, endCoord - marginEnd - position)
+                        AnchoredAxis(extent) { position }
+                    }
+                    startCoord != null -> AnchoredAxis(null) { startCoord + marginStart }
+                    endCoord != null -> AnchoredAxis(null) { childExtent ->
+                        endCoord - marginEnd - childExtent
+                    }
+                    else -> centerOrBaselineAxis(horizontal, self, center)
+                }
+            }
+
+            private fun centerOrBaselineAxis(horizontal: Boolean, self: Int, center: String?): AnchoredAxis? {
+                val centerCoord = center?.let { lineCoordinate(it, horizontal, self, startSide = true) }
+                if (centerCoord != null) {
+                    val offset = number(if (horizontal) "horizontalCenterOffset" else "verticalCenterOffset")
+                    return AnchoredAxis(null) { childExtent -> centerCoord + offset - childExtent / 2 }
+                }
+                if (horizontal) return null
+                val baselineCoord = target("baseline")
+                    ?.let { lineCoordinate(it, horizontal = false, self = self, startSide = true) }
+                    ?: return null
+                val offset = number("baselineOffset")
+                val child = children[self]
+                return AnchoredAxis(null) { childExtent ->
+                    baselineCoord + offset - baselineOffset(child, childExtent)
+                }
+            }
+        }
+
+        private fun UiNode.anchorSpec(): AnchorSpec? = props.map("anchors")?.let { AnchorSpec(it) }
+
+        /**
+         * Coordinate of one anchor line: `parent` (the matching edge),
+         * `parent.<line>`, or `<siblingId>.<line>`. Null when the target
+         * is unknown, out of flow, the child itself, part of an anchor
+         * cycle, or a line of the wrong orientation.
+         */
+        private fun lineCoordinate(target: String, horizontal: Boolean, self: Int, startSide: Boolean): Double? {
+            if (target == "parent") {
+                return if (startSide) {
+                    0.0
+                } else if (horizontal) {
+                    size.width
+                } else {
+                    size.height
+                }
+            }
+            val owner = target.substringBefore('.', missingDelimiterValue = "")
+            val line = target.substringAfter('.', missingDelimiterValue = "")
+            if (owner.isEmpty() || line.isEmpty()) return null
+            if (owner == "parent") return parentLine(line, horizontal)
+            val siblingIndex = indexById[owner] ?: return null
+            if (siblingIndex == self || siblingIndex in visiting) return null
+            val sibling = resolve(siblingIndex)
+            return siblingLine(sibling, line, horizontal)
+        }
+
+        private fun parentLine(line: String, horizontal: Boolean): Double? = when {
+            horizontal && line == "left" -> 0.0
+            horizontal && line == "right" -> size.width
+            horizontal && line == "horizontalCenter" -> size.width / 2
+            !horizontal && line == "top" -> 0.0
+            !horizontal && line == "bottom" -> size.height
+            !horizontal && line == "verticalCenter" -> size.height / 2
+            !horizontal && line == "baseline" -> baselineOffset(node, size.height)
+            else -> null
+        }
+
+        private fun siblingLine(sibling: PlacedChild, line: String, horizontal: Boolean): Double? {
+            val origin = sibling.offset
+            val extent = sibling.measured.size
+            return when {
+                horizontal && line == "left" -> origin.x
+                horizontal && line == "right" -> origin.x + extent.width
+                horizontal && line == "horizontalCenter" -> origin.x + extent.width / 2
+                !horizontal && line == "top" -> origin.y
+                !horizontal && line == "bottom" -> origin.y + extent.height
+                !horizontal && line == "verticalCenter" -> origin.y + extent.height / 2
+                !horizontal && line == "baseline" ->
+                    origin.y + baselineOffset(sibling.measured.node, extent.height)
+                else -> null
+            }
+        }
+    }
+
+    /** One anchored axis: a determined [extent] and/or a position by final size. */
+    private class AnchoredAxis(val extent: Double?, val position: (childExtent: Double) -> Double)
+
+    /**
+     * Approximated baseline distance from a node's top: text sits at
+     * padding + 0.8em ascent, anything else at its bottom edge.
+     */
+    private fun baselineOffset(node: UiNode, height: Double): Double {
+        if (node.textContent().isNullOrEmpty()) return height
+        val ascent = node.paddingInsets.top + node.textPaint(Argb.BLACK).fontSize * 0.8
+        return minOf(ascent, height)
     }
 
     private fun alignedOffset(alignment: CrossAlignment, containerExtent: Double, occupied: Double): Double =
@@ -470,114 +850,6 @@ public object StackLayout : LayoutStrategy {
         val container = parseStackAlignment(node.propEnum("alignment") ?: "topstart")
         val layout = child.layoutAlignmentAxes() ?: return container
         return (layout.first ?: container.first) to (layout.second ?: container.second)
-    }
-
-    /** One anchored axis: a determined [extent] and/or a position by final size. */
-    private class AnchoredAxis(val extent: Double?, val position: (childExtent: Double) -> Double)
-
-    /** A parent edge/center line an anchor can attach to, along one axis. */
-    private enum class AnchorLine { Start, Center, End }
-
-    /** Parsed parent anchors of one child; null axes are unanchored. */
-    private class ParentAnchors(
-        val left: AnchorLine?,
-        val right: AnchorLine?,
-        val top: AnchorLine?,
-        val bottom: AnchorLine?,
-        val horizontalCenter: Boolean,
-        val verticalCenter: Boolean,
-    ) {
-        fun widthAxis(parentWidth: Double, margin: Insets): AnchoredAxis? =
-            axis(left, right, horizontalCenter, parentWidth, margin.left, margin.right)
-
-        fun heightAxis(parentHeight: Double, margin: Insets): AnchoredAxis? =
-            axis(top, bottom, verticalCenter, parentHeight, margin.top, margin.bottom)
-
-        private fun axis(
-            start: AnchorLine?,
-            end: AnchorLine?,
-            centered: Boolean,
-            parentExtent: Double,
-            marginStart: Double,
-            marginEnd: Double,
-        ): AnchoredAxis? {
-            fun lineCoordinate(line: AnchorLine): Double = when (line) {
-                AnchorLine.Start -> 0.0
-                AnchorLine.Center -> parentExtent / 2
-                AnchorLine.End -> parentExtent
-            }
-            return when {
-                start != null && end != null -> {
-                    val startPosition = lineCoordinate(start) + marginStart
-                    val extent = max(0.0, lineCoordinate(end) - marginEnd - startPosition)
-                    AnchoredAxis(extent) { startPosition }
-                }
-                start != null -> {
-                    val startPosition = lineCoordinate(start) + marginStart
-                    AnchoredAxis(null) { startPosition }
-                }
-                end != null -> {
-                    val endPosition = lineCoordinate(end) - marginEnd
-                    AnchoredAxis(null) { childExtent -> endPosition - childExtent }
-                }
-                centered -> AnchoredAxis(null) { childExtent -> (parentExtent - childExtent) / 2 }
-                else -> null
-            }
-        }
-    }
-
-    /**
-     * This child's anchors against the parent from its `anchors` MapVal,
-     * or null when it declares none that resolve here. `fill` expands to
-     * all four edges (an explicit edge anchor still wins over the fill
-     * edge it replaces) and `centerIn` to both center lines; edge anchors
-     * win over a center line on the same axis.
-     */
-    private fun UiNode.parentAnchors(): ParentAnchors? {
-        val entries = props.map("anchors") ?: return null
-        fun target(key: String): String? = (entries[key] as? PropValue.Str)?.value?.trim()
-        val fill = target("fill") == "parent"
-        val centerIn = target("centerIn") == "parent"
-        val left = edgeLine(target("left"), horizontal = true, startSide = true)
-            ?: if (fill) AnchorLine.Start else null
-        val right = edgeLine(target("right"), horizontal = true, startSide = false)
-            ?: if (fill) AnchorLine.End else null
-        val top = edgeLine(target("top"), horizontal = false, startSide = true)
-            ?: if (fill) AnchorLine.Start else null
-        val bottom = edgeLine(target("bottom"), horizontal = false, startSide = false)
-            ?: if (fill) AnchorLine.End else null
-        val horizontalCenter = centerIn ||
-            target("horizontalCenter") in setOf("parent", "parent.horizontalCenter")
-        val verticalCenter = centerIn ||
-            target("verticalCenter") in setOf("parent", "parent.verticalCenter")
-        if (left == null &&
-            right == null &&
-            top == null &&
-            bottom == null &&
-            !horizontalCenter &&
-            !verticalCenter
-        ) {
-            return null
-        }
-        return ParentAnchors(left, right, top, bottom, horizontalCenter, verticalCenter)
-    }
-
-    /**
-     * The parent line an edge anchor attaches to: bare `parent` means the
-     * matching parent edge, `parent.left`/`right`/`top`/`bottom` that
-     * edge, the parent center line for the axis. Anything else (sibling
-     * targets, the other axis's lines) does not resolve here.
-     */
-    private fun edgeLine(target: String?, horizontal: Boolean, startSide: Boolean): AnchorLine? = when (target) {
-        null -> null
-        "parent" -> if (startSide) AnchorLine.Start else AnchorLine.End
-        "parent.left" -> if (horizontal) AnchorLine.Start else null
-        "parent.right" -> if (horizontal) AnchorLine.End else null
-        "parent.top" -> if (horizontal) null else AnchorLine.Start
-        "parent.bottom" -> if (horizontal) null else AnchorLine.End
-        "parent.horizontalCenter" -> if (horizontal) AnchorLine.Center else null
-        "parent.verticalCenter" -> if (horizontal) null else AnchorLine.Center
-        else -> null
     }
 
     /**
@@ -676,7 +948,7 @@ public object GridLayout : LayoutStrategy {
         val cells = mutableListOf<Cell>()
         var cursorRow = 0
         var cursorColumn = 0
-        for (child in node.children) {
+        for (child in node.children.filter { !it.isOutOfFlow() }) {
             val columnSpan = (child.propDp("columnSpan")?.toInt() ?: 1).coerceIn(1, columns)
             val rowSpan = (child.propDp("rowSpan")?.toInt() ?: 1).coerceAtLeast(1)
             var row = cursorRow
@@ -736,7 +1008,7 @@ public object GridLayout : LayoutStrategy {
         val rowGap = node.propDp("rowGap", density = scope.density) ?: gap
         val columns = (
             node.propDp("columns")?.toInt()
-                ?: ceil(sqrt(node.children.size.toDouble())).toInt()
+                ?: ceil(sqrt(node.children.count { !it.isOutOfFlow() }.toDouble())).toInt()
             ).coerceAtLeast(1)
 
         val (cells, rows) = placeCells(node, columns)
@@ -822,7 +1094,7 @@ public object GridLayout : LayoutStrategy {
                 ),
                 measured = cell.measured,
             )
-        }
+        } + placeOutOfFlowChildren(node.children.filter { it.isOutOfFlow() }, size, scope)
         return MeasuredNode(node, size, placed)
     }
 }
@@ -843,7 +1115,7 @@ public object LeafLayout : LayoutStrategy {
         val height = node.propDp("height", density = scope.density, fontScale = scope.fontScale)
             ?: intrinsic.height
         val size = constraints.constrain(Size(max(0.0, width), max(0.0, height)))
-        val children = node.children.map { child ->
+        val children = node.children.filter { !it.isOutOfFlow() }.map { child ->
             PlacedChild(
                 offset = Point(child.marginInsets.left, child.marginInsets.top),
                 measured = scope.measure(
@@ -851,7 +1123,7 @@ public object LeafLayout : LayoutStrategy {
                     Constraints(maxWidth = size.width, maxHeight = size.height),
                 ),
             )
-        }
+        } + placeOutOfFlowChildren(node.children.filter { it.isOutOfFlow() }, size, scope)
         return MeasuredNode(node, size, children)
     }
 

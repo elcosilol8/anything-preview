@@ -19,6 +19,8 @@ internal data class InheritedStyle(
     val fontStyle: String? = null,
     val textAlign: String? = null,
     val lineHeight: Double? = null,
+    val textTransform: String? = null,
+    val whiteSpace: String? = null,
 )
 
 /** Container kinds CSS `display`/`overflow` may reshape; controls keep their kind. */
@@ -81,6 +83,7 @@ internal fun HtmlConverter.applyCss(
     val childInherited = applyTextStyle(draft, declarations, inherited, ::take, ::invalid)
     applyFlex(draft, ::take, ::invalid)
     applyPositioning(draft, ::take, ::invalid)
+    applyExtraCss(draft, ::take, ::invalid)
     // Last: box-sizing/aspect-ratio/min-max/margin-auto need the final
     // padding, border, sizes and author align-self.
     applyBoxModel(draft, declarations, ::take, ::invalid)

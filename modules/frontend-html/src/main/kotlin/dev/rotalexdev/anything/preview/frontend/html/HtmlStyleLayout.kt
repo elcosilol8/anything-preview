@@ -71,10 +71,14 @@ internal fun trackCount(template: String): Int? {
 
 /** Properties preserved verbatim as camelCase string props (declared, not interpreted). */
 internal val RAW_PROP_PROPERTIES: List<String> = listOf(
-    "cursor", "white-space", "text-transform", "text-decoration", "vertical-align",
-    "list-style-type", "grid-column", "grid-row", "object-fit",
-    "pointer-events", "user-select",
-    "text-overflow", "word-break", "overflow-wrap", "text-indent", "direction",
+    "cursor",
+    "text-decoration",
+    "list-style-type",
+    "pointer-events",
+    "user-select",
+    "word-break",
+    "overflow-wrap",
+    "text-indent",
 )
 
 internal val BORDER_STYLES: Set<String> = setOf(

@@ -413,8 +413,22 @@ public class LayoutEngine(
             ),
         )
         val children = content.children.map { child ->
+            // CSS relative positioning: the child laid out in flow, then
+            // shifts by its offsets (left/top win over right/bottom)
+            // without moving siblings or resizing this container. A
+            // fraction offset resolves against this content box.
+            val shift = relativeShift(
+                child.measured.node,
+                Size(
+                    total.width - padding.horizontal,
+                    total.height - padding.vertical,
+                ),
+            )
             PlacedChild(
-                offset = Point(child.offset.x + padding.left, child.offset.y + padding.top),
+                offset = Point(
+                    child.offset.x + padding.left + shift.x,
+                    child.offset.y + padding.top + shift.y,
+                ),
                 measured = child.measured,
             )
         }
@@ -449,15 +463,15 @@ public class LayoutEngine(
             spec = node.style.width,
             minOffered = constraints.minWidth,
             maxOffered = constraints.maxWidth,
-            ownMin = node.minSizeProp(horizontal = true, density = density, fontScale = fontScale),
-            ownMax = node.maxSizeProp(horizontal = true, density = density, fontScale = fontScale),
+            ownMin = node.minSizeProp(true, density, fontScale, basis = constraints.maxWidth),
+            ownMax = node.maxSizeProp(true, density, fontScale, basis = constraints.maxWidth),
         )
         val (minHeight, maxHeight) = applyAxisSpec(
             spec = node.style.height,
             minOffered = constraints.minHeight,
             maxOffered = constraints.maxHeight,
-            ownMin = node.minSizeProp(horizontal = false, density = density, fontScale = fontScale),
-            ownMax = node.maxSizeProp(horizontal = false, density = density, fontScale = fontScale),
+            ownMin = node.minSizeProp(false, density, fontScale, basis = constraints.maxHeight),
+            ownMax = node.maxSizeProp(false, density, fontScale, basis = constraints.maxHeight),
         )
         return Constraints(
             minWidth = minWidth,
@@ -500,6 +514,18 @@ public class LayoutEngine(
         val effectiveMax = if (ownFloor > cap) minOf(ownFloor, maxOffered) else cap
         val effectiveMin = minOf(maxOf(minOffered, ownFloor), effectiveMax)
         return effectiveMin to effectiveMax
+    }
+
+    /** Visual shift of a `position: relative` child; zero otherwise. */
+    private fun relativeShift(child: UiNode, contentSize: Size): Point {
+        if (child.positionKeyword() != "relative") return Point.ZERO
+        val dx = child.offsetProp("left", contentSize.width, density, fontScale)
+            ?: child.offsetProp("right", contentSize.width, density, fontScale)?.let { -it }
+            ?: 0.0
+        val dy = child.offsetProp("top", contentSize.height, density, fontScale)
+            ?: child.offsetProp("bottom", contentSize.height, density, fontScale)?.let { -it }
+            ?: 0.0
+        return Point(dx, dy)
     }
 
     private inner class EngineScope : MeasureScope {

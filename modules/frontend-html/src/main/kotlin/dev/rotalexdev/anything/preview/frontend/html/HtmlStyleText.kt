@@ -97,3 +97,39 @@ internal fun applyDeclaredTextProps(
         draft.props["lineHeight"] = PropValue.Num(multiplier * (fontSize ?: BASE_FONT_DP))
     }
 }
+
+internal val TEXT_TRANSFORM_KEYWORDS: Set<String> =
+    setOf("none", "uppercase", "lowercase", "capitalize", "full-width")
+
+internal val WHITE_SPACE_KEYWORDS: Set<String> =
+    setOf("normal", "nowrap", "pre", "pre-wrap", "pre-line", "break-spaces")
+
+/** Declared keyword property, or the inherited one; invalid warns and stays raw. */
+internal fun declaredKeyword(
+    inherited: String?,
+    property: String,
+    keywords: Set<String>,
+    take: (String) -> String?,
+    invalid: (String, String, String) -> Unit,
+): String? {
+    var value = inherited
+    take(property)?.let { declared ->
+        val keyword = declared.trim().lowercase()
+        if (keyword in keywords) {
+            value = keyword
+        } else {
+            invalid(property, declared, keywords.joinToString(", "))
+        }
+    }
+    return value
+}
+
+/** Applies a resolved `text-transform` to one text run. */
+internal fun transformText(text: String, transform: String?): String = when (transform) {
+    "uppercase" -> text.uppercase()
+    "lowercase" -> text.lowercase()
+    "capitalize" -> text.split(' ').joinToString(" ") { word ->
+        word.replaceFirstChar { it.titlecaseChar() }
+    }
+    else -> text
+}

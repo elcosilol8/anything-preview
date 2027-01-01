@@ -1,5 +1,6 @@
 package dev.rotalexdev.anything.preview.unified.render
 
+import dev.rotalexdev.anything.preview.unified.ir.DimUnit
 import dev.rotalexdev.anything.preview.unified.ir.Insets
 import dev.rotalexdev.anything.preview.unified.ir.PropValue
 import dev.rotalexdev.anything.preview.unified.ir.UiNode
@@ -42,9 +43,20 @@ import dev.rotalexdev.anything.preview.unified.ir.UiNode
  * | `minWidth`/`maxWidth`/`minHeight`/`maxHeight` | Num/Dim | own size limits, applied by
  * [LayoutEngine] on every node (QML aliases `layoutMinimumWidth`/`layoutMaximumWidth`/
  * `layoutMinimumHeight`/`layoutMaximumHeight`, from `Layout.minimumWidth` etc.) |
- * | `anchors` | MapVal | QML anchors against the parent (`fill`/`centerIn`/`left`/`right`/
- * `top`/`bottom`/`horizontalCenter`/`verticalCenter` = `parent…` strings,
- * `margins`/`leftMargin`/… numbers); resolved by the stack strategy |
+ * | `flexShrink`, `flexBasis` | Num, Num/Dim/Str | CSS flex item shrink factor (declared; HTML seeds the CSS initial 1)
+ * and main-size base (length, fraction of the container main size, or
+ * `auto`/`content`); resolved by the flex strategy |
+ * | `position` | Str | CSS positioning: `static`/`relative` stay in flow
+ * (relative shifts by its offsets), `absolute`/`fixed`/`sticky` leave the
+ * flow and place against the containing block (the parent content box;
+ * `fixed` has no viewport in a strategy, so it anchors like absolute) |
+ * | `top`/`right`/`bottom`/`left` | Dim | positioning offsets; a fraction
+ * Dim resolves against the containing block extent on that axis |
+ * | `anchors` | MapVal | QML anchors (`fill`/`centerIn`/`left`/`right`/
+ * `top`/`bottom`/`horizontalCenter`/`verticalCenter`/`baseline` =
+ * `parent…` or `<siblingId>.<line>` strings,
+ * `margins`/`leftMargin`/…/`horizontalCenterOffset` numbers); resolved by
+ * the stack strategy, siblings in dependency order |
  * | `layoutAlignment` | EnumVal/Str | QML `Layout.alignment` (`Qt.AlignCenter`, …; combined
  * flags arrive as `layoutAlignmentExpression`); acts as `alignSelf` when none is declared |
  * | `visibility` | EnumVal/Str | `gone` subtree was never placed: bounds stay null |
@@ -110,18 +122,92 @@ public fun UiNode.flexWeight(): Double = style.weight?.toDouble() ?: propDp("wei
  * Own minimum size on one axis in dp: `minWidth`/`minHeight`, falling back
  * to the QML `Layout.minimumWidth` spelling the frontend records as
  * `layoutMinimumWidth`/`layoutMinimumHeight`. Num and Dim both read
- * (Dim through [density]/[fontScale]; a fraction Dim has no absolute size
- * and reads as absent). Negative values clamp to 0.
+ * (Dim through [density]/[fontScale]); a fraction Dim is a percentage of
+ * [basis] (the containing block extent the parent offered on that axis,
+ * CSS `min-width: 50%`) and reads as absent when [basis] is unbounded.
+ * Negative values clamp to 0.
  */
-internal fun UiNode.minSizeProp(horizontal: Boolean, density: Float, fontScale: Float): Double? = if (horizontal) {
-    propDp("minWidth", "layoutMinimumWidth", density = density, fontScale = fontScale)
-} else {
-    propDp("minHeight", "layoutMinimumHeight", density = density, fontScale = fontScale)
-}?.coerceAtLeast(0.0)
+internal fun UiNode.minSizeProp(
+    horizontal: Boolean,
+    density: Float,
+    fontScale: Float,
+    basis: Double = Double.POSITIVE_INFINITY,
+): Double? = sizeLimitProp(horizontal, minimum = true, density, fontScale, basis)
 
 /** Own maximum size on one axis in dp; see [minSizeProp] for the spellings. */
-internal fun UiNode.maxSizeProp(horizontal: Boolean, density: Float, fontScale: Float): Double? = if (horizontal) {
-    propDp("maxWidth", "layoutMaximumWidth", density = density, fontScale = fontScale)
-} else {
-    propDp("maxHeight", "layoutMaximumHeight", density = density, fontScale = fontScale)
-}?.coerceAtLeast(0.0)
+internal fun UiNode.maxSizeProp(
+    horizontal: Boolean,
+    density: Float,
+    fontScale: Float,
+    basis: Double = Double.POSITIVE_INFINITY,
+): Double? = sizeLimitProp(horizontal, minimum = false, density, fontScale, basis)
+
+private fun UiNode.sizeLimitProp(
+    horizontal: Boolean,
+    minimum: Boolean,
+    density: Float,
+    fontScale: Float,
+    basis: Double,
+): Double? {
+    val keys = when {
+        horizontal && minimum -> arrayOf("minWidth", "layoutMinimumWidth")
+        horizontal -> arrayOf("maxWidth", "layoutMaximumWidth")
+        minimum -> arrayOf("minHeight", "layoutMinimumHeight")
+        else -> arrayOf("maxHeight", "layoutMaximumHeight")
+    }
+    for (key in keys) {
+        resolveDimProp(key, density, fontScale, basis)?.let { return it.coerceAtLeast(0.0) }
+    }
+    return null
+}
+
+/**
+ * One numeric prop in dp where a fraction Dim resolves against [basis]
+ * (percentage of the containing block); null when absent, unreadable, or
+ * a fraction without a finite [basis] to resolve against.
+ */
+internal fun UiNode.resolveDimProp(key: String, density: Float, fontScale: Float, basis: Double): Double? =
+    when (val value = props[key]) {
+        is PropValue.Num -> value.value
+        is PropValue.Dim -> if (value.unit == DimUnit.FRACTION) {
+            if (basis.isFinite()) value.value * basis else null
+        } else {
+            value.toDp(density, fontScale)
+        }
+        else -> null
+    }
+
+/**
+ * CSS `flex-shrink` factor. Undeclared means 0 here, not the CSS initial
+ * 1: the shared flex strategy also lays out Compose/XML rows, whose
+ * children overflow instead of shrinking. The HTML frontend seeds the
+ * CSS initial value on flex items, so CSS shrink still applies by
+ * default there; a declared `flexBasis` alone implies shrink 1.
+ */
+internal fun UiNode.flexShrink(): Double =
+    (propDp("flexShrink") ?: if ("flexBasis" in props) 1.0 else 0.0).coerceAtLeast(0.0)
+
+/**
+ * CSS `flex-basis` as a definite main size in dp: a length, or a fraction
+ * of [containerMain]. Null for `auto`/`content`/sizing keywords and when
+ * undeclared — the item's own size spec / intrinsic size is the base then.
+ */
+internal fun UiNode.flexBasisDp(containerMain: Double, density: Float, fontScale: Float): Double? =
+    resolveDimProp("flexBasis", density, fontScale, containerMain)?.coerceAtLeast(0.0)
+
+/** CSS `position` keyword normalized; `static` when undeclared/unknown. */
+internal fun UiNode.positionKeyword(): String = when (val keyword = propEnum("position")) {
+    "relative", "absolute", "fixed", "sticky" -> keyword
+    else -> "static"
+}
+
+/** True when CSS positioning takes this node out of its parent's flow. */
+internal fun UiNode.isOutOfFlow(): Boolean = positionKeyword() in setOf("absolute", "fixed", "sticky")
+
+/**
+ * One positioning offset (`top`/`right`/`bottom`/`left`) in dp, a
+ * fraction Dim resolving against [basis] (the containing block extent on
+ * that axis). Null when the side is `auto`/undeclared.
+ */
+internal fun UiNode.offsetProp(side: String, basis: Double, density: Float, fontScale: Float): Double? =
+    resolveDimProp(side, density, fontScale, basis)

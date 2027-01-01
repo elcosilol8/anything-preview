@@ -307,14 +307,29 @@ internal class HtmlConverter(
             }
         }
         if (element.tag == "select") applySelectValue(draft, children)
+        // CSS flex items shrink by default (flex-shrink initial 1). The
+        // shared renderer only shrinks declared items (Compose rows
+        // overflow instead), so seed the initial value on flex items
+        // that did not declare flex/flex-shrink themselves.
+        val seeded = if (containerDisplay == "flex" || containerDisplay == "inline-flex") {
+            children.map { child ->
+                if ("flexShrink" in child.props) {
+                    child
+                } else {
+                    child.copy(props = child.props + ("flexShrink" to PropValue.Num(1.0)))
+                }
+            }
+        } else {
+            children
+        }
         // CSS `order` reorders flex/grid items visually (stable, default
         // 0; anonymous text items included). The shared renderer has no
         // order prop, so the frontend sorts the item list itself; node
         // keys and action registration keep document order.
-        if (containerDisplay in FLEX_GRID_DISPLAYS && children.any { it.props.double("order") != null }) {
-            return children.sortedBy { it.props.double("order") ?: 0.0 }
+        if (containerDisplay in FLEX_GRID_DISPLAYS && seeded.any { it.props.double("order") != null }) {
+            return seeded.sortedBy { it.props.double("order") ?: 0.0 }
         }
-        return children
+        return seeded
     }
 
     /** Converts one child element (or flattens/skips it); returns the running `li` counter. */
@@ -405,7 +420,10 @@ internal class HtmlConverter(
         } else {
             collapseWhitespace(raw)
         }
-        if (text.isNotEmpty()) draft.props["text"] = PropValue.Str(interpolate(draft, text))
+        if (text.isNotEmpty()) {
+            val transform = (draft.props["textTransform"] as? PropValue.Str)?.value
+            draft.props["text"] = PropValue.Str(transformText(interpolate(draft, text), transform))
+        }
     }
 
     /** True when [sibling] is an inline-level element a collapsed space can separate. */
@@ -445,7 +463,11 @@ internal class HtmlConverter(
         val props = LinkedHashMap<String, PropValue>()
         props["sourceKind"] = PropValue.Str("#text")
         props["inline"] = PropValue.Bool(true)
-        props["text"] = PropValue.Str(interpolate(draft, spaced))
+        props["text"] = PropValue.Str(transformText(interpolate(draft, spaced), inherited.textTransform))
+        inherited.whiteSpace?.let {
+            props["whiteSpace"] = PropValue.Str(it)
+            if (it == "nowrap") props["maxLines"] = PropValue.Num(1.0)
+        }
         inherited.color?.let { props["foreground"] = it }
         inherited.fontSizeDp?.let { props["fontSize"] = PropValue.Dim(it, DimUnit.SP) }
         inherited.fontWeight?.let { props["fontWeight"] = PropValue.Num(it.toDouble()) }

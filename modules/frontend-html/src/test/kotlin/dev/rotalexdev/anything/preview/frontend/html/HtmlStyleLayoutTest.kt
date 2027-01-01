@@ -16,8 +16,8 @@ import org.junit.jupiter.api.Test
  * aspect-ratio derivation, flex-basis/shrink, order sorting,
  * position/inset offsets, box-sizing spec adjustment and min/max
  * clamps/percentages. Geometry assertions read the IR spec/props the
- * renderer consumes; props the renderer does not consume yet are
- * asserted as typed values, not as laid-out bounds.
+ * renderer consumes; renderer-consumed props are asserted as typed values here;
+ * laid-out bounds live in the render module tests.
  */
 class HtmlStyleLayoutTest {
     private fun success(source: String): PreviewResult.Success {
@@ -238,5 +238,63 @@ class HtmlStyleLayoutTest {
         val none = success("""<div style="max-width: none; min-width: auto">x</div>""")
         assertTrue(none.diagnostics.isEmpty(), none.diagnostics.toString())
         assertNull(none.root.props["maxWidth"])
+    }
+
+    @Test
+    fun `flex items seed the css shrink initial value`() {
+        val root = rootOf(
+            """<div style="display: flex"><div>a</div><div style="flex-shrink: 0">b</div></div>""",
+        )
+        assertEquals(1.0, root.children[0].props.double("flexShrink"))
+        assertEquals(0.0, root.children[1].props.double("flexShrink"))
+
+        val block = rootOf("""<div><div>a</div></div>""")
+        assertNull(block.children[0].props.double("flexShrink"))
+    }
+
+    @Test
+    fun `text transform and white space inherit and apply`() {
+        val root = rootOf(
+            """<div style="text-transform: uppercase; white-space: nowrap"><p>hola mundo</p></div>""",
+        )
+        val paragraph = root.children.single()
+        assertEquals("HOLA MUNDO", paragraph.props.string("text"))
+        assertEquals(1.0, paragraph.props.double("maxLines"))
+
+        val invalid = success("""<p style="text-transform: sideways">x</p>""")
+        assertTrue(
+            invalid.diagnostics.any { it.code == "html.invalid-value" },
+            invalid.diagnostics.toString(),
+        )
+    }
+
+    @Test
+    fun `object fit vertical align text overflow and direction interpret`() {
+        val img = rootOf("""<img style="object-fit: cover" src="a.png">""")
+        assertEquals("crop", img.props.string("contentScale"))
+
+        val span = rootOf("""<span style="vertical-align: middle">x</span>""")
+        assertEquals(
+            PropValue.EnumVal("VerticalAlign", "Middle"),
+            span.props["verticalAlign"],
+        )
+
+        val clipped = rootOf("""<p style="text-overflow: ellipsis">x</p>""")
+        assertEquals(true, clipped.props.bool("ellipsis"))
+
+        val rtl = rootOf("""<div style="direction: rtl">x</div>""")
+        assertEquals(PropValue.EnumVal("Direction", "RTL"), rtl.props["direction"])
+    }
+
+    @Test
+    fun `grid placement resolves spans and start lines`() {
+        val span = rootOf("""<div style="grid-column: span 2; grid-row: 1 / 3">x</div>""")
+        assertEquals(2.0, span.props.double("columnSpan"))
+        assertEquals(2.0, span.props.double("rowSpan"))
+        assertEquals(1.0, span.props.double("gridRowStart"))
+
+        val lines = rootOf("""<div style="grid-column: 2 / span 3">x</div>""")
+        assertEquals(3.0, lines.props.double("columnSpan"))
+        assertEquals(2.0, lines.props.double("gridColumnStart"))
     }
 }

@@ -109,6 +109,25 @@ internal fun HtmlConverter.applyTextStyle(
     val declaredLineHeight = declaredLineHeight(fontSize, take, invalid)
     val lineHeight = declaredLineHeight ?: inherited.lineHeight
     applyLetterSpacing(draft, take, invalid)
+    val textTransform = declaredKeyword(
+        inherited.textTransform,
+        "text-transform",
+        TEXT_TRANSFORM_KEYWORDS,
+        take,
+        invalid,
+    )
+    val whiteSpace = declaredKeyword(
+        inherited.whiteSpace,
+        "white-space",
+        WHITE_SPACE_KEYWORDS,
+        take,
+        invalid,
+    )
+    textTransform?.let { draft.props["textTransform"] = PropValue.Str(it) }
+    whiteSpace?.let {
+        draft.props["whiteSpace"] = PropValue.Str(it)
+        if (it == "nowrap") draft.props["maxLines"] = PropValue.Num(1.0)
+    }
     val resolved = InheritedStyle(
         customProperties = declarations.filterKeys { it.startsWith("--") },
         color = color,
@@ -118,6 +137,8 @@ internal fun HtmlConverter.applyTextStyle(
         fontStyle = fontStyle,
         textAlign = textAlign,
         lineHeight = lineHeight,
+        textTransform = textTransform,
+        whiteSpace = whiteSpace,
     )
     applyTextProps(draft, resolved)
     applyDeclaredTextProps(draft, declaredFontSize, declaredTextAlign, declaredLineHeight, fontSize)
