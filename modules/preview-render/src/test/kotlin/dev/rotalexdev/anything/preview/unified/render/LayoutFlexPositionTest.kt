@@ -76,7 +76,13 @@ class LayoutFlexPositionTest {
                         props = mapOf("flexBasis" to PropValue.Dim(100.0, DimUnit.DP)),
                         weight = 1f,
                     ),
-                    box("b", 50.0, 20.0, weight = 1f),
+                    box(
+                        "b",
+                        50.0,
+                        20.0,
+                        props = mapOf("flexShrink" to PropValue.Num(1.0)),
+                        weight = 1f,
+                    ),
                 ),
             ),
         )

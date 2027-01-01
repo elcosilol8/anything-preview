@@ -394,7 +394,7 @@ public class FlexLayout(public val horizontal: Boolean) : LayoutStrategy {
         maxMain: Double,
         maxCross: Double,
     ) {
-        for (item in items) measureBase(item, scope, maxMain, maxCross)
+        for (item in items) measureBase(item, scope, maxMain, maxCross, wrap = false)
         resolveFlexLine(items, scope, gap, maxMain, maxCross)
     }
 
@@ -405,7 +405,7 @@ public class FlexLayout(public val horizontal: Boolean) : LayoutStrategy {
         maxMain: Double,
         maxCross: Double,
     ): List<List<Item>> {
-        for (item in items) measureBase(item, scope, maxMain, maxCross)
+        for (item in items) measureBase(item, scope, maxMain, maxCross, wrap = true)
         val lines = mutableListOf<MutableList<Item>>()
         var current = mutableListOf<Item>()
         var currentExtent = 0.0
@@ -434,7 +434,7 @@ public class FlexLayout(public val horizontal: Boolean) : LayoutStrategy {
      * simplification of min-content sizing). Own min/max main props clamp
      * the base through the engine.
      */
-    private fun measureBase(item: Item, scope: MeasureScope, maxMain: Double, maxCross: Double) {
+    private fun measureBase(item: Item, scope: MeasureScope, maxMain: Double, maxCross: Double, wrap: Boolean) {
         val basis = item.node.flexBasisDp(maxMain, scope.density, scope.fontScale)
         item.measured = if (basis != null) {
             // Own min/max (percentages of the container) clamp the basis
@@ -453,6 +453,14 @@ public class FlexLayout(public val horizontal: Boolean) : LayoutStrategy {
             )
         }
         item.baseMain = item.mainOf(item.measured.size)
+        // A weighted item with no flex props is Compose `Modifier.weight`:
+        // it shares the remaining space exactly, its intrinsic size is
+        // not a flex base. CSS flex-grow counts the base, and CSS items
+        // always carry flexShrink/flexBasis props (the HTML frontend
+        // seeds the shrink initial value), so the two stay distinct.
+        if (!wrap && item.weight > 0.0 && basis == null && "flexShrink" !in item.node.props) {
+            item.baseMain = 0.0
+        }
         item.targetMain = item.baseMain
     }
 
@@ -482,7 +490,7 @@ public class FlexLayout(public val horizontal: Boolean) : LayoutStrategy {
             else -> return
         }
         for (item in line) {
-            if (abs(item.targetMain - item.baseMain) > EPSILON) {
+            if (abs(item.targetMain - item.mainOf(item.measured.size)) > EPSILON) {
                 item.measured = measureAtMain(
                     item,
                     main = item.targetMain,
