@@ -55,8 +55,10 @@ public object KnownTags {
     public fun isKnown(tag: String): Boolean {
         val local = tag.substringAfterLast('.')
         // Fully-qualified names of known widgets are known; custom classes are not.
-        return local in ALL && (tag == local || tag.startsWith("android.") ||
-            tag.startsWith("androidx.") || tag.startsWith("com.google.android.material."))
+        return local in ALL && (
+            tag == local || tag.startsWith("android.") ||
+                tag.startsWith("androidx.") || tag.startsWith("com.google.android.material.")
+            )
     }
 
     /** Closest known tag by edit distance, or null when nothing is close. */
@@ -114,7 +116,8 @@ public object Degrader {
             span = element.span,
             suggestion = suggestion,
         )
-        val diagnostic = ResDiagnostic(ResSeverity.WARNING, ResCodes.UNKNOWN_TAG, "$reason; placeholder shown", element.span)
+        val diagnostic =
+            ResDiagnostic(ResSeverity.WARNING, ResCodes.UNKNOWN_TAG, "$reason; placeholder shown", element.span)
         return node to diagnostic
     }
 

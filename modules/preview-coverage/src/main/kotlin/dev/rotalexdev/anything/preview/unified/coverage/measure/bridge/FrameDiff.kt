@@ -9,7 +9,7 @@ import kotlin.math.log10
 import kotlin.math.max
 import kotlin.math.sqrt
 
-/**
+/*
  * Pure-Kotlin diff/scoring shared by every oracle bridge, so Paparazzi and
  * Roborazzi frames are judged by exactly the same arithmetic and the
  * subject capture can be compared without either library on the
@@ -24,11 +24,7 @@ import kotlin.math.sqrt
  * library's bitmap/screenshot into (a plain array copy — no library type
  * crosses into this module).
  */
-public class ArgbFrame(
-    public val width: Int,
-    public val height: Int,
-    public val argb: IntArray,
-) {
+public class ArgbFrame(public val width: Int, public val height: Int, public val argb: IntArray) {
     init {
         require(width > 0 && height > 0) { "frame size must be positive, was ${width}x$height" }
         require(argb.size == width * height) {
@@ -109,7 +105,10 @@ public object PixelDiff {
         require(channelThreshold in 0..255) { "channelThreshold must be in 0..255" }
         if (subject.width != oracle.width || subject.height != oracle.height) {
             return PixelDiffResult.SizeMismatch(
-                subject.width, subject.height, oracle.width, oracle.height,
+                subject.width,
+                subject.height,
+                oracle.width,
+                oracle.height,
             )
         }
         var differing = 0L

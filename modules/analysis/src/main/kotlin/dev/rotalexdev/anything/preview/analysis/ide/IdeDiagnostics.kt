@@ -41,8 +41,14 @@ public data class IdeSpan(
             val s = startOffset.coerceIn(0, text.length)
             val e = endOffset.coerceIn(s, text.length)
             fun lineColumn(offset: Int): Pair<Int, Int> {
-                var line = 1; var lineStart = 0
-                for (i in 0 until offset) if (text[i] == '\n') { line++; lineStart = i + 1 }
+                var line = 1
+                var lineStart = 0
+                for (i in 0 until offset) {
+                    if (text[i] == '\n') {
+                        line++
+                        lineStart = i + 1
+                    }
+                }
                 return line to (offset - lineStart + 1)
             }
             val (sl, sc) = lineColumn(s)
@@ -77,6 +83,7 @@ public data class WorkspaceEdit(
 /** A user-pickable action attached to a diagnostic. */
 public sealed interface QuickFixAction {
     public val title: String
+
     /** Preferred fix (Enter applies it); at most one per diagnostic by convention. */
     public val isPreferred: Boolean get() = false
 
@@ -113,7 +120,8 @@ public data class IdeDiagnostic(
     }
 
     public val isError: Boolean get() = severity == IdeSeverity.ERROR
-    public val preferredFix: QuickFixAction? get() = quickFixes.firstOrNull { it.isPreferred } ?: quickFixes.firstOrNull()
+    public val preferredFix: QuickFixAction? get() = quickFixes.firstOrNull { it.isPreferred }
+        ?: quickFixes.firstOrNull()
 
     /** Compiler-style one-liner: `file:line:col: severity CODE message [source]`. */
     public fun format(): String =
@@ -141,10 +149,7 @@ public object WorkspaceEditApplier {
      * [documents] (path -> current text + version). Pure: returns new
      * contents, writes nothing.
      */
-    public fun apply(
-        edit: WorkspaceEdit,
-        documents: Map<String, Pair<String, Long>>,
-    ): EditOutcome {
+    public fun apply(edit: WorkspaceEdit, documents: Map<String, Pair<String, Long>>): EditOutcome {
         for ((path, expected) in edit.expectedVersions) {
             val current = documents[path]?.second
             if (current != null && current != expected) {
@@ -206,7 +211,10 @@ public class DiagnosticStore {
     public fun errors(): List<IdeDiagnostic> = all().filter { it.isError }
     public fun count(severity: IdeSeverity): Int = items.count { it.severity == severity }
     public fun hasErrors(): Boolean = items.any { it.isError }
-    public fun clear() { items.clear(); seen.clear() }
+    public fun clear() {
+        items.clear()
+        seen.clear()
+    }
 
     /** Drops diagnostics at/above [minimum] inverted: keeps severity <= [minimum] in enum order. */
     public fun filtered(minimum: IdeSeverity, suppressedCodes: Set<String> = emptySet()): List<IdeDiagnostic> =
@@ -219,7 +227,8 @@ public class DiagnosticStore {
             val text = sources[diag.span.file] ?: return@filter true
             !isSuppressed(diag, text)
         }
-        items.clear(); items += kept
+        items.clear()
+        items += kept
         return before - items.size
     }
 
@@ -237,7 +246,8 @@ public class DiagnosticStore {
                 val idx = line.indexOf(directive)
                 if (idx < 0) return false
                 val rest = line.substring(idx + directive.length).trim()
-                val codes = rest.split(Regex("""[\s,]+""")).map { it.trim('*', '/', '>', '-') }.filter { it.isNotEmpty() }
+                val codes =
+                    rest.split(Regex("""[\s,]+""")).map { it.trim('*', '/', '>', '-') }.filter { it.isNotEmpty() }
                 return codes.isEmpty() || diagnostic.code in codes || "*" in codes
             }
             if (lines.any { suppresses(it, "anything:suppress-file") }) return true
@@ -274,10 +284,15 @@ public object DiagnosticJson {
 
     private fun quoted(value: String): String = buildString {
         append('"')
-        for (c in value) when (c) {
-            '"' -> append("\\\""); '\\' -> append("\\\\")
-            '\n' -> append("\\n"); '\r' -> append("\\r"); '\t' -> append("\\t")
-            else -> if (c.code < 0x20) append("\\u%04x".format(c.code)) else append(c)
+        for (c in value) {
+            when (c) {
+                '"' -> append("\\\"");
+                '\\' -> append("\\\\")
+                '\n' -> append("\\n");
+                '\r' -> append("\\r");
+                '\t' -> append("\\t")
+                else -> if (c.code < 0x20) append("\\u%04x".format(c.code)) else append(c)
+            }
         }
         append('"')
     }

@@ -200,10 +200,14 @@ private fun diffTests() {
     check(moveDiff.ops.any { it is DiffOp.Moved }, "reorder: Moved op emitted")
 
     // Kind change replaces.
-    val kindChanged = column("root", listOf(UiNode(NodeKinds.Button, id = "a", props = propsOf("text" to PropValue.Str("A")))))
+    val kindChanged =
+        column("root", listOf(UiNode(NodeKinds.Button, id = "a", props = propsOf("text" to PropValue.Str("A")))))
     val kindDiff = diffIr(column("root", listOf(text("a", "A"))), kindChanged)
     checkEq(1, kindDiff.replacedCount, "kind change: replace")
-    check(sameModuloSpan(kindDiff.patch.applyTo(column("root", listOf(text("a", "A")))), kindChanged), "replace: patch reconstructs")
+    check(
+        sameModuloSpan(kindDiff.patch.applyTo(column("root", listOf(text("a", "A")))), kindChanged),
+        "replace: patch reconstructs",
+    )
 
     // Root kind change.
     val rootDiff = diffIr(base, row("root", base.children))
@@ -233,7 +237,11 @@ private fun randomTree(random: Random, depth: Int, idCounter: IntArray): UiNode 
     return UiNode(
         kind = kinds.random(random),
         id = if (random.nextBoolean()) "c${idCounter[0]++}" else null,
-        style = if (random.nextBoolean()) Style(padding = Insets.all(random.nextInt(0, 16).toDouble())) else Style.EMPTY,
+        style = if (random.nextBoolean()) {
+            Style(padding = Insets.all(random.nextInt(0, 16).toDouble()))
+        } else {
+            Style.EMPTY
+        },
         children = List(childCount) { randomTree(random, depth - 1, idCounter) },
     )
 }
@@ -469,7 +477,10 @@ private fun incrementalReuseTests() {
     renderer.render(edited, viewport, RenderMode.FAITHFUL)
     val measuredDelta = layout.measuredNodes - measuredFirst
     val paintedDelta = renderer.paintedNodes - paintedFirst
-    check(measuredDelta in 1..12, "one-leaf edit re-measures only dirty path (delta=$measuredDelta of ${root.nodeCount})")
+    check(
+        measuredDelta in 1..12,
+        "one-leaf edit re-measures only dirty path (delta=$measuredDelta of ${root.nodeCount})",
+    )
     check(paintedDelta in 1..12, "one-leaf edit repaints only dirty path (delta=$paintedDelta)")
     check(layout.reusedNodes > 0 && renderer.reusedPaintNodes > 0, "reuse counters advance")
 

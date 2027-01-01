@@ -6,7 +6,7 @@ import dev.rotalexdev.anything.preview.unified.coverage.Denominator
 import dev.rotalexdev.anything.preview.unified.coverage.DenominatorKind
 import dev.rotalexdev.anything.preview.unified.spi.FrontendId
 
-/**
+/*
  * Wave A / decision 1A — measure first.
  *
  * The curated reference sets (XML 87 tags at 81.6%, Compose 100/100) answer
@@ -51,8 +51,7 @@ public enum class SurfaceEntryKind(public val idPrefix: String, public val defau
     ;
 
     public companion object {
-        public fun fromPrefix(prefix: String): SurfaceEntryKind? =
-            entries.firstOrNull { it.idPrefix == prefix }
+        public fun fromPrefix(prefix: String): SurfaceEntryKind? = entries.firstOrNull { it.idPrefix == prefix }
     }
 }
 
@@ -96,10 +95,7 @@ public data class SurfaceEntry(
 public data class CatalogDiagnostic(public val code: String, public val message: String)
 
 /** Result of a tolerant catalog operation: what survived plus what degraded. */
-public data class CatalogResult(
-    public val catalog: SurfaceCatalog?,
-    public val diagnostics: List<CatalogDiagnostic>,
-) {
+public data class CatalogResult(public val catalog: SurfaceCatalog?, public val diagnostics: List<CatalogDiagnostic>) {
     public val isUsable: Boolean get() = catalog != null
 }
 
@@ -141,8 +137,7 @@ public class SurfaceCatalog(
 
     public fun contains(id: String): Boolean = id in byId
 
-    public fun entriesOfKind(kind: SurfaceEntryKind): List<SurfaceEntry> =
-        entries.filter { it.kind == kind }
+    public fun entriesOfKind(kind: SurfaceEntryKind): List<SurfaceEntry> = entries.filter { it.kind == kind }
 
     public fun countOfKind(kind: SurfaceEntryKind): Int = entries.count { it.kind == kind }
 
@@ -150,8 +145,7 @@ public class SurfaceCatalog(
 
     public val libraries: List<String> get() = entries.map { it.library }.distinct()
 
-    public fun entriesInLibrary(library: String): List<SurfaceEntry> =
-        entries.filter { it.library == library }
+    public fun entriesInLibrary(library: String): List<SurfaceEntry> = entries.filter { it.library == library }
 
     /** Sum of base weights; the unweighted denominator is [total]. */
     public val totalBaseWeight: Double get() = entries.sumOf { it.baseWeight }
@@ -247,7 +241,8 @@ public class SurfaceCatalog(
                 val kind = SurfaceEntryKind.fromPrefix(row.id.substringBefore(':', ""))
                 when {
                     row.id.isBlank() -> diagnostics += CatalogDiagnostic(
-                        "catalog.blank-id", "skipped row with blank id (category '${row.category}')",
+                        "catalog.blank-id",
+                        "skipped row with blank id (category '${row.category}')",
                     )
                     kind == null -> diagnostics += CatalogDiagnostic(
                         "catalog.unknown-kind",
@@ -274,14 +269,16 @@ public class SurfaceCatalog(
             }
             if (entries.isEmpty()) {
                 diagnostics += CatalogDiagnostic(
-                    "catalog.empty", "no usable entries: catalog not built",
+                    "catalog.empty",
+                    "no usable entries: catalog not built",
                 )
                 return CatalogResult(catalog = null, diagnostics = diagnostics)
             }
             val catalog = SurfaceCatalog(frontendId, version, source, scopeNote, entries)
             for (duplicate in catalog.duplicateIds) {
                 diagnostics += CatalogDiagnostic(
-                    "catalog.duplicate-entry", "duplicate entry '$duplicate'; kept first definition",
+                    "catalog.duplicate-entry",
+                    "duplicate entry '$duplicate'; kept first definition",
                 )
             }
             return CatalogResult(catalog = catalog, diagnostics = diagnostics)
@@ -333,23 +330,12 @@ public class SurfaceCatalogBuilder internal constructor() {
         )
     }
 
-    public fun entries(
-        kind: SurfaceEntryKind,
-        category: String,
-        library: String,
-        vararg names: String,
-    ) {
+    public fun entries(kind: SurfaceEntryKind, category: String, library: String, vararg names: String) {
         for (name in names) entry(kind, name, category, library)
     }
 
     /** Owner-scoped entries, e.g. attributes of one styleable. */
-    public fun owned(
-        kind: SurfaceEntryKind,
-        owner: String,
-        category: String,
-        library: String,
-        vararg names: String,
-    ) {
+    public fun owned(kind: SurfaceEntryKind, owner: String, category: String, library: String, vararg names: String) {
         for (name in names) entry(kind, "$owner/$name", category, library, owner = owner)
     }
 

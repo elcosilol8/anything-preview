@@ -3,7 +3,7 @@ package dev.rotalexdev.anything.preview.unified.ir.diff
 import dev.rotalexdev.anything.preview.unified.ir.NodeKind
 import dev.rotalexdev.anything.preview.unified.ir.UiNode
 
-/**
+/*
  * Node identity for structural diff (9A).
  *
  * The IR has no stable node id of its own: [UiNode.id] and
@@ -62,10 +62,7 @@ public data class NodeIdentity(
 }
 
 /** Identities of one sibling list, plus the declared keys that collided. */
-public class IdentityAssignment(
-    public val identities: List<NodeIdentity>,
-    public val duplicates: List<String>,
-)
+public class IdentityAssignment(public val identities: List<NodeIdentity>, public val duplicates: List<String>)
 
 /**
  * Assigns an identity to every child in [children] (one sibling list).

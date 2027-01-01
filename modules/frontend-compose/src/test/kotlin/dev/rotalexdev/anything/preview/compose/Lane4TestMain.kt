@@ -4,19 +4,19 @@ import dev.rotalexdev.anything.preview.compose.preview.EntrypointDiscoveryAdapte
 import dev.rotalexdev.anything.preview.compose.preview.PreviewDiscovery
 import dev.rotalexdev.anything.preview.compose.state.ComposeRuntimeConfig
 import dev.rotalexdev.anything.preview.compose.state.ComposeRuntimeSession
+import dev.rotalexdev.anything.preview.compose.surface.ComposeDeclarationRole
 import dev.rotalexdev.anything.preview.compose.surface.ComposeDispatchTable
 import dev.rotalexdev.anything.preview.compose.surface.ComposeSurfaceSupport
 import dev.rotalexdev.anything.preview.compose.surface.byRole
-import dev.rotalexdev.anything.preview.compose.surface.ComposeDeclarationRole
 import dev.rotalexdev.anything.preview.unified.runtime.animation.Animatable
 import dev.rotalexdev.anything.preview.unified.runtime.animation.FloatConverter
+import dev.rotalexdev.anything.preview.unified.runtime.animation.Keyframe
 import dev.rotalexdev.anything.preview.unified.runtime.animation.LinearEasing
 import dev.rotalexdev.anything.preview.unified.runtime.animation.RepeatMode
 import dev.rotalexdev.anything.preview.unified.runtime.animation.SpringConstants
 import dev.rotalexdev.anything.preview.unified.runtime.animation.decay
 import dev.rotalexdev.anything.preview.unified.runtime.animation.infiniteRepeatable
 import dev.rotalexdev.anything.preview.unified.runtime.animation.keyframes
-import dev.rotalexdev.anything.preview.unified.runtime.animation.Keyframe
 import dev.rotalexdev.anything.preview.unified.runtime.animation.lerpArgb
 import dev.rotalexdev.anything.preview.unified.runtime.animation.repeatable
 import dev.rotalexdev.anything.preview.unified.runtime.animation.spring
@@ -70,8 +70,7 @@ private fun expectNear(expected: Double, actual: Double, tolerance: Double, labe
     }
 }
 
-private fun eval(source: String): String =
-    KotlinInterpreter().evaluate(source).display()
+private fun eval(source: String): String = KotlinInterpreter().evaluate(source).display()
 
 private fun stateTests() {
     var count by mutableStateOf(0)
@@ -174,7 +173,9 @@ private fun compositionTests() {
         scope("Host") {
             if (showState.value) {
                 scope("Inner") {
-                    remember<dev.rotalexdev.anything.preview.unified.runtime.composition.DisposableValue>(keyState.value) {
+                    remember<dev.rotalexdev.anything.preview.unified.runtime.composition.DisposableValue>(
+                        keyState.value,
+                    ) {
                         calculations++
                         dev.rotalexdev.anything.preview.unified.runtime.composition.DisposableValue {
                             disposed++
@@ -233,7 +234,8 @@ private fun compositionTests() {
     expectEq(listOf("disposable-start", "side"), order, "SideEffect runs after composition")
     composition5.close()
     expectEq(
-        listOf("disposable-start", "side", "disposable-end"), order,
+        listOf("disposable-start", "side", "disposable-end"),
+        order,
         "DisposableEffect onDispose on close",
     )
 
@@ -839,15 +841,18 @@ private fun surfaceTests() {
     expectEq(SupportLevel.Supported, button.level, "component with materialisable params supported")
     val experimental = support.bySimpleName("ExperimentalWidget").single()
     expectEq(
-        SupportLevel.Unsupported, experimental.level,
+        SupportLevel.Unsupported,
+        experimental.level,
         "component with unmaterialisable required param unsupported",
     )
     expectEq(
-        2, support.byRole(ComposeDeclarationRole.Modifier).size,
+        2,
+        support.byRole(ComposeDeclarationRole.Modifier).size,
         "modifiers derived from Modifier receiver",
     )
     expectEq(
-        1, support.byRole(ComposeDeclarationRole.StateFactory).size,
+        1,
+        support.byRole(ComposeDeclarationRole.StateFactory).size,
         "state factory derived from return type",
     )
     check(support.supportedFraction in 0.0..1.0, "supported fraction computed from surface")
@@ -1077,7 +1082,10 @@ private fun sessionTests() {
     """.trimIndent()
     ComposeRuntimeSession().use { session ->
         val initial = session.evaluate(produceSource)
-        check(initial.texts().contains("loading"), "produceState initial in source: ${initial.dump()} diag=${initial.diagnostics}")
+        check(
+            initial.texts().contains("loading"),
+            "produceState initial in source: ${initial.dump()} diag=${initial.diagnostics}",
+        )
         val after = session.advanceTime(200.0)
         check(after.texts().contains("loaded"), "produceState loaded after virtual delay: ${after.texts()}")
     }

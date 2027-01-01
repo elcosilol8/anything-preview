@@ -61,7 +61,9 @@ internal object OracleAdaptersTest {
 
     fun externalBridgeMintsPassingAndFailingEvidence() {
         val catalog = SurfaceDerivation.derive(
-            listOf(fakeXmlSurface()), DerivationRules.xml(), "v1",
+            listOf(fakeXmlSurface()),
+            DerivationRules.xml(),
+            "v1",
         ).catalog!!
         // Bridge standing in for the real Paparazzi/layoutlib render.
         val passing = PaparazziOracleAdapter(
@@ -76,7 +78,8 @@ internal object OracleAdaptersTest {
         )
         val outcome = DifferentialHarness(passing, subjectId = "anything-preview-xml", runId = "test")
             .compare(
-                request(), subjectFrame(),
+                request(),
+                subjectFrame(),
                 levels = setOf(CoverageLevel.L0_PARSE, CoverageLevel.L1_LAYOUT, CoverageLevel.L2_PAINT),
             )
         check(outcome.evidence.isNotEmpty(), "external oracle mints evidence")
@@ -120,7 +123,8 @@ internal object OracleAdaptersTest {
         )
         val outcome = DifferentialHarness(adapter, subjectId = "anything-preview-xml")
             .compare(
-                request(), subjectFrame(),
+                request(),
+                subjectFrame(),
                 levels = setOf(CoverageLevel.L1_LAYOUT, CoverageLevel.L2_PAINT, CoverageLevel.L5_SEMANTICS),
             )
         check(outcome.evidence.isEmpty(), "nothing measurable -> no evidence")

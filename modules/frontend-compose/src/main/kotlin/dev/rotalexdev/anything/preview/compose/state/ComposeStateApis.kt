@@ -8,13 +8,13 @@ import dev.rotalexdev.anything.preview.unified.runtime.animation.FastOutLinearIn
 import dev.rotalexdev.anything.preview.unified.runtime.animation.FastOutSlowInEasing
 import dev.rotalexdev.anything.preview.unified.runtime.animation.FloatConverter
 import dev.rotalexdev.anything.preview.unified.runtime.animation.IntConverter
+import dev.rotalexdev.anything.preview.unified.runtime.animation.Keyframe
 import dev.rotalexdev.anything.preview.unified.runtime.animation.LinearEasing
 import dev.rotalexdev.anything.preview.unified.runtime.animation.LinearOutSlowInEasing
 import dev.rotalexdev.anything.preview.unified.runtime.animation.RepeatMode
 import dev.rotalexdev.anything.preview.unified.runtime.animation.decay
 import dev.rotalexdev.anything.preview.unified.runtime.animation.infiniteRepeatable
 import dev.rotalexdev.anything.preview.unified.runtime.animation.keyframes
-import dev.rotalexdev.anything.preview.unified.runtime.animation.Keyframe
 import dev.rotalexdev.anything.preview.unified.runtime.animation.repeatable
 import dev.rotalexdev.anything.preview.unified.runtime.animation.snap
 import dev.rotalexdev.anything.preview.unified.runtime.animation.spring
@@ -31,7 +31,7 @@ import dev.rotalexdev.anything.preview.unified.runtime.state.State
 import dev.rotalexdev.anything.preview.unified.runtime.state.derivedStateOf
 import dev.rotalexdev.anything.preview.unified.runtime.state.mutableStateOf
 
-/**
+/*
  * Compose state/effect/animation APIs as interpreter host bindings
  * (decisions 5B + 6A).
  *
@@ -46,9 +46,7 @@ import dev.rotalexdev.anything.preview.unified.runtime.state.mutableStateOf
  */
 
 /** Read-only state exposed to interpreted code through the KState shape. */
-internal class ReadOnlyStateAdapter(
-    private val state: State<KValue>,
-) : MutableState<KValue> {
+internal class ReadOnlyStateAdapter(private val state: State<KValue>) : MutableState<KValue> {
     override var value: KValue
         get() = state.value
         set(_) {
@@ -74,10 +72,8 @@ internal class UpdatedStateAdapter(initial: KValue) : MutableState<KValue> {
 }
 
 /** Animated value as a state whose reads subscribe to frame ticks. */
-internal class AnimatedStateAdapter(
-    private val read: () -> KValue,
-    private val peekValue: () -> KValue,
-) : MutableState<KValue> {
+internal class AnimatedStateAdapter(private val read: () -> KValue, private val peekValue: () -> KValue) :
+    MutableState<KValue> {
     override var value: KValue
         get() = read()
         set(_) {}
@@ -105,10 +101,8 @@ public class ComposeHostBindings(
         subscriptions.clear()
     }
 
-    private fun host(
-        name: String,
-        body: (List<KValue>, Map<String, KValue>) -> KValue,
-    ): KValue.KHostFunction = KValue.KHostFunction(name) { _, args, named -> body(args, named) }
+    private fun host(name: String, body: (List<KValue>, Map<String, KValue>) -> KValue): KValue.KHostFunction =
+        KValue.KHostFunction(name) { _, args, named -> body(args, named) }
 
     private fun lambdaArg(args: List<KValue>, named: Map<String, KValue>): KValue.KLambda {
         val value = args.lastOrNull() ?: named.values.lastOrNull()
@@ -116,8 +110,7 @@ public class ComposeHostBindings(
             ?: throw IllegalArgumentException("expected a lambda argument, got ${value?.typeName}")
     }
 
-    private fun invokeLambda(lambda: KValue.KLambda): KValue =
-        interpreterProvider().invoke(lambda, emptyList())
+    private fun invokeLambda(lambda: KValue.KLambda): KValue = interpreterProvider().invoke(lambda, emptyList())
 
     /** All state/effect/animation host functions, by source name. */
     public fun hostFunctions(): Map<String, KValue.KHostFunction> {
@@ -258,11 +251,13 @@ public class ComposeHostBindings(
                 val dispose = pendingDispose
                 pendingDispose = null
                 val returned = result as? KValue.KLambda
-                ({
-                    dispose?.let { invokeLambda(it) }
-                    returned?.let { invokeLambda(it) }
-                    Unit
-                })
+                (
+                    {
+                        dispose?.let { invokeLambda(it) }
+                        returned?.let { invokeLambda(it) }
+                        Unit
+                    }
+                    )
             }
             KValue.KUnit
         }
@@ -357,8 +352,12 @@ public class ComposeHostBindings(
 
         // -- animate*AsState ---------------------------------------------------
         for (name in listOf(
-            "animateFloatAsState", "animateIntAsState", "animateColorAsState",
-            "animateDpAsState", "animateSizeAsState", "animateOffsetAsState",
+            "animateFloatAsState",
+            "animateIntAsState",
+            "animateColorAsState",
+            "animateDpAsState",
+            "animateSizeAsState",
+            "animateOffsetAsState",
             "animateValueAsState",
         )) {
             register(name) { args, named ->
@@ -441,169 +440,163 @@ public class ComposeHostBindings(
         },
     )
 
-    private fun effectReceiverValue(effect: EffectScope): KValue =
-        KValue.KHostObject(
-            "CoroutineScope",
-            effect,
-            mapOf(
-                "launch" to effectBindings(effect).getValue("launch"),
-                "isActive" to KValue.KBool(effect.isActive),
-            ),
-        )
+    private fun effectReceiverValue(effect: EffectScope): KValue = KValue.KHostObject(
+        "CoroutineScope",
+        effect,
+        mapOf(
+            "launch" to effectBindings(effect).getValue("launch"),
+            "isActive" to KValue.KBool(effect.isActive),
+        ),
+    )
 
-    private fun coroutineScopeValue(scope: CoroutineScopeModel): KValue =
-        KValue.KHostObject(
-            "CoroutineScope",
-            scope,
-            mapOf(
-                "launch" to host("launch") { args, _ ->
-                    val lambda = args.lastOrNull() as? KValue.KLambda
-                    if (lambda != null) {
-                        scope.launch {
-                            val effect = this
-                            val previous = currentEffect
-                            currentEffect = effect
-                            try {
-                                interpreterProvider().invokeLambdaBound(
-                                    lambda,
-                                    bindings = effectBindings(effect),
-                                    receiver = effectReceiverValue(effect),
-                                )
-                            } finally {
-                                currentEffect = previous
-                            }
+    private fun coroutineScopeValue(scope: CoroutineScopeModel): KValue = KValue.KHostObject(
+        "CoroutineScope",
+        scope,
+        mapOf(
+            "launch" to host("launch") { args, _ ->
+                val lambda = args.lastOrNull() as? KValue.KLambda
+                if (lambda != null) {
+                    scope.launch {
+                        val effect = this
+                        val previous = currentEffect
+                        currentEffect = effect
+                        try {
+                            interpreterProvider().invokeLambdaBound(
+                                lambda,
+                                bindings = effectBindings(effect),
+                                receiver = effectReceiverValue(effect),
+                            )
+                        } finally {
+                            currentEffect = previous
                         }
                     }
-                    KValue.KHostObject("Job", scope)
-                },
-                "cancel" to host("cancel") { _, _ ->
-                    scope.cancel()
-                    KValue.KUnit
-                },
-                "isActive" to KValue.KBool(scope.isActive),
-            ),
-        )
+                }
+                KValue.KHostObject("Job", scope)
+            },
+            "cancel" to host("cancel") { _, _ ->
+                scope.cancel()
+                KValue.KUnit
+            },
+            "isActive" to KValue.KBool(scope.isActive),
+        ),
+    )
 
-    internal fun flowValue(flow: SnapshotFlow<KValue>): KValue =
-        KValue.KHostObject(
-            "Flow",
-            flow,
-            mapOf(
-                "collect" to host("collect") { args, _ ->
-                    val lambda = args.lastOrNull() as? KValue.KLambda
-                    val subscription = flow.collect { value ->
-                        if (lambda != null) invokeLambdaWithArg(lambda, value)
-                    }
+    internal fun flowValue(flow: SnapshotFlow<KValue>): KValue = KValue.KHostObject(
+        "Flow",
+        flow,
+        mapOf(
+            "collect" to host("collect") { args, _ ->
+                val lambda = args.lastOrNull() as? KValue.KLambda
+                val subscription = flow.collect { value ->
+                    if (lambda != null) invokeLambdaWithArg(lambda, value)
+                }
+                subscriptions.add { subscription.cancel() }
+                KValue.KHostObject("Job", subscription)
+            },
+            "collectAsState" to host("collectAsState") { args, named ->
+                val initial = named["initial"] ?: args.firstOrNull() ?: KValue.KNull
+                val state = composition.remember { mutableStateOf(initial) }
+                composition.remember {
+                    val subscription = flow.collect { value -> state.value = value }
                     subscriptions.add { subscription.cancel() }
-                    KValue.KHostObject("Job", subscription)
-                },
-                "collectAsState" to host("collectAsState") { args, named ->
-                    val initial = named["initial"] ?: args.firstOrNull() ?: KValue.KNull
-                    val state = composition.remember { mutableStateOf(initial) }
-                    composition.remember {
-                        val subscription = flow.collect { value -> state.value = value }
-                        subscriptions.add { subscription.cancel() }
-                        subscription
-                    }
-                    KValue.KState(ReadOnlyStateAdapter(state))
-                },
-            ),
-        )
+                    subscription
+                }
+                KValue.KState(ReadOnlyStateAdapter(state))
+            },
+        ),
+    )
 
-    private fun stateFlowValue(state: MutableState<KValue>): KValue =
-        KValue.KHostObject(
-            "MutableStateFlow",
-            state,
-            mapOf(
-                "value" to KValue.KHostObject(
-                    "ComputedProperty",
-                    null,
-                    mapOf(
-                        "<get>" to host("<get>") { _, _ -> state.value },
-                        "<set-value>" to host("<set-value>") { args, _ ->
-                            state.value = args.firstOrNull() ?: KValue.KNull
-                            KValue.KUnit
-                        },
-                    ),
+    private fun stateFlowValue(state: MutableState<KValue>): KValue = KValue.KHostObject(
+        "MutableStateFlow",
+        state,
+        mapOf(
+            "value" to KValue.KHostObject(
+                "ComputedProperty",
+                null,
+                mapOf(
+                    "<get>" to host("<get>") { _, _ -> state.value },
+                    "<set-value>" to host("<set-value>") { args, _ ->
+                        state.value = args.firstOrNull() ?: KValue.KNull
+                        KValue.KUnit
+                    },
                 ),
-                "collect" to host("collect") { args, _ ->
-                    val lambda = args.lastOrNull() as? KValue.KLambda
-                    val subscription = SnapshotFlow { state.value }.collect { value ->
-                        if (lambda != null) invokeLambdaWithArg(lambda, value)
-                    }
-                    subscriptions.add { subscription.cancel() }
-                    KValue.KHostObject("Job", subscription)
-                },
-                "collectAsState" to host("collectAsState") { _, _ ->
-                    KValue.KState(ReadOnlyStateAdapter(state))
-                },
-                "update" to host("update") { args, _ ->
-                    val lambda = args.lastOrNull() as? KValue.KLambda
-                    if (lambda != null) {
-                        state.value = invokeLambdaWithArg(lambda, state.peek())
-                    }
-                    KValue.KUnit
-                },
-                "tryEmit" to host("tryEmit") { args, _ ->
-                    state.value = args.firstOrNull() ?: KValue.KNull
-                    KValue.KBool(true)
-                },
             ),
-        )
+            "collect" to host("collect") { args, _ ->
+                val lambda = args.lastOrNull() as? KValue.KLambda
+                val subscription = SnapshotFlow { state.value }.collect { value ->
+                    if (lambda != null) invokeLambdaWithArg(lambda, value)
+                }
+                subscriptions.add { subscription.cancel() }
+                KValue.KHostObject("Job", subscription)
+            },
+            "collectAsState" to host("collectAsState") { _, _ ->
+                KValue.KState(ReadOnlyStateAdapter(state))
+            },
+            "update" to host("update") { args, _ ->
+                val lambda = args.lastOrNull() as? KValue.KLambda
+                if (lambda != null) {
+                    state.value = invokeLambdaWithArg(lambda, state.peek())
+                }
+                KValue.KUnit
+            },
+            "tryEmit" to host("tryEmit") { args, _ ->
+                state.value = args.firstOrNull() ?: KValue.KNull
+                KValue.KBool(true)
+            },
+        ),
+    )
 
-    private fun scrollStateValue(state: MutableState<KValue>): KValue =
-        KValue.KHostObject(
-            "ScrollState",
-            state,
-            mapOf(
-                "value" to KValue.KHostObject(
-                    "ComputedProperty", null,
-                    mapOf("<get>" to host("<get>") { _, _ -> state.value }),
-                ),
-                "maxValue" to KValue.KInt(Int.MAX_VALUE.toLong()),
-                "canScrollForward" to KValue.KBool(true),
-                "canScrollBackward" to KValue.KBool(false),
-                "isScrollInProgress" to KValue.KBool(false),
-                "scrollTo" to host("scrollTo") { args, _ ->
-                    state.value = args.firstOrNull() ?: KValue.KInt(0)
-                    KValue.KUnit
-                },
-                "animateScrollTo" to host("animateScrollTo") { args, _ ->
-                    state.value = args.firstOrNull() ?: KValue.KInt(0)
-                    KValue.KUnit
-                },
+    private fun scrollStateValue(state: MutableState<KValue>): KValue = KValue.KHostObject(
+        "ScrollState",
+        state,
+        mapOf(
+            "value" to KValue.KHostObject(
+                "ComputedProperty",
+                null,
+                mapOf("<get>" to host("<get>") { _, _ -> state.value }),
             ),
-        )
+            "maxValue" to KValue.KInt(Int.MAX_VALUE.toLong()),
+            "canScrollForward" to KValue.KBool(true),
+            "canScrollBackward" to KValue.KBool(false),
+            "isScrollInProgress" to KValue.KBool(false),
+            "scrollTo" to host("scrollTo") { args, _ ->
+                state.value = args.firstOrNull() ?: KValue.KInt(0)
+                KValue.KUnit
+            },
+            "animateScrollTo" to host("animateScrollTo") { args, _ ->
+                state.value = args.firstOrNull() ?: KValue.KInt(0)
+                KValue.KUnit
+            },
+        ),
+    )
 
-    private fun pagerStateValue(state: MutableState<KValue>, pageCount: Int): KValue =
-        KValue.KHostObject(
-            "PagerState",
-            state,
-            mapOf(
-                "currentPage" to KValue.KHostObject(
-                    "ComputedProperty", null,
-                    mapOf("<get>" to host("<get>") { _, _ -> state.value }),
-                ),
-                "pageCount" to KValue.KInt(pageCount.toLong()),
-                "settledPage" to KValue.KInt(0),
-                "targetPage" to KValue.KInt(0),
-                "isScrollInProgress" to KValue.KBool(false),
-                "scrollToPage" to host("scrollToPage") { args, _ ->
-                    state.value = args.firstOrNull() ?: KValue.KInt(0)
-                    KValue.KUnit
-                },
-                "animateScrollToPage" to host("animateScrollToPage") { args, _ ->
-                    state.value = args.firstOrNull() ?: KValue.KInt(0)
-                    KValue.KUnit
-                },
+    private fun pagerStateValue(state: MutableState<KValue>, pageCount: Int): KValue = KValue.KHostObject(
+        "PagerState",
+        state,
+        mapOf(
+            "currentPage" to KValue.KHostObject(
+                "ComputedProperty",
+                null,
+                mapOf("<get>" to host("<get>") { _, _ -> state.value }),
             ),
-        )
+            "pageCount" to KValue.KInt(pageCount.toLong()),
+            "settledPage" to KValue.KInt(0),
+            "targetPage" to KValue.KInt(0),
+            "isScrollInProgress" to KValue.KBool(false),
+            "scrollToPage" to host("scrollToPage") { args, _ ->
+                state.value = args.firstOrNull() ?: KValue.KInt(0)
+                KValue.KUnit
+            },
+            "animateScrollToPage" to host("animateScrollToPage") { args, _ ->
+                state.value = args.firstOrNull() ?: KValue.KInt(0)
+                KValue.KUnit
+            },
+        ),
+    )
 
-    internal fun specValue(spec: AnimationSpec): KValue =
-        KValue.KHostObject("AnimationSpec", spec)
+    internal fun specValue(spec: AnimationSpec): KValue = KValue.KHostObject("AnimationSpec", spec)
 
-    internal fun specOf(value: KValue): AnimationSpec? =
-        (value as? KValue.KHostObject)?.payload as? AnimationSpec
+    internal fun specOf(value: KValue): AnimationSpec? = (value as? KValue.KHostObject)?.payload as? AnimationSpec
 
     private fun easingOf(value: KValue): Easing? = when {
         value is KValue.KHostObject && value.payload is Easing -> value.payload as Easing
@@ -650,20 +643,26 @@ public class ComposeHostBindings(
         val isFloat = initial is KValue.KDouble && initial.isFloat
         fun current(): KValue {
             val value = animatable.value
-            return if (isFloat) KValue.KDouble(value, isFloat = true)
-            else if (initial is KValue.KInt) KValue.KInt(kotlin.math.round(value).toLong())
-            else KValue.KDouble(value)
+            return if (isFloat) {
+                KValue.KDouble(value, isFloat = true)
+            } else if (initial is KValue.KInt) {
+                KValue.KInt(kotlin.math.round(value).toLong())
+            } else {
+                KValue.KDouble(value)
+            }
         }
         return KValue.KHostObject(
             "Animatable",
             animatable,
             mapOf(
                 "value" to KValue.KHostObject(
-                    "ComputedProperty", null,
+                    "ComputedProperty",
+                    null,
                     mapOf("<get>" to host("<get>") { _, _ -> current() }),
                 ),
                 "targetValue" to KValue.KHostObject(
-                    "ComputedProperty", null,
+                    "ComputedProperty",
+                    null,
                     mapOf(
                         "<get>" to host("<get>") { _, _ ->
                             KValue.KDouble(animatable.targetValue, isFloat)
@@ -671,7 +670,8 @@ public class ComposeHostBindings(
                     ),
                 ),
                 "isRunning" to KValue.KHostObject(
-                    "ComputedProperty", null,
+                    "ComputedProperty",
+                    null,
                     mapOf("<get>" to host("<get>") { _, _ -> KValue.KBool(animatable.isRunning) }),
                 ),
                 "animateTo" to host("animateTo") { args, named ->
@@ -714,10 +714,7 @@ public class ComposeHostBindings(
 }
 
 /** Remembered animate*AsState holder: restarts only when the target changes. */
-internal class AnimatedHolder(
-    private val composition: Composition,
-    initial: KValue,
-) {
+internal class AnimatedHolder(private val composition: Composition, initial: KValue) {
     private var animatable: Animatable<Double>? = null
     private var lastTarget: KValue = initial
     private var shape: KValue = initial
@@ -767,31 +764,26 @@ internal class AnimatedHolder(
 
 /** `rememberInfiniteTransition` host: values are pure functions of clock time. */
 internal class InfiniteTransitionHost(private val composition: Composition) {
-    fun asValue(bindings: ComposeHostBindings): KValue =
-        KValue.KHostObject(
-            "InfiniteTransition",
-            this,
-            mapOf(
-                "animateFloat" to KValue.KHostFunction("animateFloat") { _, args, named ->
-                    animatedValue(args, named, bindings)
-                },
-                "animateColor" to KValue.KHostFunction("animateColor") { _, args, named ->
-                    animatedValue(args, named, bindings)
-                },
-                "animateValue" to KValue.KHostFunction("animateValue") { _, args, named ->
-                    animatedValue(args, named, bindings)
-                },
-                "animateInt" to KValue.KHostFunction("animateInt") { _, args, named ->
-                    animatedValue(args, named, bindings)
-                },
-            ),
-        )
+    fun asValue(bindings: ComposeHostBindings): KValue = KValue.KHostObject(
+        "InfiniteTransition",
+        this,
+        mapOf(
+            "animateFloat" to KValue.KHostFunction("animateFloat") { _, args, named ->
+                animatedValue(args, named, bindings)
+            },
+            "animateColor" to KValue.KHostFunction("animateColor") { _, args, named ->
+                animatedValue(args, named, bindings)
+            },
+            "animateValue" to KValue.KHostFunction("animateValue") { _, args, named ->
+                animatedValue(args, named, bindings)
+            },
+            "animateInt" to KValue.KHostFunction("animateInt") { _, args, named ->
+                animatedValue(args, named, bindings)
+            },
+        ),
+    )
 
-    private fun animatedValue(
-        args: List<KValue>,
-        named: Map<String, KValue>,
-        bindings: ComposeHostBindings,
-    ): KValue {
+    private fun animatedValue(args: List<KValue>, named: Map<String, KValue>, bindings: ComposeHostBindings): KValue {
         val initial = named["initialValue"] ?: args.getOrNull(0) ?: KValue.KDouble(0.0)
         val target = named["targetValue"] ?: args.getOrNull(1) ?: KValue.KDouble(1.0)
         val spec = (named["animationSpec"] ?: args.getOrNull(2))

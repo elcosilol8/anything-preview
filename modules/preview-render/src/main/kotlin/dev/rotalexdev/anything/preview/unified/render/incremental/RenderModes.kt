@@ -160,9 +160,7 @@ public class ModePolicy(public val config: ModePolicyConfig = ModePolicyConfig()
  * heights can differ when wrapping decisions flip — that is the declared
  * approximation, and the faithful pass corrects it.
  */
-public class FastTextMeasurer(
-    public val charWidthFactor: Double = 0.50,
-) : TextMeasurer {
+public class FastTextMeasurer(public val charWidthFactor: Double = 0.50) : TextMeasurer {
     override fun measure(text: String, paint: TextPaint, maxWidth: Double): Size {
         if (text.isEmpty()) return Size(0.0, paint.effectiveLineHeight)
         val charWidth = paint.fontSize * charWidthFactor

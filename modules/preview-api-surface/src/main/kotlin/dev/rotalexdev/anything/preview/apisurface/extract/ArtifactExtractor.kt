@@ -39,9 +39,8 @@ public object ArtifactExtractor {
     )
 
     /** SHA-256 hex of [bytes]: the cache key for an artifact's surface. */
-    public fun hashOf(bytes: ByteArray): String =
-        MessageDigest.getInstance("SHA-256").digest(bytes)
-            .joinToString("") { "%02x".format(it) }
+    public fun hashOf(bytes: ByteArray): String = MessageDigest.getInstance("SHA-256").digest(bytes)
+        .joinToString("") { "%02x".format(it) }
 
     /** Extracts from jar/zip [bytes]. [name]/[version] label the artifact. */
     public fun extractArchive(
@@ -64,34 +63,57 @@ public object ArtifactExtractor {
                     if (entry.isDirectory) continue
                     entries++
                     if (entries > limits.maxEntries) {
-                        issues += ExtractionIssue("api-surface.too-many-entries",
-                            "stopped after ${limits.maxEntries} entries", entry.name)
+                        issues += ExtractionIssue(
+                            "api-surface.too-many-entries",
+                            "stopped after ${limits.maxEntries} entries",
+                            entry.name,
+                        )
                         break
                     }
                     val data = readEntry(zip, limits.maxEntryBytes)
                     if (data == null) {
-                        issues += ExtractionIssue("api-surface.entry-too-large",
-                            "entry exceeds ${limits.maxEntryBytes} bytes, skipped", entry.name)
+                        issues += ExtractionIssue(
+                            "api-surface.entry-too-large",
+                            "entry exceeds ${limits.maxEntryBytes} bytes, skipped",
+                            entry.name,
+                        )
                         continue
                     }
                     total += data.size
                     if (total > limits.maxTotalBytes) {
-                        issues += ExtractionIssue("api-surface.artifact-too-large",
-                            "artifact exceeds ${limits.maxTotalBytes} uncompressed bytes, stopped", entry.name)
+                        issues += ExtractionIssue(
+                            "api-surface.artifact-too-large",
+                            "artifact exceeds ${limits.maxTotalBytes} uncompressed bytes, stopped",
+                            entry.name,
+                        )
                         break
                     }
                     when (entryKind(entry.name)) {
                         EntryKind.KOTLIN_SOURCE -> {
                             sawSource = true
-                            surface = surface.merge(ApiSurface(surface.artifact,
-                                declarations = KotlinSourceExtractor.extract(
-                                    data.toString(Charsets.UTF_8), entry.name, OriginKind.SOURCES_JAR)))
+                            surface = surface.merge(
+                                ApiSurface(
+                                    surface.artifact,
+                                    declarations = KotlinSourceExtractor.extract(
+                                        data.toString(Charsets.UTF_8),
+                                        entry.name,
+                                        OriginKind.SOURCES_JAR,
+                                    ),
+                                ),
+                            )
                         }
                         EntryKind.JAVA_SOURCE -> {
                             sawSource = true
-                            surface = surface.merge(ApiSurface(surface.artifact,
-                                declarations = JavaSourceExtractor.extract(
-                                    data.toString(Charsets.UTF_8), entry.name, OriginKind.SOURCES_JAR)))
+                            surface = surface.merge(
+                                ApiSurface(
+                                    surface.artifact,
+                                    declarations = JavaSourceExtractor.extract(
+                                        data.toString(Charsets.UTF_8),
+                                        entry.name,
+                                        OriginKind.SOURCES_JAR,
+                                    ),
+                                ),
+                            )
                         }
                         EntryKind.CLASS_FILE -> {
                             sawClass = true
@@ -99,23 +121,38 @@ public object ArtifactExtractor {
                             result.error?.let {
                                 issues += ExtractionIssue("api-surface.bad-class-file", it, entry.name)
                             }
-                            binarySurface = binarySurface.merge(ApiSurface(surface.artifact,
-                                declarations = result.declarations))
+                            binarySurface = binarySurface.merge(
+                                ApiSurface(
+                                    surface.artifact,
+                                    declarations = result.declarations,
+                                ),
+                            )
                         }
                         EntryKind.ATTRS_XML -> {
                             val result = AttrsXmlExtractor.extract(
-                                data.toString(Charsets.UTF_8), entry.name)
-                            surface = surface.merge(ApiSurface(surface.artifact,
-                                declarations = result.styleables, attributes = result.attributes))
+                                data.toString(Charsets.UTF_8),
+                                entry.name,
+                            )
+                            surface = surface.merge(
+                                ApiSurface(
+                                    surface.artifact,
+                                    declarations = result.styleables,
+                                    attributes = result.attributes,
+                                ),
+                            )
                         }
                         EntryKind.CSS -> {
                             val (decls, attrs) = CssHtmlExtractor.extractCss(
-                                data.toString(Charsets.UTF_8), entry.name)
+                                data.toString(Charsets.UTF_8),
+                                entry.name,
+                            )
                             surface = surface.merge(ApiSurface(surface.artifact, decls, attrs))
                         }
                         EntryKind.HTML -> {
                             val (decls, attrs) = CssHtmlExtractor.extractHtml(
-                                data.toString(Charsets.UTF_8), entry.name)
+                                data.toString(Charsets.UTF_8),
+                                entry.name,
+                            )
                             surface = surface.merge(ApiSurface(surface.artifact, decls, attrs))
                         }
                         EntryKind.IGNORED -> Unit
@@ -123,17 +160,23 @@ public object ArtifactExtractor {
                 }
             }
         } catch (e: Exception) {
-            issues += ExtractionIssue("api-surface.bad-archive",
-                e.message ?: e.javaClass.simpleName, name)
+            issues += ExtractionIssue(
+                "api-surface.bad-archive",
+                e.message ?: e.javaClass.simpleName,
+                name,
+            )
         }
         if (entries == 0) {
             issues += ExtractionIssue("api-surface.empty-archive", "no entries read", name)
         }
         // Provenance note: binary-only surfaces lack param names/defaults.
         if (sawClass && !sawSource) {
-            issues += ExtractionIssue("api-surface.binary-only",
+            issues += ExtractionIssue(
+                "api-surface.binary-only",
                 "no sources in artifact: parameter names/defaults unavailable; " +
-                    "merge the -sources.jar surface to restore them", name)
+                    "merge the -sources.jar surface to restore them",
+                name,
+            )
         }
         // Sources merge OVER binary: same id, richer declaration wins.
         val merged = binarySurface.merge(surface)
@@ -141,22 +184,36 @@ public object ArtifactExtractor {
     }
 
     /** Extracts from loose files: path -> content (source tree, values dir). */
-    public fun extractFiles(
-        files: Map<String, ByteArray>,
-        name: String,
-        version: String = "",
-    ): ApiSurface {
+    public fun extractFiles(files: Map<String, ByteArray>, name: String, version: String = ""): ApiSurface {
         var surface = ApiSurface(ArtifactRef(name, version))
         for ((path, data) in files) {
             surface = when (entryKind(path)) {
-                EntryKind.KOTLIN_SOURCE -> surface.merge(ApiSurface(surface.artifact,
-                    declarations = KotlinSourceExtractor.extract(
-                        data.toString(Charsets.UTF_8), path, OriginKind.SOURCE_FILE)))
-                EntryKind.JAVA_SOURCE -> surface.merge(ApiSurface(surface.artifact,
-                    declarations = JavaSourceExtractor.extract(
-                        data.toString(Charsets.UTF_8), path, OriginKind.SOURCE_FILE)))
-                EntryKind.CLASS_FILE -> surface.merge(ApiSurface(surface.artifact,
-                    declarations = ClassFileExtractor.extract(data, path).declarations))
+                EntryKind.KOTLIN_SOURCE -> surface.merge(
+                    ApiSurface(
+                        surface.artifact,
+                        declarations = KotlinSourceExtractor.extract(
+                            data.toString(Charsets.UTF_8),
+                            path,
+                            OriginKind.SOURCE_FILE,
+                        ),
+                    ),
+                )
+                EntryKind.JAVA_SOURCE -> surface.merge(
+                    ApiSurface(
+                        surface.artifact,
+                        declarations = JavaSourceExtractor.extract(
+                            data.toString(Charsets.UTF_8),
+                            path,
+                            OriginKind.SOURCE_FILE,
+                        ),
+                    ),
+                )
+                EntryKind.CLASS_FILE -> surface.merge(
+                    ApiSurface(
+                        surface.artifact,
+                        declarations = ClassFileExtractor.extract(data, path).declarations,
+                    ),
+                )
                 EntryKind.ATTRS_XML -> {
                     val r = AttrsXmlExtractor.extract(data.toString(Charsets.UTF_8), path)
                     surface.merge(ApiSurface(surface.artifact, r.styleables, r.attributes))

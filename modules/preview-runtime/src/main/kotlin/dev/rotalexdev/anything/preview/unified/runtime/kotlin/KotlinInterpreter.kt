@@ -10,7 +10,7 @@ import kotlin.math.pow
 import kotlin.math.round
 import kotlin.math.sqrt
 
-/**
+/*
  * Tree-walking evaluator for the broad Kotlin subset (5B).
  *
  * Broad-needed API, minimal logic: control flow, collections with the
@@ -69,8 +69,7 @@ internal class BreakSignal(val label: String?) : RuntimeException()
 internal class ContinueSignal(val label: String?) : RuntimeException()
 
 /** A `throw` from interpreted code, carrying the thrown value. */
-public class KThrowSignal(public val value: KValue) :
-    RuntimeException("thrown: ${value.display()}")
+public class KThrowSignal(public val value: KValue) : RuntimeException("thrown: ${value.display()}")
 
 /**
  * Cooperative delay: interpreted `delay(ms)` cannot suspend the host
@@ -245,7 +244,8 @@ public class KotlinInterpreter(
             is KAssign -> executeAssign(stmt, env)
             is KExprStmt -> eval(stmt.expr, env)
             is KReturn -> throw ReturnSignal(
-                stmt.expr?.let { eval(it, env) } ?: KValue.KUnit, stmt.label,
+                stmt.expr?.let { eval(it, env) } ?: KValue.KUnit,
+                stmt.label,
             )
             is KBreak -> throw BreakSignal(stmt.label)
             is KContinue -> throw ContinueSignal(stmt.label)
@@ -266,7 +266,8 @@ public class KotlinInterpreter(
     private fun executeValDecl(stmt: KValDecl, env: KEnv): KValue {
         if (stmt.delegate != null) {
             val delegate = eval(stmt.delegate, env)
-            val name = stmt.name ?: throw KEvalException("delegated declaration needs a name", stmt.pos.line, stmt.pos.column)
+            val name =
+                stmt.name ?: throw KEvalException("delegated declaration needs a name", stmt.pos.line, stmt.pos.column)
             env.define(name, delegate, delegated = true)
             return KValue.KUnit
         }
@@ -277,7 +278,9 @@ public class KotlinInterpreter(
                 when (getter) {
                     is KLambdaExpr -> invokeLambda(
                         KValue.KLambda(getter.params, getter.implicitIt, getter.body, env),
-                        emptyList(), emptyMap(), stmt.pos,
+                        emptyList(),
+                        emptyMap(),
+                        stmt.pos,
                     )
                     else -> eval(getter, env)
                 }
@@ -316,7 +319,8 @@ public class KotlinInterpreter(
             fields.getOrElse(index - 1) {
                 throw KEvalException(
                     "component$index out of bounds for ${value.className} (${fields.size} fields)",
-                    pos.line, pos.column,
+                    pos.line,
+                    pos.column,
                 )
             }
         }
@@ -368,7 +372,8 @@ public class KotlinInterpreter(
                     is KValue.KMap -> receiver.entries[index] = value
                     else -> throw KEvalException(
                         "indexed assignment on ${receiver.typeName} is not supported",
-                        pos.line, pos.column,
+                        pos.line,
+                        pos.column,
                     )
                 }
             }
@@ -380,8 +385,11 @@ public class KotlinInterpreter(
         when (receiver) {
             is KValue.KInstance -> receiver.fields[name] = value
             is KValue.KState -> {
-                if (name == "value") receiver.state.value = value
-                else throw KEvalException("cannot assign '${name}' on MutableState", pos.line, pos.column)
+                if (name == "value") {
+                    receiver.state.value = value
+                } else {
+                    throw KEvalException("cannot assign '$name' on MutableState", pos.line, pos.column)
+                }
             }
             is KValue.KHostObject -> {
                 val computed = receiver.members[name] as? KValue.KHostObject
@@ -393,13 +401,15 @@ public class KotlinInterpreter(
                 } else {
                     throw KEvalException(
                         "cannot assign '$name' on host ${receiver.hostType}",
-                        pos.line, pos.column,
+                        pos.line,
+                        pos.column,
                     )
                 }
             }
             else -> throw KEvalException(
                 "cannot assign '$name' on ${receiver.typeName}",
-                pos.line, pos.column,
+                pos.line,
+                pos.column,
             )
         }
     }
@@ -483,7 +493,10 @@ public class KotlinInterpreter(
             is KIndex -> evalIndex(expr, env)
             is KCall -> evalCall(expr, env)
             is KLambdaExpr -> KValue.KLambda(
-                expr.params, expr.implicitIt, expr.body, env,
+                expr.params,
+                expr.implicitIt,
+                expr.body,
+                env,
                 receiver = env.lookup("this"),
             )
             is KBinary -> evalBinary(expr, env)
@@ -535,13 +548,15 @@ public class KotlinInterpreter(
             if (expr.safe) return KValue.KNull
             throw KEvalException(
                 "null receiver for member '${expr.name}' (use ?.)",
-                expr.pos.line, expr.pos.column,
+                expr.pos.line,
+                expr.pos.column,
             )
         }
         return memberValue(receiver, expr.name, expr.pos)
             ?: throw KEvalException(
                 "unresolved member '${expr.name}' on ${receiver.typeName}",
-                expr.pos.line, expr.pos.column,
+                expr.pos.line,
+                expr.pos.column,
             )
     }
 
@@ -559,7 +574,8 @@ public class KotlinInterpreter(
                 receiver.items.getOrElse(i) {
                     throw KEvalException(
                         "index $i out of bounds for list of ${receiver.items.size}",
-                        expr.pos.line, expr.pos.column,
+                        expr.pos.line,
+                        expr.pos.column,
                     )
                 }
             }
@@ -577,12 +593,14 @@ public class KotlinInterpreter(
                 getter?.body(this, listOf(index), emptyMap())
                     ?: throw KEvalException(
                         "index access on host ${receiver.hostType} is not supported",
-                        expr.pos.line, expr.pos.column,
+                        expr.pos.line,
+                        expr.pos.column,
                     )
             }
             else -> throw KEvalException(
                 "index access on ${receiver.typeName} is not supported",
-                expr.pos.line, expr.pos.column,
+                expr.pos.line,
+                expr.pos.column,
             )
         }
     }
@@ -638,8 +656,9 @@ public class KotlinInterpreter(
                 is KValue.KInstance ->
                     value.className == simple || simple in value.supertypes ||
                         supertypeClosure(value.className).contains(simple)
-                is KValue.KHostObject -> value.hostType == simple ||
-                    value.hostType.removePrefix("Root:") == simple
+                is KValue.KHostObject ->
+                    value.hostType == simple ||
+                        value.hostType.removePrefix("Root:") == simple
                 else -> value.typeName == simple
             }
         }
@@ -665,11 +684,13 @@ public class KotlinInterpreter(
         is KValue.KSet -> container.items.any { valuesEqual(it, item) }
         is KValue.KMap -> container.entries.keys.any { valuesEqual(it, item) }
         is KValue.KRange -> item.asLongOrNull()?.let { container.contains(it) } ?: false
-        is KValue.KStr -> item is KValue.KStr && item.value in container.value ||
-            item is KValue.KChar && item.value in container.value
+        is KValue.KStr ->
+            (item is KValue.KStr && item.value in container.value) ||
+                (item is KValue.KChar && item.value in container.value)
         else -> throw KEvalException(
             "'in' on ${container.typeName} is not supported",
-            pos.line, pos.column,
+            pos.line,
+            pos.column,
         )
     }
 
@@ -709,7 +730,8 @@ public class KotlinInterpreter(
                         catchEnv.define(
                             catch.name,
                             KValue.KHostObject(
-                                "Exception", error,
+                                "Exception",
+                                error,
                                 mapOf("message" to KValue.KStr(error.message ?: "")),
                             ),
                         )
@@ -723,41 +745,41 @@ public class KotlinInterpreter(
         }
     }
 
-    private fun evalUnary(expr: KUnary, env: KEnv): KValue {
-        return when (expr.op) {
-            "!" -> KValue.KBool(!eval(expr.expr, env).truthy())
-            "-" -> when (val value = eval(expr.expr, env)) {
-                is KValue.KInt -> KValue.KInt(-value.value, value.isLong)
-                is KValue.KDouble -> KValue.KDouble(-value.value, value.isFloat)
+    private fun evalUnary(expr: KUnary, env: KEnv): KValue = when (expr.op) {
+        "!" -> KValue.KBool(!eval(expr.expr, env).truthy())
+        "-" -> when (val value = eval(expr.expr, env)) {
+            is KValue.KInt -> KValue.KInt(-value.value, value.isLong)
+            is KValue.KDouble -> KValue.KDouble(-value.value, value.isFloat)
+            else -> throw KEvalException(
+                "unary '-' on ${value.typeName}",
+                expr.pos.line,
+                expr.pos.column,
+            )
+        }
+        "+" -> eval(expr.expr, env)
+        "!!" -> {
+            val value = eval(expr.expr, env)
+            if (value == KValue.KNull) {
+                throw KEvalException("null assertion (!!) failed", expr.pos.line, expr.pos.column)
+            }
+            value
+        }
+        "++", "--" -> {
+            val current = eval(expr.expr, env)
+            val delta = if (expr.op == "++") 1L else -1L
+            val next = when (current) {
+                is KValue.KInt -> KValue.KInt(current.value + delta, current.isLong)
+                is KValue.KDouble -> KValue.KDouble(current.value + delta, current.isFloat)
                 else -> throw KEvalException(
-                    "unary '-' on ${value.typeName}",
-                    expr.pos.line, expr.pos.column,
+                    "'${expr.op}' on ${current.typeName}",
+                    expr.pos.line,
+                    expr.pos.column,
                 )
             }
-            "+" -> eval(expr.expr, env)
-            "!!" -> {
-                val value = eval(expr.expr, env)
-                if (value == KValue.KNull) {
-                    throw KEvalException("null assertion (!!) failed", expr.pos.line, expr.pos.column)
-                }
-                value
-            }
-            "++", "--" -> {
-                val current = eval(expr.expr, env)
-                val delta = if (expr.op == "++") 1L else -1L
-                val next = when (current) {
-                    is KValue.KInt -> KValue.KInt(current.value + delta, current.isLong)
-                    is KValue.KDouble -> KValue.KDouble(current.value + delta, current.isFloat)
-                    else -> throw KEvalException(
-                        "'${expr.op}' on ${current.typeName}",
-                        expr.pos.line, expr.pos.column,
-                    )
-                }
-                assignTarget(expr.expr, next, env, expr.pos)
-                if (expr.postfix) current else next
-            }
-            else -> throw KEvalException("unknown unary operator '${expr.op}'", expr.pos.line, expr.pos.column)
+            assignTarget(expr.expr, next, env, expr.pos)
+            if (expr.postfix) current else next
         }
+        else -> throw KEvalException("unknown unary operator '${expr.op}'", expr.pos.line, expr.pos.column)
     }
 
     private fun evalBinary(expr: KBinary, env: KEnv): KValue {
@@ -788,7 +810,8 @@ public class KotlinInterpreter(
                 if (expr.op == "as?") return KValue.KNull
                 throw KEvalException(
                     "cannot cast ${left.typeName} to $typeName",
-                    expr.pos.line, expr.pos.column,
+                    expr.pos.line,
+                    expr.pos.column,
                 )
             }
             "in", "!in" -> {
@@ -826,12 +849,14 @@ public class KotlinInterpreter(
             }
             "infix:to" -> return KValue.KPair(left, right)
             "infix:until" -> {
-                val start = left.asLongOrNull(); val end = right.asLongOrNull()
+                val start = left.asLongOrNull()
+                val end = right.asLongOrNull()
                 if (start != null && end != null) return KValue.KRange(start, end - 1, 1L)
                 throw KEvalException("until needs Int bounds", pos.line, pos.column)
             }
             "infix:downTo" -> {
-                val start = left.asLongOrNull(); val end = right.asLongOrNull()
+                val start = left.asLongOrNull()
+                val end = right.asLongOrNull()
                 if (start != null && end != null) return KValue.KRange(start, end, -1L)
                 throw KEvalException("downTo needs Int bounds", pos.line, pos.column)
             }
@@ -844,7 +869,8 @@ public class KotlinInterpreter(
                 return range.copy(step = if (range.step < 0) -step else step)
             }
             "infix:shl", "infix:shr", "infix:ushr", "infix:and", "infix:or", "infix:xor" -> {
-                val a = left.asLongOrNull(); val b = right.asLongOrNull()
+                val a = left.asLongOrNull()
+                val b = right.asLongOrNull()
                 if (a == null || b == null) throw KEvalException("bitwise op needs Ints", pos.line, pos.column)
                 val result = when (op) {
                     "infix:shl" -> a shl b.toInt()
@@ -902,7 +928,8 @@ public class KotlinInterpreter(
         if (leftDouble == null || rightDouble == null) {
             throw KEvalException(
                 "operator '$op' on ${left.typeName} and ${right.typeName}",
-                pos.line, pos.column,
+                pos.line,
+                pos.column,
             )
         }
         val bothInt = left is KValue.KInt && right is KValue.KInt
@@ -954,7 +981,8 @@ public class KotlinInterpreter(
         if (left is KValue.KChar && right is KValue.KChar) return left.value.compareTo(right.value)
         throw KEvalException(
             "cannot compare ${left.typeName} and ${right.typeName}",
-            pos.line, pos.column,
+            pos.line,
+            pos.column,
         )
     }
 
@@ -970,7 +998,8 @@ public class KotlinInterpreter(
                 if (callee.safe) return KValue.KNull
                 throw KEvalException(
                     "null receiver for call '${callee.name}' (use ?.)",
-                    expr.pos.line, expr.pos.column,
+                    expr.pos.line,
+                    expr.pos.column,
                 )
             }
             val (args, named) = evalArguments(expr, env)
@@ -1002,10 +1031,7 @@ public class KotlinInterpreter(
         return invoke(function, args, named, expr.pos)
     }
 
-    internal fun evalArguments(
-        expr: KCall,
-        env: KEnv,
-    ): Pair<List<KValue>, Map<String, KValue>> {
+    internal fun evalArguments(expr: KCall, env: KEnv): Pair<List<KValue>, Map<String, KValue>> {
         val args = ArrayList<KValue>()
         val named = LinkedHashMap<String, KValue>()
         for (arg in expr.allArgs()) {
@@ -1050,12 +1076,14 @@ public class KotlinInterpreter(
                     invokeMember?.body(this, args, named)
                         ?: throw KEvalException(
                             "host ${function.hostType} is not callable",
-                            pos.line, pos.column,
+                            pos.line,
+                            pos.column,
                         )
                 }
                 else -> throw KEvalException(
                     "${function.typeName} is not callable",
-                    pos.line, pos.column,
+                    pos.line,
+                    pos.column,
                 )
             }
         } finally {
@@ -1093,8 +1121,11 @@ public class KotlinInterpreter(
         pos: KPos = KPos(0, 0),
     ): KValue {
         val env = lambda.env.child()
-        if (receiver != null) env.define("this", receiver)
-        else if (lambda.receiver != null) env.define("this", lambda.receiver)
+        if (receiver != null) {
+            env.define("this", receiver)
+        } else if (lambda.receiver != null) {
+            env.define("this", lambda.receiver)
+        }
         for ((name, value) in bindings) env.define(name, value)
         for ((name, value) in delegatedBindings) env.define(name, value, delegated = true)
         bindLambdaParams(lambda, emptyList(), env, pos)
@@ -1108,12 +1139,7 @@ public class KotlinInterpreter(
         }
     }
 
-    private fun bindLambdaParams(
-        lambda: KValue.KLambda,
-        args: List<KValue>,
-        env: KEnv,
-        pos: KPos,
-    ) {
+    private fun bindLambdaParams(lambda: KValue.KLambda, args: List<KValue>, env: KEnv, pos: KPos) {
         if (lambda.params.isEmpty()) {
             if (lambda.implicitIt) env.define("it", args.firstOrNull() ?: KValue.KUnit)
             return
@@ -1176,7 +1202,8 @@ public class KotlinInterpreter(
                 param.defaultValue != null -> env.define(param.name, eval(param.defaultValue, env))
                 else -> throw KEvalException(
                     "no value for parameter '${param.name}' of '$ownerName'",
-                    pos.line, pos.column,
+                    pos.line,
+                    pos.column,
                 )
             }
         }
@@ -1269,8 +1296,7 @@ public class KotlinInterpreter(
     }
 
     // Member dispatch and builtins live in KotlinStdlib.kt (same package).
-    internal fun memberValue(receiver: KValue, name: String, pos: KPos): KValue? =
-        memberValueImpl(receiver, name, pos)
+    internal fun memberValue(receiver: KValue, name: String, pos: KPos): KValue? = memberValueImpl(receiver, name, pos)
 
     internal fun callMember(
         receiver: KValue,
@@ -1280,8 +1306,7 @@ public class KotlinInterpreter(
         pos: KPos,
     ): KValue = callMemberImpl(receiver, name, args, named, pos)
 
-    private fun builtinCall(name: String, expr: KCall, env: KEnv): KValue? =
-        builtinCallImpl(name, expr, env)
+    private fun builtinCall(name: String, expr: KCall, env: KEnv): KValue? = builtinCallImpl(name, expr, env)
 
     internal fun mathBuiltin(name: String, value: Double): Double = when (name) {
         "sqrt" -> sqrt(value)
@@ -1297,8 +1322,7 @@ public class KotlinInterpreter(
         else -> value
     }
 
-    internal fun minMax(name: String, a: Double, b: Double): Double =
-        if (name == "min") min(a, b) else max(a, b)
+    internal fun minMax(name: String, a: Double, b: Double): Double = if (name == "min") min(a, b) else max(a, b)
 
     internal fun powValue(a: Double, b: Double): Double = a.pow(b)
 }

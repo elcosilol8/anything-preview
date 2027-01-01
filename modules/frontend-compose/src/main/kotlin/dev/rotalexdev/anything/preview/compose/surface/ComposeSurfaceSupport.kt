@@ -110,9 +110,8 @@ public val composeRendererCapabilities: RendererCapabilities = RendererCapabilit
  * (surface, capabilities): re-running it against a newer library surface
  * is the whole coverage-update procedure.
  */
-public class ComposeSurfaceSupport(
-    override val capabilities: RendererCapabilities = composeRendererCapabilities,
-) : ApiSurfaceConsumer {
+public class ComposeSurfaceSupport(override val capabilities: RendererCapabilities = composeRendererCapabilities) :
+    ApiSurfaceConsumer {
 
     override fun derive(surface: ApiSurface): DerivedSupport {
         val entries = surface.publicDeclarations().map { declaration ->
@@ -181,17 +180,16 @@ public class ComposeSurfaceSupport(
 public fun DerivedSupport.byRole(role: ComposeDeclarationRole): List<DeclarationSupport> =
     entries.filter { it.declaration.composeRole() == role }
 
-public fun DerivedSupport.roleSummary(): String =
-    ComposeDeclarationRole.entries
-        .map { role -> role to byRole(role) }
-        .filter { it.second.isNotEmpty() }
-        .joinToString("\n") { (role, entries) ->
-            val supported = entries.count { it.level == SupportLevel.Supported }
-            val degraded = entries.count { it.level == SupportLevel.Degraded }
-            val unsupported = entries.count { it.level == SupportLevel.Unsupported }
-            "$role: $supported supported, $degraded degraded, $unsupported unsupported " +
-                "of ${entries.size} extracted"
-        }
+public fun DerivedSupport.roleSummary(): String = ComposeDeclarationRole.entries
+    .map { role -> role to byRole(role) }
+    .filter { it.second.isNotEmpty() }
+    .joinToString("\n") { (role, entries) ->
+        val supported = entries.count { it.level == SupportLevel.Supported }
+        val degraded = entries.count { it.level == SupportLevel.Degraded }
+        val unsupported = entries.count { it.level == SupportLevel.Unsupported }
+        "$role: $supported supported, $degraded degraded, $unsupported unsupported " +
+            "of ${entries.size} extracted"
+    }
 
 /**
  * Dispatch table derived from the surface: how the interpreter resolves a
@@ -206,14 +204,11 @@ public class ComposeDispatchTable private constructor(
     private val modifiersByName: Map<String, List<DeclarationSupport>>,
     private val othersByName: Map<String, List<DeclarationSupport>>,
 ) {
-    public fun component(name: String): List<DeclarationSupport> =
-        componentsByName[name].orEmpty()
+    public fun component(name: String): List<DeclarationSupport> = componentsByName[name].orEmpty()
 
-    public fun modifier(name: String): List<DeclarationSupport> =
-        modifiersByName[name].orEmpty()
+    public fun modifier(name: String): List<DeclarationSupport> = modifiersByName[name].orEmpty()
 
-    public fun other(name: String): List<DeclarationSupport> =
-        othersByName[name].orEmpty()
+    public fun other(name: String): List<DeclarationSupport> = othersByName[name].orEmpty()
 
     public fun isKnownComponent(name: String): Boolean = name in componentsByName
     public fun isKnownModifier(name: String): Boolean = name in modifiersByName

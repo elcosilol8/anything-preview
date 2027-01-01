@@ -3,7 +3,7 @@ package dev.rotalexdev.anything.preview.unified.runtime.state
 import kotlin.properties.ReadWriteProperty
 import kotlin.reflect.KProperty
 
-/**
+/*
  * Faithful snapshot-state model (decision 6A), experimental until v1.0 (8B).
  *
  * Mirrors the observable semantics of Compose snapshot state that a preview
@@ -28,16 +28,13 @@ public fun interface SnapshotMutationPolicy<T> {
 }
 
 /** Default policy: structural equality (`==`). */
-public fun <T> structuralEqualityPolicy(): SnapshotMutationPolicy<T> =
-    SnapshotMutationPolicy { a, b -> a == b }
+public fun <T> structuralEqualityPolicy(): SnapshotMutationPolicy<T> = SnapshotMutationPolicy { a, b -> a == b }
 
 /** Referential equality (`===`): a new-but-equal instance is a change. */
-public fun <T> referentialEqualityPolicy(): SnapshotMutationPolicy<T> =
-    SnapshotMutationPolicy { a, b -> a === b }
+public fun <T> referentialEqualityPolicy(): SnapshotMutationPolicy<T> = SnapshotMutationPolicy { a, b -> a === b }
 
 /** Never equivalent: every write invalidates, even writing the same value. */
-public fun <T> neverEqualPolicy(): SnapshotMutationPolicy<T> =
-    SnapshotMutationPolicy { _, _ -> false }
+public fun <T> neverEqualPolicy(): SnapshotMutationPolicy<T> = SnapshotMutationPolicy { _, _ -> false }
 
 /** Read-only observable state, the preview analogue of `State<T>`. */
 public interface State<out T> {
@@ -135,10 +132,7 @@ public object SnapshotObserver {
     }
 }
 
-private class MutableStateImpl<T>(
-    initial: T,
-    private val policy: SnapshotMutationPolicy<T>,
-) : MutableState<T> {
+private class MutableStateImpl<T>(initial: T, private val policy: SnapshotMutationPolicy<T>) : MutableState<T> {
     private var backing: T = initial
 
     /** Number of effective (non-equivalent) writes; diagnostics/tests. */
@@ -332,8 +326,7 @@ public fun <T> snapshotFlow(calculation: () -> T): PreviewFlow<T> = SnapshotFlow
 public class StateFlowModel<T>(private val state: MutableState<T>) : PreviewFlow<T> {
     public val value: T get() = state.peek()
 
-    override fun collect(collector: (T) -> Unit): FlowSubscription =
-        SnapshotFlow { state.value }.collect(collector)
+    override fun collect(collector: (T) -> Unit): FlowSubscription = SnapshotFlow { state.value }.collect(collector)
 }
 
 /** `MutableStateFlow(initial)` model: a state holder that is also a flow. */
@@ -357,8 +350,7 @@ public class MutableStateFlowModel<T>(initial: T) : PreviewFlow<T> {
         return true
     }
 
-    override fun collect(collector: (T) -> Unit): FlowSubscription =
-        SnapshotFlow { state.value }.collect(collector)
+    override fun collect(collector: (T) -> Unit): FlowSubscription = SnapshotFlow { state.value }.collect(collector)
 }
 
 public fun <T> PreviewFlow<T>.map(transform: (T) -> T): PreviewFlow<T> = PreviewFlow { collector ->
@@ -417,10 +409,9 @@ public class Snapshot private constructor() {
 }
 
 /** Read/write property adapter so hosts can expose a state as a plain var. */
-public fun <T> MutableState<T>.asProperty(): ReadWriteProperty<Any?, T> =
-    object : ReadWriteProperty<Any?, T> {
-        override fun getValue(thisRef: Any?, property: KProperty<*>): T = value
-        override fun setValue(thisRef: Any?, property: KProperty<*>, value: T) {
-            this@asProperty.value = value
-        }
+public fun <T> MutableState<T>.asProperty(): ReadWriteProperty<Any?, T> = object : ReadWriteProperty<Any?, T> {
+    override fun getValue(thisRef: Any?, property: KProperty<*>): T = value
+    override fun setValue(thisRef: Any?, property: KProperty<*>, value: T) {
+        this@asProperty.value = value
     }
+}

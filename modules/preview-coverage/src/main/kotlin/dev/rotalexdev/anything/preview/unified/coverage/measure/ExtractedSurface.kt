@@ -2,7 +2,7 @@ package dev.rotalexdev.anything.preview.unified.coverage.measure
 
 import dev.rotalexdev.anything.preview.unified.spi.FrontendId
 
-/**
+/*
  * Extracted API-surface model — the contract between measurement (this
  * lane) and extraction (lane 5).
  *
@@ -187,7 +187,8 @@ public data class DerivationRules(
     public val includeProperties: Boolean = true,
     /** Packages whose declarations are plumbing, never denominator. */
     public val excludedPackagePrefixes: List<String> = listOf(
-        "kotlin.jvm.internal", "androidx.compose.runtime.internal",
+        "kotlin.jvm.internal",
+        "androidx.compose.runtime.internal",
     ),
 ) {
     public companion object {
@@ -391,11 +392,7 @@ public object SurfaceDerivation {
         }
     }
 
-    private fun deriveAttribute(
-        declaration: ApiDeclaration,
-        artifact: ApiArtifact,
-        add: (SurfaceEntry) -> Unit,
-    ) {
+    private fun deriveAttribute(declaration: ApiDeclaration, artifact: ApiArtifact, add: (SurfaceEntry) -> Unit) {
         when (declaration.kind) {
             DeclarationKind.ATTRIBUTE -> {
                 val ownerSimple = declaration.owner.substringAfterLast('.')
@@ -430,11 +427,7 @@ public object SurfaceDerivation {
         }
     }
 
-    private fun deriveProperty(
-        declaration: ApiDeclaration,
-        artifact: ApiArtifact,
-        add: (SurfaceEntry) -> Unit,
-    ) {
+    private fun deriveProperty(declaration: ApiDeclaration, artifact: ApiArtifact, add: (SurfaceEntry) -> Unit) {
         val ownerSimple = declaration.owner.substringAfterLast('.')
         val id = if (ownerSimple.isBlank()) {
             "property:${declaration.simpleName}"
@@ -452,13 +445,11 @@ public object SurfaceDerivation {
         )
     }
 
-    private fun isSynthetic(parameter: ApiParameter): Boolean =
-        parameter.isSynthetic ||
-            parameter.name in SYNTHETIC_PARAMETER_NAMES ||
-            parameter.type in SYNTHETIC_PARAMETER_TYPES
+    private fun isSynthetic(parameter: ApiParameter): Boolean = parameter.isSynthetic ||
+        parameter.name in SYNTHETIC_PARAMETER_NAMES ||
+        parameter.type in SYNTHETIC_PARAMETER_TYPES
 
-    private fun categoryOf(declaration: ApiDeclaration): String =
-        declaration.packageName.ifBlank { "top-level" }
+    private fun categoryOf(declaration: ApiDeclaration): String = declaration.packageName.ifBlank { "top-level" }
 
     /**
      * Assignability through the extracted supertype graph. A supertype

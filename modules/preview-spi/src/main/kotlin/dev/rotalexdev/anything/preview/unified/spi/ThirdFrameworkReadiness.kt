@@ -1,6 +1,6 @@
 package dev.rotalexdev.anything.preview.unified.spi
 
-/**
+/*
  * Third-framework readiness (decision 3B): design the SPI so a third
  * frontend — HTML/CSS is the named candidate — plugs in after wave C
  * without touching the core. This file is the design contract and a

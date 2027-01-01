@@ -10,7 +10,7 @@ import kotlin.math.pow
 import kotlin.math.sin
 import kotlin.math.sqrt
 
-/**
+/*
  * Seekable animation model (decision 6A): every animated value is a pure
  * function `valueAt(tMs)` of virtual time. There is no frame loop to
  * advance and no accumulated error: `seek(t)` to any timestamp, forwards
@@ -244,10 +244,7 @@ public data class Keyframe(
     public val easing: Easing = LinearEasing,
 )
 
-public class KeyframesSpec(
-    public val durationMillis: Double,
-    keyframes: List<Keyframe>,
-) : AnimationSpec {
+public class KeyframesSpec(public val durationMillis: Double, keyframes: List<Keyframe>) : AnimationSpec {
     private val frames: List<Keyframe> = keyframes.sortedBy { it.fraction }
 
     init {
@@ -344,10 +341,8 @@ public class InfiniteRepeatableSpec(
     override fun isFinishedAt(elapsedMs: Double): Boolean = false
 }
 
-public fun infiniteRepeatable(
-    animation: AnimationSpec,
-    repeatMode: RepeatMode = RepeatMode.Restart,
-): AnimationSpec = InfiniteRepeatableSpec(animation, repeatMode)
+public fun infiniteRepeatable(animation: AnimationSpec, repeatMode: RepeatMode = RepeatMode.Restart): AnimationSpec =
+    InfiniteRepeatableSpec(animation, repeatMode)
 
 /** Jumps to the end after [delayMillis]. */
 public class SnapSpec(public val delayMillis: Double = 0.0) : AnimationSpec {
@@ -488,8 +483,7 @@ public class TransitionProgress(
     public val targetVisible: Boolean get() = visible
 
     /** Pure seek: 0 = fully hidden, 1 = fully shown. */
-    public fun progressAt(timeMs: Double): Double =
-        spec.valueAt(from, to, timeMs - startTimeMs).coerceIn(0.0, 1.0)
+    public fun progressAt(timeMs: Double): Double = spec.valueAt(from, to, timeMs - startTimeMs).coerceIn(0.0, 1.0)
 
     public val progress: Double
         get() {

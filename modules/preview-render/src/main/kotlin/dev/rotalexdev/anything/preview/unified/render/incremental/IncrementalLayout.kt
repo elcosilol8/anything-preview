@@ -59,11 +59,7 @@ public class IncrementalLayoutEngine(
         require(maxCacheEntries > 0) { "maxCacheEntries must be > 0" }
     }
 
-    private data class MeasureKey(
-        val subtree: SubtreeHash,
-        val constraints: Constraints,
-        val fingerprint: String,
-    )
+    private data class MeasureKey(val subtree: SubtreeHash, val constraints: Constraints, val fingerprint: String)
 
     private val fingerprint: String =
         "registry=$registryVersion;density=$density;fontScale=$fontScale;" +
@@ -122,9 +118,8 @@ public class IncrementalLayoutEngine(
         reusedNodes = 0L
     }
 
-    public fun statsSummary(): String =
-        "layout hits=$cacheHits misses=$cacheMisses measured=$measuredNodes " +
-            "reused=$reusedNodes cacheEntries=${cache.size}"
+    public fun statsSummary(): String = "layout hits=$cacheHits misses=$cacheMisses measured=$measuredNodes " +
+        "reused=$reusedNodes cacheEntries=${cache.size}"
 
     /** Mirrors LayoutEngine.measure exactly; see class doc. */
     private fun measureUncached(node: UiNode, constraints: Constraints): MeasuredNode {

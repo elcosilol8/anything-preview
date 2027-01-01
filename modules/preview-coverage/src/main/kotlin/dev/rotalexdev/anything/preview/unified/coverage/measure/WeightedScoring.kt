@@ -4,7 +4,7 @@ import dev.rotalexdev.anything.preview.unified.coverage.CoverageLevel
 import dev.rotalexdev.anything.preview.unified.coverage.CoverageReport
 import dev.rotalexdev.anything.preview.unified.coverage.OracleEvidence
 
-/**
+/*
  * Weighted coverage scoring over the derived denominator.
  *
  * Two percentages, always together, never one without the other:
@@ -56,22 +56,20 @@ public class WeightedScore internal constructor(
     private val report: CoverageReport,
     private val frequencies: Map<String, Double>,
 ) {
-    public fun scoreAt(level: CoverageLevel): LevelScore =
-        byLevel.first { it.level == level }
+    public fun scoreAt(level: CoverageLevel): LevelScore = byLevel.first { it.level == level }
 
     /** Unproven entries at [level], heaviest first: the work queue. */
-    public fun gapsAt(level: CoverageLevel, limit: Int = Int.MAX_VALUE): List<CoverageGap> =
-        catalog.entries
-            .filter { entry -> report.resultFor(entry.id)?.isProvenAt(level) != true }
-            .map { entry ->
-                CoverageGap(
-                    entry = entry,
-                    weight = weights[entry.id] ?: entry.baseWeight,
-                    corpusFrequency = frequencies[entry.id] ?: 0.0,
-                )
-            }
-            .sortedWith(compareByDescending<CoverageGap> { it.weight }.thenBy { it.entry.id })
-            .take(limit)
+    public fun gapsAt(level: CoverageLevel, limit: Int = Int.MAX_VALUE): List<CoverageGap> = catalog.entries
+        .filter { entry -> report.resultFor(entry.id)?.isProvenAt(level) != true }
+        .map { entry ->
+            CoverageGap(
+                entry = entry,
+                weight = weights[entry.id] ?: entry.baseWeight,
+                corpusFrequency = frequencies[entry.id] ?: 0.0,
+            )
+        }
+        .sortedWith(compareByDescending<CoverageGap> { it.weight }.thenBy { it.entry.id })
+        .take(limit)
 
     /** Proven/total counts per entry kind at [level]. */
     public fun byKindAt(level: CoverageLevel): Map<SurfaceEntryKind, Pair<Int, Int>> =
@@ -97,11 +95,7 @@ public object WeightedScoring {
      * rule, subsumption) is the parent package's [CoverageReport]; this
      * layer only adds weights and breakdowns.
      */
-    public fun score(
-        catalog: SurfaceCatalog,
-        corpus: Corpus,
-        evidence: List<OracleEvidence>,
-    ): WeightedScore {
+    public fun score(catalog: SurfaceCatalog, corpus: Corpus, evidence: List<OracleEvidence>): WeightedScore {
         val diagnostics = mutableListOf<SurfaceDiagnostic>()
         val frequencies = corpus.entryFrequencies(catalog.frontendId)
         for (entryId in frequencies.keys.sorted()) {
@@ -193,9 +187,7 @@ public object WeightedScoring {
         }
     }
 
-    private fun formatPercent(value: Double): String =
-        String.format(java.util.Locale.ROOT, "%.1f%%", value)
+    private fun formatPercent(value: Double): String = String.format(java.util.Locale.ROOT, "%.1f%%", value)
 
-    private fun formatWeight(value: Double): String =
-        String.format(java.util.Locale.ROOT, "%.2f", value)
+    private fun formatWeight(value: Double): String = String.format(java.util.Locale.ROOT, "%.2f", value)
 }

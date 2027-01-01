@@ -1,6 +1,6 @@
 package dev.rotalexdev.anything.preview.compose.preview
 
-/**
+/*
  * `@Preview` model with the full AndroidX / Fast Compose notation
  * (decision 5B clarification: "support @Preview notation like Fast
  * Compose").
@@ -110,8 +110,7 @@ public object UiMode {
     public const val UI_MODE_TYPE_TELEVISION: Int = 0x04
     public const val UI_MODE_TYPE_WATCH: Int = 0x06
 
-    public fun isNight(uiMode: Int): Boolean =
-        uiMode and UI_MODE_NIGHT_MASK == UI_MODE_NIGHT_YES
+    public fun isNight(uiMode: Int): Boolean = uiMode and UI_MODE_NIGHT_MASK == UI_MODE_NIGHT_YES
 
     /** Resolves a constant expression like `Configuration.UI_MODE_NIGHT_YES`. */
     public fun resolve(expression: String): Int? = when (expression.substringAfterLast('.')) {
@@ -184,10 +183,7 @@ public data class PreviewAnnotation(
 }
 
 /** `@PreviewParameter(provider = …, limit = …)` on a preview parameter. */
-public data class PreviewParameterAnnotation(
-    public val providerClass: String,
-    public val limit: Int = Int.MAX_VALUE,
-)
+public data class PreviewParameterAnnotation(public val providerClass: String, public val limit: Int = Int.MAX_VALUE)
 
 /** One concrete preview variant: a function + one resolved annotation + inputs. */
 public data class PreviewDescriptor(
@@ -218,8 +214,7 @@ public data class PreviewDiscoveryResult(
     public val previews: List<PreviewDescriptor>,
     public val diagnostics: List<PreviewDiagnostic>,
 ) {
-    public fun byGroup(group: String): List<PreviewDescriptor> =
-        previews.filter { it.group == group }
+    public fun byGroup(group: String): List<PreviewDescriptor> = previews.filter { it.group == group }
 
     public fun byName(name: String): List<PreviewDescriptor> =
         previews.filter { it.displayName == name || it.functionName == name }

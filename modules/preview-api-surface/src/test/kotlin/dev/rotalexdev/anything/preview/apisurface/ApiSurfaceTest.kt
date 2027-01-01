@@ -209,8 +209,11 @@ public fun main() {
     val cardStyle = byName.getValue("CardStyle").single()
     checkEq("data class ctor params", listOf("elevation", "rounded"), cardStyle.params.map { it.name })
     check("ctor property params", cardStyle.params.all { it.isProperty })
-    checkEq("enum entries", listOf("Start", "Center", "End"),
-        decls.filter { it.kind == DeclKind.ENUM_ENTRY }.map { it.name })
+    checkEq(
+        "enum entries",
+        listOf("Start", "Center", "End"),
+        decls.filter { it.kind == DeclKind.ENUM_ENTRY }.map { it.name },
+    )
     checkEq("nested property owner", "com.example.ui.Icons", byName.getValue("Star").single().owner)
     checkEq("typealias", DeclKind.TYPEALIAS, byName.getValue("ClickHandler").single().kind)
     checkEq("interface member owner", "com.example.ui.Shape", byName.getValue("outline").single().owner)
@@ -224,10 +227,16 @@ public fun main() {
     checkEq("java param name", "text", setText.params.single().name)
     check("java deprecated", javaDecls.single { it.name == "setOldMode" }.isDeprecated)
     checkEq("java field", DeclKind.FIELD, javaDecls.single { it.name == "MAX_LINES" }.kind)
-    checkEq("java ctor", DeclKind.CONSTRUCTOR,
-        javaDecls.single { it.kind == DeclKind.CONSTRUCTOR }.kind)
-    checkEq("package-private flagged", Visibility.INTERNAL,
-        javaDecls.single { it.name == "PackagePrivate" }.visibility)
+    checkEq(
+        "java ctor",
+        DeclKind.CONSTRUCTOR,
+        javaDecls.single { it.kind == DeclKind.CONSTRUCTOR }.kind,
+    )
+    checkEq(
+        "package-private flagged",
+        Visibility.INTERNAL,
+        javaDecls.single { it.name == "PackagePrivate" }.visibility,
+    )
 
     // ---------- attrs.xml extraction ----------
     val attrs = AttrsXmlExtractor.extract(ATTRS_XML, "res/values/attrs.xml")
@@ -238,8 +247,11 @@ public fun main() {
     checkEq("enum values", listOf("flat", "raised"), mode.enumValues)
     check("enum format", AttrFormat.ENUM in mode.formats)
     checkEq("styleable component", listOf("FancyButton"), attrs.styleables.map { it.name })
-    checkEq("dimension format", setOf(AttrFormat.DIMENSION),
-        attrs.attributes.single { it.name == "cornerRadius" }.formats)
+    checkEq(
+        "dimension format",
+        setOf(AttrFormat.DIMENSION),
+        attrs.attributes.single { it.name == "cornerRadius" }.formats,
+    )
 
     // ---------- class file extraction ----------
     val classResult = ClassFileExtractor.extract(syntheticClassFile(), "com/example/BinaryButton.class")
@@ -248,41 +260,60 @@ public fun main() {
     checkEq("class supertype", listOf("android.view.View"), binaryButton.supertypes.map { it.raw })
     val render = classResult.declarations.single { it.name == "Render" }
     check("binary composable annotation", render.hasAnnotation("Composable"))
-    checkEq("descriptor params", listOf("androidx.compose.ui.Modifier", "Int"),
-        render.params.map { it.type.raw })
-    check("binary deprecated field",
-        classResult.declarations.single { it.name == "oldFlag" }.isDeprecated)
-    checkEq("descriptor parse", listOf("java.lang.String", "Int[]"),
-        ClassFileExtractor.parseMethodDescriptor("(Ljava/lang/String;[I)V").first.map { it.raw })
+    checkEq(
+        "descriptor params",
+        listOf("androidx.compose.ui.Modifier", "Int"),
+        render.params.map { it.type.raw },
+    )
+    check(
+        "binary deprecated field",
+        classResult.declarations.single { it.name == "oldFlag" }.isDeprecated,
+    )
+    checkEq(
+        "descriptor parse",
+        listOf("java.lang.String", "Int[]"),
+        ClassFileExtractor.parseMethodDescriptor("(Ljava/lang/String;[I)V").first.map { it.raw },
+    )
     val garbage = ClassFileExtractor.extract(byteArrayOf(1, 2, 3), "Bad.class")
     check("garbage class degrades", garbage.declarations.isEmpty() && garbage.error != null)
 
     // ---------- sources jar + binary jar merge ----------
-    val sourcesJar = zipOf(mapOf(
-        "com/example/ui/Ui.kt" to COMPOSE_SOURCE.toByteArray(),
-        "com/example/widget/FancyButton.java" to JAVA_SOURCE.toByteArray(),
-        "res/values/attrs.xml" to ATTRS_XML.toByteArray(),
-        "META-INF/MANIFEST.MF" to "Manifest-Version: 1.0".toByteArray(),
-    ))
+    val sourcesJar = zipOf(
+        mapOf(
+            "com/example/ui/Ui.kt" to COMPOSE_SOURCE.toByteArray(),
+            "com/example/widget/FancyButton.java" to JAVA_SOURCE.toByteArray(),
+            "res/values/attrs.xml" to ATTRS_XML.toByteArray(),
+            "META-INF/MANIFEST.MF" to "Manifest-Version: 1.0".toByteArray(),
+        ),
+    )
     val surface = ArtifactExtractor.extractArchive(sourcesJar, "example-ui", "1.2.3")
     check("jar hash present", surface.artifact.hash.length == 64)
     check("jar has button", surface.named("Button").isNotEmpty())
     check("jar has attrs", surface.attributes.isNotEmpty())
     check("jar no issues", surface.issues.isEmpty(), surface.issues.toString())
 
-    val binaryJar = zipOf(mapOf(
-        "com/example/BinaryButton.class" to syntheticClassFile(),
-    ))
+    val binaryJar = zipOf(
+        mapOf(
+            "com/example/BinaryButton.class" to syntheticClassFile(),
+        ),
+    )
     val binarySurface = ArtifactExtractor.extractArchive(binaryJar, "example-binary", "1.0")
-    check("binary-only issue declared",
-        binarySurface.issues.any { it.code == "api-surface.binary-only" })
+    check(
+        "binary-only issue declared",
+        binarySurface.issues.any { it.code == "api-surface.binary-only" },
+    )
 
     // Mixed jar: sources must win over binary for the same id.
     val mixed = ArtifactExtractor.extractArchive(
-        zipOf(mapOf(
-            "com/example/BinaryButton.class" to syntheticClassFile(),
-            "com/example/ui/Ui.kt" to COMPOSE_SOURCE.toByteArray(),
-        )), "mixed", "1.0")
+        zipOf(
+            mapOf(
+                "com/example/BinaryButton.class" to syntheticClassFile(),
+                "com/example/ui/Ui.kt" to COMPOSE_SOURCE.toByteArray(),
+            ),
+        ),
+        "mixed",
+        "1.0",
+    )
     check("mixed jar keeps both", mixed.named("BinaryButton").isNotEmpty() && mixed.named("Button").isNotEmpty())
 
     // ---------- derivation: Compose ----------
@@ -290,67 +321,118 @@ public fun main() {
         surface,
         ComposeAdapter(handlers = mapOf("Button" to "compose:button", "padding" to "compose:padding")),
     )
-    checkEq("compose button role", ApiRole.COMPONENT,
-        composeRegistry.named("Button").firstOrNull()?.role)
-    checkEq("compose column container", ApiRole.CONTAINER,
-        composeRegistry.named("Column").firstOrNull()?.role)
-    checkEq("compose padding modifier", ApiRole.MODIFIER,
-        composeRegistry.named("padding").firstOrNull()?.role)
-    checkEq("compose button supported", SupportStatus.SUPPORTED,
-        composeRegistry.named("Button").firstOrNull()?.support?.status)
-    checkEq("compose background unsupported", SupportStatus.UNSUPPORTED,
-        composeRegistry.named("background").firstOrNull()?.support?.status)
-    checkEq("deprecated uncounted", SupportStatus.DEPRECATED,
-        composeRegistry.named("OldButton").firstOrNull()?.support?.status)
+    checkEq(
+        "compose button role",
+        ApiRole.COMPONENT,
+        composeRegistry.named("Button").firstOrNull()?.role,
+    )
+    checkEq(
+        "compose column container",
+        ApiRole.CONTAINER,
+        composeRegistry.named("Column").firstOrNull()?.role,
+    )
+    checkEq(
+        "compose padding modifier",
+        ApiRole.MODIFIER,
+        composeRegistry.named("padding").firstOrNull()?.role,
+    )
+    checkEq(
+        "compose button supported",
+        SupportStatus.SUPPORTED,
+        composeRegistry.named("Button").firstOrNull()?.support?.status,
+    )
+    checkEq(
+        "compose background unsupported",
+        SupportStatus.UNSUPPORTED,
+        composeRegistry.named("background").firstOrNull()?.support?.status,
+    )
+    checkEq(
+        "deprecated uncounted",
+        SupportStatus.DEPRECATED,
+        composeRegistry.named("OldButton").firstOrNull()?.support?.status,
+    )
     check("private excluded", composeRegistry.named("helper").isEmpty())
     val denominator = Derivation.deriveDenominator(composeRegistry)
     checkEq("denominator kind", "HARVESTED", denominator.kind)
-    check("denominator source has version+hash",
-        denominator.source.contains("1.2.3") && denominator.source.contains("sha256:"))
+    check(
+        "denominator source has version+hash",
+        denominator.source.contains("1.2.3") && denominator.source.contains("sha256:"),
+    )
     check("coverage ratio sane", denominator.ratio in 0.0..1.0 && denominator.covered == 2)
 
     val diagnostics = composeRegistry.diagnoseUsed(listOf("Button", "background", "OldButton", "Nope"))
-    checkEq("diagnostic codes",
+    checkEq(
+        "diagnostic codes",
         listOf("compose.unsupported-api", "compose.deprecated-api", "compose.unknown-api"),
-        diagnostics.map { it.code })
+        diagnostics.map { it.code },
+    )
 
     // ---------- derivation: Android XML ----------
     val xmlRegistry = Derivation.deriveRegistry(
-        surface, AndroidXmlAdapter(handlers = mapOf("FancyButton" to "xml:fancy", "fancyColor" to "xml:color")))
-    check("xml widget component",
-        xmlRegistry.named("FancyButton").any { it.role == ApiRole.COMPONENT })
-    checkEq("xml setter property", ApiRole.PROPERTY,
-        xmlRegistry.named("setText").firstOrNull()?.role)
-    checkEq("xml attr supported", SupportStatus.SUPPORTED,
-        xmlRegistry.named("fancyColor").firstOrNull()?.support?.status)
-    checkEq("xml attr unsupported counts", SupportStatus.UNSUPPORTED,
-        xmlRegistry.named("cornerRadius").firstOrNull()?.support?.status)
+        surface,
+        AndroidXmlAdapter(handlers = mapOf("FancyButton" to "xml:fancy", "fancyColor" to "xml:color")),
+    )
+    check(
+        "xml widget component",
+        xmlRegistry.named("FancyButton").any { it.role == ApiRole.COMPONENT },
+    )
+    checkEq(
+        "xml setter property",
+        ApiRole.PROPERTY,
+        xmlRegistry.named("setText").firstOrNull()?.role,
+    )
+    checkEq(
+        "xml attr supported",
+        SupportStatus.SUPPORTED,
+        xmlRegistry.named("fancyColor").firstOrNull()?.support?.status,
+    )
+    checkEq(
+        "xml attr unsupported counts",
+        SupportStatus.UNSUPPORTED,
+        xmlRegistry.named("cornerRadius").firstOrNull()?.support?.status,
+    )
 
     // ---------- derivation: HTML/CSS (same machinery) ----------
     val (cssDecls, cssAttrs) = CssHtmlExtractor.extractCss(
         ":root { --brand: #3366ff; } .card { display: flex; padding: 16px; opacity: 0.5; }",
-        "theme.css")
+        "theme.css",
+    )
     val (htmlDecls, htmlAttrs) = CssHtmlExtractor.extractHtml(
-        """<div class="card"><button disabled>Ok</button></div>""", "index.html")
+        """<div class="card"><button disabled>Ok</button></div>""",
+        "index.html",
+    )
     val webSurface = ApiSurface(ArtifactRef("web", "1"), cssDecls + htmlDecls, cssAttrs + htmlAttrs)
     val webRegistry = Derivation.deriveRegistry(
-        webSurface, HtmlCssAdapter(handlers = mapOf("div" to "html:div", "display" to "css:display")))
+        webSurface,
+        HtmlCssAdapter(handlers = mapOf("div" to "html:div", "display" to "css:display")),
+    )
     checkEq("html container", ApiRole.CONTAINER, webRegistry.named("div").firstOrNull()?.role)
     checkEq("html component", ApiRole.COMPONENT, webRegistry.named("button").firstOrNull()?.role)
     checkEq("css token", ApiRole.TOKEN, webRegistry.named("--brand").firstOrNull()?.role)
-    checkEq("css color format", setOf(AttrFormat.COLOR),
-        cssAttrs.single { it.name == "--brand" }.formats)
-    checkEq("css dimension format", setOf(AttrFormat.DIMENSION),
-        cssAttrs.single { it.name == "padding" }.formats)
-    checkEq("html attr owner", setOf("button"),
-        htmlAttrs.single { it.name == "disabled" }.owners)
+    checkEq(
+        "css color format",
+        setOf(AttrFormat.COLOR),
+        cssAttrs.single { it.name == "--brand" }.formats,
+    )
+    checkEq(
+        "css dimension format",
+        setOf(AttrFormat.DIMENSION),
+        cssAttrs.single { it.name == "padding" }.formats,
+    )
+    checkEq(
+        "html attr owner",
+        setOf("button"),
+        htmlAttrs.single { it.name == "disabled" }.owners,
+    )
 
     // ---------- surface diff (library upgrade) ----------
     val v2Source = COMPOSE_SOURCE
         .replace("enabled: Boolean = true", "enabled: Boolean = false")
         .replace("public fun Modifier.background", "public fun Modifier.tint")
-    val v2 = ApiSurface(ArtifactRef("example-ui", "2.0"),
-        KotlinSourceExtractor.extract(v2Source, "Ui.kt"))
+    val v2 = ApiSurface(
+        ArtifactRef("example-ui", "2.0"),
+        KotlinSourceExtractor.extract(v2Source, "Ui.kt"),
+    )
     val v1 = ApiSurface(ArtifactRef("example-ui", "1.0"), decls)
     val diff = v1.diffTo(v2)
     check("diff added tint", diff.added.any { it.name == "tint" })
@@ -361,9 +443,11 @@ public fun main() {
     val encoded = SurfaceCodec.encode(surface)
     val decoded = SurfaceCodec.decode(encoded)
     check("codec roundtrip decls", decoded?.declarations?.size == surface.declarations.size)
-    checkEq("codec roundtrip button params",
+    checkEq(
+        "codec roundtrip button params",
         surface.named("Button").firstOrNull()?.params,
-        decoded?.named("Button")?.firstOrNull()?.params)
+        decoded?.named("Button")?.firstOrNull()?.params,
+    )
     checkEq("codec roundtrip attrs", surface.attributes.size, decoded?.attributes?.size)
     check("codec garbage degrades", SurfaceCodec.decode("nope") == null)
 
@@ -382,7 +466,9 @@ public fun main() {
     val weird = KotlinSourceExtractor.extract("fun ((( broken @@@ class", "Broken.kt")
     check("broken kotlin degrades", weird.isEmpty() || weird.all { it.name.isNotEmpty() })
     val loose = ArtifactExtractor.extractFiles(
-        mapOf("Ui.kt" to COMPOSE_SOURCE.toByteArray(), "notes.txt" to "hi".toByteArray()), "loose")
+        mapOf("Ui.kt" to COMPOSE_SOURCE.toByteArray(), "notes.txt" to "hi".toByteArray()),
+        "loose",
+    )
     check("loose files extracted", loose.named("Button").isNotEmpty())
 
     println("api-surface tests: $checks checks, $failures failures")

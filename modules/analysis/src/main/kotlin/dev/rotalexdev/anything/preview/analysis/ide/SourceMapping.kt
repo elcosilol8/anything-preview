@@ -32,8 +32,7 @@ public data class PreviewBounds(
     public val right: Double get() = x + width
     public val bottom: Double get() = y + height
     public val area: Double get() = width * height
-    public fun contains(px: Double, py: Double): Boolean =
-        px >= x && px < right && py >= y && py < bottom
+    public fun contains(px: Double, py: Double): Boolean = px >= x && px < right && py >= y && py < bottom
 
     public fun contains(other: PreviewBounds): Boolean =
         other.x >= x && other.y >= y && other.right <= right && other.bottom <= bottom
@@ -106,7 +105,10 @@ public class SourceMap(
             if (!node.bounds.contains(x, y)) return
             val better = depth > bestDepth ||
                 (depth == bestDepth && best != null && node.bounds.area < best!!.bounds.area)
-            if (better) { best = node; bestDepth = depth }
+            if (better) {
+                best = node
+                bestDepth = depth
+            }
             for (child in node.children) visit(child, depth + 1)
         }
         visit(root, 0)
@@ -129,8 +131,7 @@ public class SourceMap(
     }
 
     /** Parent target of [nodeId], for keyboard "expand selection" in the preview. */
-    public fun parentTarget(nodeId: String): SourceTarget? =
-        parentOf[nodeId]?.let { targetFor(it) }
+    public fun parentTarget(nodeId: String): SourceTarget? = parentOf[nodeId]?.let { targetFor(it) }
 
     public fun targetFor(node: MappedNode): SourceTarget {
         val breadcrumb = mutableListOf<String>()
@@ -148,18 +149,16 @@ public class SourceMap(
      * innermost (smallest span) first. Editing an attribute highlights the
      * element that attribute belongs to.
      */
-    public fun nodesAtSource(file: String, offset: Int): List<MappedNode> =
-        root.walk()
-            .filter { it.span != null && it.span.file == file && it.span.contains(offset) }
-            .sortedBy { it.span!!.length }
-            .toList()
+    public fun nodesAtSource(file: String, offset: Int): List<MappedNode> = root.walk()
+        .filter { it.span != null && it.span.file == file && it.span.contains(offset) }
+        .sortedBy { it.span!!.length }
+        .toList()
 
     /** Nodes produced by exactly this span (e.g. a diagnostic's span). */
-    public fun nodesForSpan(span: IdeSpan): List<MappedNode> =
-        root.walk().filter {
-            val s = it.span
-            s != null && s.file == span.file && s.startOffset == span.startOffset && s.endOffset == span.endOffset
-        }.toList()
+    public fun nodesForSpan(span: IdeSpan): List<MappedNode> = root.walk().filter {
+        val s = it.span
+        s != null && s.file == span.file && s.startOffset == span.startOffset && s.endOffset == span.endOffset
+    }.toList()
 
     /** True when any mapped file moved past the version this map was built from. */
     public fun isStaleFor(currentVersions: Map<String, Long>): Boolean =
@@ -220,12 +219,12 @@ public class SourceMapBuilder {
         includeChain: List<IdeSpan> = emptyList(),
         children: List<MappedNode> = emptyList(),
     ): MappedNode = assignIds(
-        MappedNode("", kind, bounds, span, children, degraded, label, includeChain), "0",
+        MappedNode("", kind, bounds, span, children, degraded, label, includeChain),
+        "0",
     )
 
-    private fun assignIds(node: MappedNode, id: String): MappedNode =
-        node.copy(
-            nodeId = id,
-            children = node.children.mapIndexed { index, child -> assignIds(child, "$id/$index") },
-        )
+    private fun assignIds(node: MappedNode, id: String): MappedNode = node.copy(
+        nodeId = id,
+        children = node.children.mapIndexed { index, child -> assignIds(child, "$id/$index") },
+    )
 }

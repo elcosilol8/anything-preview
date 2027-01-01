@@ -32,13 +32,15 @@ public object ResourceLinker {
             for (loser in sorted.drop(1)) {
                 if (loser.priority == winner.priority) {
                     diags += ResDiagnostic(
-                        ResSeverity.ERROR, ResCodes.DUPLICATE_RESOURCE,
+                        ResSeverity.ERROR,
+                        ResCodes.DUPLICATE_RESOURCE,
                         "duplicate ${winner.key} (${winner.variantLabel}) also defined in ${loser.origin}; first wins",
                         loser.span,
                     )
                 } else {
                     diags += ResDiagnostic(
-                        ResSeverity.INFO, ResCodes.SHADOWED_RESOURCE,
+                        ResSeverity.INFO,
+                        ResCodes.SHADOWED_RESOURCE,
                         "${loser.key} from ${loser.origin} shadowed by ${winner.origin} (overlay priority)",
                         loser.span,
                     )
@@ -138,7 +140,12 @@ public object StyleFlattener {
         while (current != null) {
             if (!seen.add(current)) {
                 diagnostics?.add(
-                    ResDiagnostic(ResSeverity.ERROR, ResCodes.RESOURCE_CYCLE, "style parent cycle at '@style/$current'", span),
+                    ResDiagnostic(
+                        ResSeverity.ERROR,
+                        ResCodes.RESOURCE_CYCLE,
+                        "style parent cycle at '@style/$current'",
+                        span,
+                    ),
                 )
                 break
             }
@@ -149,7 +156,12 @@ public object StyleFlattener {
                 // parent (often a platform/library theme) is a warning.
                 val severity = if (chain.isEmpty()) ResSeverity.ERROR else ResSeverity.WARNING
                 diagnostics?.add(
-                    ResDiagnostic(severity, ResCodes.UNRESOLVED_STYLE_PARENT, "style '@style/$current' is not defined", span),
+                    ResDiagnostic(
+                        severity,
+                        ResCodes.UNRESOLVED_STYLE_PARENT,
+                        "style '@style/$current' is not defined",
+                        span,
+                    ),
                 )
                 break
             }
@@ -177,6 +189,7 @@ public sealed interface TypedValue {
     public data class LayoutRef(public val name: String, public val entry: ResourceEntry?) : TypedValue
     public data class IdRef(public val name: String, public val id: Int?) : TypedValue
     public data class EnumValue(public val symbol: String, public val value: Int) : TypedValue
+
     /** Visible stand-in for anything unresolvable; [reason] explains, [raw] is the source text. */
     public data class Placeholder(public val raw: String, public val reason: String) : TypedValue
 
@@ -213,15 +226,18 @@ public class ResourceResolver2(
         depth: Int,
     ): TypedValue {
         if (depth > MAX_DEPTH) {
-            diags += ResDiagnostic(ResSeverity.ERROR, ResCodes.RESOURCE_CYCLE, "reference chain too deep at '$raw'", span)
+            diags +=
+                ResDiagnostic(ResSeverity.ERROR, ResCodes.RESOURCE_CYCLE, "reference chain too deep at '$raw'", span)
             return TypedValue.Placeholder(raw, "reference cycle")
         }
         val ref = ResRef.parse(raw)
         if (ref == null) return coerceLiteral(raw, expected, span, diags)
         if (raw in chain) {
             diags += ResDiagnostic(
-                ResSeverity.ERROR, ResCodes.RESOURCE_CYCLE,
-                "resource reference cycle: ${(chain + raw).joinToString(" -> ")}", span,
+                ResSeverity.ERROR,
+                ResCodes.RESOURCE_CYCLE,
+                "resource reference cycle: ${(chain + raw).joinToString(" -> ")}",
+                span,
             )
             return TypedValue.Placeholder(raw, "reference cycle")
         }
@@ -230,8 +246,10 @@ public class ResourceResolver2(
             val themed = theme?.lookup(ref.name)
             if (themed == null) {
                 diags += ResDiagnostic(
-                    ResSeverity.WARNING, ResCodes.UNRESOLVED_THEME_ATTR,
-                    "theme attribute '?attr/${ref.name}' is not defined by theme '${theme?.name ?: "<none>"}'", span,
+                    ResSeverity.WARNING,
+                    ResCodes.UNRESOLVED_THEME_ATTR,
+                    "theme attribute '?attr/${ref.name}' is not defined by theme '${theme?.name ?: "<none>"}'",
+                    span,
                 )
                 return TypedValue.Placeholder(raw, "unresolved theme attribute")
             }
@@ -240,8 +258,10 @@ public class ResourceResolver2(
         if (ref.platform) {
             platformValue(ref)?.let { return coerceLiteral(it, expected ?: ref.type, span, diags) }
             diags += ResDiagnostic(
-                ResSeverity.WARNING, ResCodes.UNRESOLVED_RESOURCE,
-                "platform resource '$raw' has no preview stub; placeholder shown", span,
+                ResSeverity.WARNING,
+                ResCodes.UNRESOLVED_RESOURCE,
+                "platform resource '$raw' has no preview stub; placeholder shown",
+                span,
             )
             return placeholderFor(ref, raw)
         }
@@ -249,8 +269,10 @@ public class ResourceResolver2(
             val id = table.idOf(ref.name)
             if (id == null && !ref.create) {
                 diags += ResDiagnostic(
-                    ResSeverity.WARNING, ResCodes.UNRESOLVED_RESOURCE,
-                    "id '@id/${ref.name}' was never declared with @+id/${ref.name}", span,
+                    ResSeverity.WARNING,
+                    ResCodes.UNRESOLVED_RESOURCE,
+                    "id '@id/${ref.name}' was never declared with @+id/${ref.name}",
+                    span,
                 )
             }
             return TypedValue.IdRef(ref.name, id)
@@ -259,7 +281,8 @@ public class ResourceResolver2(
         if (entry == null) {
             val existsButContradicts = table.contains(ref.key)
             diags += ResDiagnostic(
-                ResSeverity.ERROR, ResCodes.UNRESOLVED_RESOURCE,
+                ResSeverity.ERROR,
+                ResCodes.UNRESOLVED_RESOURCE,
                 if (existsButContradicts) {
                     "'$raw' exists but no variant matches this device (${deviceSummary()})"
                 } else {
@@ -308,11 +331,14 @@ public class ResourceResolver2(
         val value = raw.trim()
         return when (expected) {
             ResType.COLOR -> parseColor(value)?.let { TypedValue.Color(it) } ?: invalid(raw, "color", span, diags)
-            ResType.DIMEN -> parseDimenPx(value)?.let { TypedValue.DimenPx(it, value) } ?: invalid(raw, "dimen", span, diags)
-            ResType.BOOL -> value.toBooleanStrictOrNull()?.let { TypedValue.Bool(it) } ?: invalid(raw, "bool", span, diags)
+            ResType.DIMEN -> parseDimenPx(value)?.let { TypedValue.DimenPx(it, value) }
+                ?: invalid(raw, "dimen", span, diags)
+            ResType.BOOL -> value.toBooleanStrictOrNull()?.let { TypedValue.Bool(it) }
+                ?: invalid(raw, "bool", span, diags)
             ResType.INTEGER -> ValuesXml.parseIntLiteral(value)?.let { TypedValue.IntValue(it) }
                 ?: invalid(raw, "integer", span, diags)
-            ResType.FRACTION -> parseFraction(value)?.let { TypedValue.Fraction(it) } ?: invalid(raw, "fraction", span, diags)
+            ResType.FRACTION -> parseFraction(value)?.let { TypedValue.Fraction(it) }
+                ?: invalid(raw, "fraction", span, diags)
             else -> when {
                 value.startsWith("#") -> parseColor(value)?.let { TypedValue.Color(it) } ?: TypedValue.Text(value)
                 DIMEN_PATTERN.matches(value) -> TypedValue.DimenPx(parseDimenPx(value) ?: 0f, value)
@@ -334,12 +360,16 @@ public class ResourceResolver2(
         val v = hex.toLongOrNull(16) ?: return null
         return when (hex.length) {
             3 -> { // RGB -> FFRRGGBB, nibbles doubled
-                val r = (v shr 8) and 0xF; val g = (v shr 4) and 0xF; val b = v and 0xF
+                val r = (v shr 8) and 0xF
+                val g = (v shr 4) and 0xF
+                val b = v and 0xF
                 (0xFF shl 24) or ((r * 17).toInt() shl 16) or ((g * 17).toInt() shl 8) or (b * 17).toInt()
             }
             4 -> {
-                val a = (v shr 12) and 0xF; val r = (v shr 8) and 0xF
-                val g = (v shr 4) and 0xF; val b = v and 0xF
+                val a = (v shr 12) and 0xF
+                val r = (v shr 8) and 0xF
+                val g = (v shr 4) and 0xF
+                val b = v and 0xF
                 ((a * 17).toInt() shl 24) or ((r * 17).toInt() shl 16) or ((g * 17).toInt() shl 8) or (b * 17).toInt()
             }
             6 -> (0xFF shl 24) or v.toInt()
@@ -385,8 +415,10 @@ public class ResourceResolver2(
             return Resolution(
                 TypedValue.Text(text),
                 base.diagnostics + ResDiagnostic(
-                    ResSeverity.WARNING, ResCodes.INVALID_VALUE,
-                    "string format failed for '$text': ${e.message}", span,
+                    ResSeverity.WARNING,
+                    ResCodes.INVALID_VALUE,
+                    "string format failed for '$text': ${e.message}",
+                    span,
                 ),
                 base.chain,
             )
@@ -401,10 +433,22 @@ public class ResourceResolver2(
         if (plurals == null) {
             return Resolution(
                 TypedValue.Placeholder("@plurals/$name", "unresolved plurals"),
-                listOf(ResDiagnostic(ResSeverity.ERROR, ResCodes.UNRESOLVED_RESOURCE, "unresolved plurals '@plurals/$name'", span)),
+                listOf(
+                    ResDiagnostic(
+                        ResSeverity.ERROR,
+                        ResCodes.UNRESOLVED_RESOURCE,
+                        "unresolved plurals '@plurals/$name'",
+                        span,
+                    ),
+                ),
             )
         }
-        val wanted = when (quantity) { 0 -> "zero"; 1 -> "one"; 2 -> "two"; else -> "other" }
+        val wanted = when (quantity) {
+            0 -> "zero";
+            1 -> "one";
+            2 -> "two";
+            else -> "other"
+        }
         val picked = plurals.firstOrNull { it.quantity == wanted }
             ?: plurals.firstOrNull { it.quantity == "other" }
             ?: plurals.firstOrNull()
@@ -429,6 +473,7 @@ public class ResourceResolver2(
 
     public companion object {
         public const val MAX_DEPTH: Int = 32
+
         /** Magenta: the classic "missing texture" signal, impossible to mistake for design. */
         public const val PLACEHOLDER_COLOR: Int = 0xFFFF00FF.toInt()
         private val DIMEN_PATTERN = Regex("""(-?\d+(?:\.\d+)?)(px|dp|dip|sp|pt|in|mm)""")

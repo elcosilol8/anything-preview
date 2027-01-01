@@ -206,10 +206,9 @@ public class HotReloadSession(
         )
     }
 
-    public fun statsSummary(): String =
-        "session gen=$generation rendered=$renderedGeneration renders=$renders " +
-            "casHits=$casHits coalesced=$coalescedEdits lastMode=$lastMode " +
-            "[${cas.stats()}] [${renderer.statsSummary()}]"
+    public fun statsSummary(): String = "session gen=$generation rendered=$renderedGeneration renders=$renders " +
+        "casHits=$casHits coalesced=$coalescedEdits lastMode=$lastMode " +
+        "[${cas.stats()}] [${renderer.statsSummary()}]"
 }
 
 /** Outcome of one hot-reload render. Discard when not [HotReloadSession.isCurrent]. */
@@ -228,8 +227,7 @@ public class HotReloadResult(
 ) {
     public val elapsedMs: Double get() = elapsedNs / 1_000_000.0
 
-    public fun summary(): String =
-        "gen=$generation mode=$mode cas=$fromCas addr=$address " +
-            "elapsedMs=${"%.3f".format(elapsedMs)} " +
-            (diff?.summary() ?: "diff=first-render") + " ($modeReason)"
+    public fun summary(): String = "gen=$generation mode=$mode cas=$fromCas addr=$address " +
+        "elapsedMs=${"%.3f".format(elapsedMs)} " +
+        (diff?.summary() ?: "diff=first-render") + " ($modeReason)"
 }

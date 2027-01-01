@@ -28,15 +28,14 @@ public class FakePaparazziBridgeProviderForTests : OracleBridgeProvider {
         libraryLicense = "Apache-2.0",
     )
 
-    override fun render(request: OracleRenderRequest): OracleRenderResult =
-        OracleRenderResult.Rendered(
-            OracleFrame(
-                caseId = request.caseId,
-                boundsByPath = OracleBridgesTest.subjectBounds(),
-                pixelSample = ExternalPixelSample(360, 640, differingPixels = 4, ssim = 0.999),
-                semanticsByPath = mapOf("/LinearLayout/TextView[0]" to "text:Welcome"),
-            ),
-        )
+    override fun render(request: OracleRenderRequest): OracleRenderResult = OracleRenderResult.Rendered(
+        OracleFrame(
+            caseId = request.caseId,
+            boundsByPath = OracleBridgesTest.subjectBounds(),
+            pixelSample = ExternalPixelSample(360, 640, differingPixels = 4, ssim = 0.999),
+            semanticsByPath = mapOf("/LinearLayout/TextView[0]" to "text:Welcome"),
+        ),
+    )
 }
 
 /** TEST DOUBLE ONLY: honest fake, must be refused as external oracle. */
@@ -107,7 +106,9 @@ internal object OracleBridgesTest {
         val refused = ReflectiveOracleBridgeLoader.loadByClassName(fakeName, OracleBridgeLibrary.FAKE)
         check(refused is OracleBridgeLoadResult.Rejected, "fake refused as external: $refused")
         val allowed = ReflectiveOracleBridgeLoader.loadByClassName(
-            fakeName, OracleBridgeLibrary.FAKE, allowFake = true,
+            fakeName,
+            OracleBridgeLibrary.FAKE,
+            allowFake = true,
         )
         check(allowed is OracleBridgeLoadResult.Loaded, "fake loadable only when opted in")
     }
@@ -139,12 +140,14 @@ internal object OracleBridgesTest {
 
     fun loadedBridgeMintsEvidenceEndToEnd() {
         val loaded = ReflectiveOracleBridgeLoader.loadFromServices(
-            OracleBridgeLibrary.PAPARAZZI, expectedOracleId = "paparazzi-layoutlib",
+            OracleBridgeLibrary.PAPARAZZI,
+            expectedOracleId = "paparazzi-layoutlib",
         ) as OracleBridgeLoadResult.Loaded
         val adapter = PaparazziOracleAdapter(bridge = loaded.provider.asPaparazziBridge())
         val outcome = DifferentialHarness(adapter, subjectId = "anything-preview-xml", runId = "test")
             .compare(
-                request(), subjectFrame(),
+                request(),
+                subjectFrame(),
                 levels = setOf(CoverageLevel.L1_LAYOUT, CoverageLevel.L2_PAINT),
             )
         check(outcome.evidence.size == 4, "L1+L2 evidence per entry: ${outcome.evidence}")

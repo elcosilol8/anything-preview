@@ -1,6 +1,6 @@
 package dev.rotalexdev.anything.preview.apisurface
 
-/**
+/*
  * The derivation layer: everything the preview needs to know about a
  * library is DERIVED from its extracted [ApiSurface] through a
  * [FrontendAdapter], instead of being hand-written in catalogs.
@@ -18,16 +18,27 @@ package dev.rotalexdev.anything.preview.apisurface
 
 /** Role a declaration plays in a frontend. [IGNORE] = not surface at all. */
 public enum class ApiRole {
-    COMPONENT, MODIFIER, ATTRIBUTE, PROPERTY, EVENT, TOKEN, CONTAINER, IGNORE, UNKNOWN,
+    COMPONENT,
+    MODIFIER,
+    ATTRIBUTE,
+    PROPERTY,
+    EVENT,
+    TOKEN,
+    CONTAINER,
+    IGNORE,
+    UNKNOWN,
 }
 
 public enum class SupportStatus {
     /** Rendered by the preview. */
     SUPPORTED,
+
     /** Rendered with declared limits (see note). */
     PARTIAL,
+
     /** Exists in the API, not rendered yet: counts against coverage. */
     UNSUPPORTED,
+
     /** Exists but deprecated upstream: diagnosed, excluded from denominator. */
     DEPRECATED,
 }
@@ -46,8 +57,7 @@ public interface FrontendAdapter {
     public fun classify(decl: ApiDeclaration, surface: ApiSurface): ApiRole
 
     /** Role of an extracted attribute; default: ATTRIBUTE. */
-    public fun classifyAttribute(attr: ApiAttribute, surface: ApiSurface): ApiRole =
-        ApiRole.ATTRIBUTE
+    public fun classifyAttribute(attr: ApiAttribute, surface: ApiSurface): ApiRole = ApiRole.ATTRIBUTE
 
     /**
      * Whether the preview renders [decl]. The adapter answers from its
@@ -56,16 +66,13 @@ public interface FrontendAdapter {
      * describes *our* code, not *their* API. Default: unsupported, so a
      * freshly extracted library honestly reports 0% until handlers land.
      */
-    public fun supportOf(decl: ApiDeclaration, role: ApiRole): Support =
-        Support(SupportStatus.UNSUPPORTED)
+    public fun supportOf(decl: ApiDeclaration, role: ApiRole): Support = Support(SupportStatus.UNSUPPORTED)
 
-    public fun supportOfAttribute(attr: ApiAttribute, role: ApiRole): Support =
-        Support(SupportStatus.UNSUPPORTED)
+    public fun supportOfAttribute(attr: ApiAttribute, role: ApiRole): Support = Support(SupportStatus.UNSUPPORTED)
 
     /** Coverage category for grouping, e.g. role name or package segment. */
     public fun categoryOf(decl: ApiDeclaration, role: ApiRole): String = role.name.lowercase()
-    public fun categoryOfAttribute(attr: ApiAttribute, role: ApiRole): String =
-        role.name.lowercase()
+    public fun categoryOfAttribute(attr: ApiAttribute, role: ApiRole): String = role.name.lowercase()
 }
 
 public data class Support(
@@ -77,10 +84,8 @@ public data class Support(
     public companion object {
         public fun supported(handlerId: String, note: String = ""): Support =
             Support(SupportStatus.SUPPORTED, handlerId, note)
-        public fun partial(handlerId: String, note: String): Support =
-            Support(SupportStatus.PARTIAL, handlerId, note)
-        public fun unsupported(note: String = ""): Support =
-            Support(SupportStatus.UNSUPPORTED, "", note)
+        public fun partial(handlerId: String, note: String): Support = Support(SupportStatus.PARTIAL, handlerId, note)
+        public fun unsupported(note: String = ""): Support = Support(SupportStatus.UNSUPPORTED, "", note)
     }
 }
 
@@ -150,8 +155,10 @@ public class SupportRegistry(
                     code = "$frontendId.deprecated-api",
                     severity = ApiSeverity.WARNING,
                     message = "'$name' is deprecated upstream" +
-                        (distinct.first().declaration?.deprecation?.message
-                            ?.takeIf { it.isNotEmpty() }?.let { ": $it" } ?: ""),
+                        (
+                            distinct.first().declaration?.deprecation?.message
+                                ?.takeIf { it.isNotEmpty() }?.let { ": $it" } ?: ""
+                            ),
                     apiId = distinct.first().id,
                 )
                 distinct.none { it.isCovered } -> out += ApiDiagnostic(
@@ -194,8 +201,7 @@ public data class DerivedDenominator(
     public val covered: Int get() = entries.count { it.isCovered }
     public val ratio: Double get() = if (total == 0) 0.0 else covered.toDouble() / total
 
-    public fun summary(): String =
-        "$frontendId coverage: $covered/$total (${(ratio * 100).toInt()}%) of $source"
+    public fun summary(): String = "$frontendId coverage: $covered/$total (${(ratio * 100).toInt()}%) of $source"
 }
 
 public object Derivation {
@@ -217,9 +223,12 @@ public object Derivation {
                 adapter.supportOf(decl, role)
             }
             entries += SupportEntry(
-                id = decl.id, displayName = decl.name, role = role,
+                id = decl.id,
+                displayName = decl.name,
+                role = role,
                 category = adapter.categoryOf(decl, role),
-                support = support, declaration = decl,
+                support = support,
+                declaration = decl,
             )
         }
         for (attr in surface.attributes) {
@@ -231,9 +240,12 @@ public object Derivation {
                 adapter.supportOfAttribute(attr, role)
             }
             entries += SupportEntry(
-                id = attr.id, displayName = attr.name, role = role,
+                id = attr.id,
+                displayName = attr.name,
+                role = role,
                 category = adapter.categoryOfAttribute(attr, role),
-                support = support, attribute = attr,
+                support = support,
+                attribute = attr,
             )
         }
         return SupportRegistry(adapter.frontendId, surface.artifact, entries)

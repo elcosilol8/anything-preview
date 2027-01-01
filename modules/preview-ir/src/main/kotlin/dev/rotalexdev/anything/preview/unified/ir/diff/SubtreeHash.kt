@@ -158,8 +158,10 @@ internal fun CanonicalWriter.props(props: Props): CanonicalWriter {
 internal fun CanonicalWriter.insets(tag: String, insets: Insets?): CanonicalWriter {
     if (insets == null) return field(tag, null as String?)
     open(tag)
-    field("l", insets.left); field("t", insets.top)
-    field("r", insets.right); field("b", insets.bottom)
+    field("l", insets.left)
+    field("t", insets.top)
+    field("r", insets.right)
+    field("b", insets.bottom)
     return close()
 }
 
@@ -236,8 +238,10 @@ public fun canonicalNodeHeader(node: UiNode, config: HashConfig = HashConfig.REN
             writer.field("span", null as String?)
         } else {
             writer.open("span")
-            writer.field("sl", span.startLine); writer.field("sc", span.startColumn)
-            writer.field("el", span.endLine); writer.field("ec", span.endColumn)
+            writer.field("sl", span.startLine)
+            writer.field("sc", span.startColumn)
+            writer.field("el", span.endLine)
+            writer.field("ec", span.endColumn)
             writer.field("file", span.file)
             writer.field("so", span.startOffset?.toString())
             writer.field("eo", span.endOffset?.toString())
@@ -295,8 +299,7 @@ public class SubtreeHasher(public val config: HashConfig = HashConfig.RENDER) {
     }
 
     /** Hash of the node's own fields only; equal headers + equal child hashes = equal subtree. */
-    public fun headerHash(node: UiNode): SubtreeHash =
-        SubtreeHash.sha256(canonicalNodeHeader(node, config))
+    public fun headerHash(node: UiNode): SubtreeHash = SubtreeHash.sha256(canonicalNodeHeader(node, config))
 
     public fun clear() {
         memo.clear()
@@ -306,5 +309,4 @@ public class SubtreeHasher(public val config: HashConfig = HashConfig.RENDER) {
 }
 
 /** One-shot subtree hash without memoization. */
-public fun UiNode.subtreeHash(config: HashConfig = HashConfig.RENDER): SubtreeHash =
-    SubtreeHasher(config).hash(this)
+public fun UiNode.subtreeHash(config: HashConfig = HashConfig.RENDER): SubtreeHash = SubtreeHasher(config).hash(this)

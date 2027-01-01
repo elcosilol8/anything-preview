@@ -59,7 +59,9 @@ internal object DerivationTest {
             diagnostics = listOf(SurfaceDiagnostic("extract.unreadable", "jar missing")),
         )
         val result = SurfaceDerivation.derive(
-            listOf(empty), DerivationRules.xml(), "xml-test-empty",
+            listOf(empty),
+            DerivationRules.xml(),
+            "xml-test-empty",
         )
         checkEquals(null, result.catalog, "nothing extracted -> no catalog, no crash")
         check(result.diagnostics.any { it.code == "extract.unreadable" }, "extraction diagnostic kept")
@@ -68,18 +70,23 @@ internal object DerivationTest {
 
     fun catalogDiffSeparatesGrowthFromRegression() {
         val v1 = SurfaceDerivation.derive(
-            listOf(fakeXmlSurface()), DerivationRules.xml(), "v1",
+            listOf(fakeXmlSurface()),
+            DerivationRules.xml(),
+            "v1",
         ).catalog!!
         val grownSurface = fakeXmlSurface().let { surface ->
             surface.copy(
                 declarations = surface.declarations + ApiDeclaration(
-                    "android.widget.Switch", DeclarationKind.CLASS,
+                    "android.widget.Switch",
+                    DeclarationKind.CLASS,
                     supertypes = listOf("android.view.View"),
                 ),
             )
         }
         val v2 = SurfaceDerivation.derive(
-            listOf(grownSurface), DerivationRules.xml(), "v2",
+            listOf(grownSurface),
+            DerivationRules.xml(),
+            "v2",
         ).catalog!!
         val diff = v1.diff(v2)
         checkEquals(listOf("tag:Switch"), diff.added)
@@ -107,10 +114,14 @@ internal object DerivationTest {
 
     fun mergeWithWrongFrontendDegrades() {
         val xml = SurfaceDerivation.derive(
-            listOf(fakeXmlSurface()), DerivationRules.xml(), "v1",
+            listOf(fakeXmlSurface()),
+            DerivationRules.xml(),
+            "v1",
         ).catalog!!
         val compose = SurfaceDerivation.derive(
-            listOf(fakeComposeSurface()), DerivationRules.compose(), "v1",
+            listOf(fakeComposeSurface()),
+            DerivationRules.compose(),
+            "v1",
         ).catalog!!
         val merged = xml.mergedWith(compose)
         checkEquals(xml.total, merged.catalog!!.total, "mismatch keeps original catalog")

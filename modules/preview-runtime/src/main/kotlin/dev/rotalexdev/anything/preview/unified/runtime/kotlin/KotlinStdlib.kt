@@ -8,22 +8,15 @@ package dev.rotalexdev.anything.preview.unified.runtime.kotlin
  * shares one semantics. No randomness, no IO, no reflection.
  */
 
-internal fun KotlinInterpreter.callLambda(
-    function: KValue,
-    args: List<KValue>,
-    pos: KPos,
-): KValue = invoke(function, args, emptyMap(), pos)
+internal fun KotlinInterpreter.callLambda(function: KValue, args: List<KValue>, pos: KPos): KValue =
+    invoke(function, args, emptyMap(), pos)
 
 private fun KValue.requireLambda(name: String, pos: KPos): KValue = when (this) {
     is KValue.KLambda, is KValue.KFunction, is KValue.KHostFunction -> this
     else -> throw KEvalException("'$name' needs a lambda, got $typeName", pos.line, pos.column)
 }
 
-internal fun KotlinInterpreter.memberValueImpl(
-    receiver: KValue,
-    name: String,
-    pos: KPos,
-): KValue? {
+internal fun KotlinInterpreter.memberValueImpl(receiver: KValue, name: String, pos: KPos): KValue? {
     if (name == "::class") return KValue.KClassRef(receiver.typeName)
     // Host resolver first for host values (modifier chains, constants).
     if (receiver is KValue.KHostObject) {
@@ -85,8 +78,11 @@ internal fun KotlinInterpreter.memberValueImpl(
         is KValue.KInt, is KValue.KDouble -> when (name) {
             "absoluteValue" -> {
                 val d = receiver.asDoubleOrNull()!!
-                if (receiver is KValue.KInt) KValue.KInt(kotlin.math.abs(receiver.value), receiver.isLong)
-                else KValue.KDouble(kotlin.math.abs(d), (receiver as KValue.KDouble).isFloat)
+                if (receiver is KValue.KInt) {
+                    KValue.KInt(kotlin.math.abs(receiver.value), receiver.isLong)
+                } else {
+                    KValue.KDouble(kotlin.math.abs(d), (receiver as KValue.KDouble).isFloat)
+                }
             }
             "sign" -> KValue.KInt(
                 when {
@@ -103,7 +99,8 @@ internal fun KotlinInterpreter.memberValueImpl(
         }
         is KValue.KInstance -> receiver.fields[name] ?: run {
             val decl = classes[receiver.className]
-            val getter = decl?.members?.filterIsInstance<dev.rotalexdev.anything.preview.unified.runtime.kotlin.KValDecl>()
+            val getter = decl?.members
+                ?.filterIsInstance<dev.rotalexdev.anything.preview.unified.runtime.kotlin.KValDecl>()
                 ?.firstOrNull { it.name == name && it.getter != null }
             if (getter != null) {
                 val env = (classEnvs[receiver.className] ?: KEnv()).child()
@@ -177,7 +174,8 @@ internal fun KotlinInterpreter.callMemberImpl(
         }
         throw KEvalException(
             "unresolved member '$name' on host ${receiver.hostType}",
-            pos.line, pos.column,
+            pos.line,
+            pos.column,
         )
     }
 
@@ -242,16 +240,12 @@ internal fun KotlinInterpreter.callMemberImpl(
     memberResolver?.invoke(receiver, name, pos)?.let { return invoke(it, args, named, pos) }
     throw KEvalException(
         "unresolved member '$name' on ${receiver.typeName}",
-        pos.line, pos.column,
+        pos.line,
+        pos.column,
     )
 }
 
-private fun KotlinInterpreter.scopeFunction(
-    receiver: KValue,
-    name: String,
-    args: List<KValue>,
-    pos: KPos,
-): KValue? {
+private fun KotlinInterpreter.scopeFunction(receiver: KValue, name: String, args: List<KValue>, pos: KPos): KValue? {
     val lambda = args.firstOrNull() ?: return null
     return when (name) {
         "let" -> callLambda(lambda.requireLambda(name, pos), listOf(receiver), pos)
@@ -270,14 +264,12 @@ private fun KotlinInterpreter.scopeFunction(
     }
 }
 
-internal fun KotlinInterpreter.invokeWithReceiver(
-    lambda: KValue,
-    receiver: KValue,
-    pos: KPos,
-): KValue = when (lambda) {
+internal fun KotlinInterpreter.invokeWithReceiver(lambda: KValue, receiver: KValue, pos: KPos): KValue = when (lambda) {
     is KValue.KLambda -> invokeLambda(
         KValue.KLambda(lambda.params, lambda.implicitIt, lambda.body, lambda.env, receiver),
-        emptyList(), emptyMap(), pos,
+        emptyList(),
+        emptyMap(),
+        pos,
     )
     else -> invoke(lambda, listOf(receiver), emptyMap(), pos)
 }
@@ -342,7 +334,8 @@ private fun KotlinInterpreter.classRefMethod(
                     (it.fields["name"] as? KValue.KStr)?.value == entryName
                 } ?: throw KEvalException(
                     "no enum entry '$entryName' in $className",
-                    pos.line, pos.column,
+                    pos.line,
+                    pos.column,
                 )
             }
         }
@@ -356,7 +349,9 @@ private fun KotlinInterpreter.classRefMethod(
     if (method != null) {
         return invoke(
             KValue.KFunction(method, classEnvs[className] ?: KEnv()),
-            args, named, pos,
+            args,
+            named,
+            pos,
         )
     }
     return null
@@ -374,10 +369,9 @@ private fun KotlinInterpreter.listMethod(
     pos: KPos,
 ): KValue? {
     val items = receiver.items
-    fun lambdaAt(index: Int = 0): KValue =
-        (args.getOrNull(index) ?: named.values.firstOrNull())
-            ?.requireLambda(name, pos)
-            ?: throw KEvalException("'$name' needs a lambda", pos.line, pos.column)
+    fun lambdaAt(index: Int = 0): KValue = (args.getOrNull(index) ?: named.values.firstOrNull())
+        ?.requireLambda(name, pos)
+        ?: throw KEvalException("'$name' needs a lambda", pos.line, pos.column)
 
     fun boolOf(value: KValue): Boolean = value.truthy()
     return when (name) {
@@ -420,12 +414,18 @@ private fun KotlinInterpreter.listMethod(
             items.lastOrNull { boolOf(callLambda(lambdaAt(), listOf(it), pos)) } ?: KValue.KNull
         }
         "single" -> if (args.isEmpty()) {
-            if (items.size == 1) items[0]
-            else throw KEvalException("single() on list of ${items.size}", pos.line, pos.column)
+            if (items.size == 1) {
+                items[0]
+            } else {
+                throw KEvalException("single() on list of ${items.size}", pos.line, pos.column)
+            }
         } else {
             val matches = items.filter { boolOf(callLambda(lambdaAt(), listOf(it), pos)) }
-            if (matches.size == 1) matches[0]
-            else throw KEvalException("single() found ${matches.size} matches", pos.line, pos.column)
+            if (matches.size == 1) {
+                matches[0]
+            } else {
+                throw KEvalException("single() found ${matches.size} matches", pos.line, pos.column)
+            }
         }
         "singleOrNull" -> if (items.size == 1) items[0] else KValue.KNull
         "elementAt" -> items.getOrElse(args[0].asLongOrNull()?.toInt() ?: -1) {
@@ -466,17 +466,26 @@ private fun KotlinInterpreter.listMethod(
             KValue.KUnit
         }
         "any" -> KValue.KBool(
-            if (args.isEmpty()) items.isNotEmpty()
-            else items.any { boolOf(callLambda(lambdaAt(), listOf(it), pos)) },
+            if (args.isEmpty()) {
+                items.isNotEmpty()
+            } else {
+                items.any { boolOf(callLambda(lambdaAt(), listOf(it), pos)) }
+            },
         )
         "all" -> KValue.KBool(items.all { boolOf(callLambda(lambdaAt(), listOf(it), pos)) })
         "none" -> KValue.KBool(
-            if (args.isEmpty()) items.isEmpty()
-            else items.none { boolOf(callLambda(lambdaAt(), listOf(it), pos)) },
+            if (args.isEmpty()) {
+                items.isEmpty()
+            } else {
+                items.none { boolOf(callLambda(lambdaAt(), listOf(it), pos)) }
+            },
         )
         "count" -> KValue.KInt(
-            if (args.isEmpty()) items.size.toLong()
-            else items.count { boolOf(callLambda(lambdaAt(), listOf(it), pos)) }.toLong(),
+            if (args.isEmpty()) {
+                items.size.toLong()
+            } else {
+                items.count { boolOf(callLambda(lambdaAt(), listOf(it), pos)) }.toLong()
+            },
         )
         "find" -> items.firstOrNull { boolOf(callLambda(lambdaAt(), listOf(it), pos)) } ?: KValue.KNull
         "findLast" -> items.lastOrNull { boolOf(callLambda(lambdaAt(), listOf(it), pos)) } ?: KValue.KNull
@@ -508,7 +517,9 @@ private fun KotlinInterpreter.listMethod(
             acc
         }
         "reduceOrNull" -> {
-            if (items.isEmpty()) KValue.KNull else {
+            if (items.isEmpty()) {
+                KValue.KNull
+            } else {
                 var acc = items[0]
                 val lambda = lambdaAt()
                 for (item in items.drop(1)) acc = callLambda(lambda, listOf(acc, item), pos)
@@ -528,8 +539,11 @@ private fun KotlinInterpreter.listMethod(
         "sum" -> numericSum(items, pos)
         "sumOf" -> numericSum(items.map { callLambda(lambdaAt(), listOf(it), pos) }, pos)
         "average" -> {
-            if (items.isEmpty()) KValue.KDouble(Double.NaN)
-            else KValue.KDouble(items.sumOf { it.asDoubleOrNull() ?: 0.0 } / items.size)
+            if (items.isEmpty()) {
+                KValue.KDouble(Double.NaN)
+            } else {
+                KValue.KDouble(items.sumOf { it.asDoubleOrNull() ?: 0.0 } / items.size)
+            }
         }
         "max", "maxOrNull" -> items.maxWithOrNull { a, b -> compareValues(a, b, pos) } ?: KValue.KNull
         "min", "minOrNull" -> items.minWithOrNull { a, b -> compareValues(a, b, pos) } ?: KValue.KNull
@@ -631,8 +645,11 @@ private fun KotlinInterpreter.listMethod(
             val transform = args.getOrNull(1)
             KValue.KList(
                 items.zip(other).map { (a, b) ->
-                    if (transform != null) callLambda(transform, listOf(a, b), pos)
-                    else KValue.KPair(a, b)
+                    if (transform != null) {
+                        callLambda(transform, listOf(a, b), pos)
+                    } else {
+                        KValue.KPair(a, b)
+                    }
                 }.toMutableList(),
             )
         }
@@ -690,8 +707,11 @@ private fun KotlinInterpreter.listMethod(
             }
             KValue.KStr(
                 items.joinToString(separator, prefix, postfix) { item ->
-                    if (transform != null) callLambda(transform, listOf(item), pos).display()
-                    else item.display()
+                    if (transform != null) {
+                        callLambda(transform, listOf(item), pos).display()
+                    } else {
+                        item.display()
+                    }
                 },
             )
         }
@@ -794,12 +814,7 @@ private fun numericSum(values: List<KValue>, pos: KPos): KValue {
     )
 }
 
-private fun KotlinInterpreter.setMethod(
-    receiver: KValue.KSet,
-    name: String,
-    args: List<KValue>,
-    pos: KPos,
-): KValue? {
+private fun KotlinInterpreter.setMethod(receiver: KValue.KSet, name: String, args: List<KValue>, pos: KPos): KValue? {
     // Reuse list semantics over a snapshot, then write back for mutators.
     val asList = KValue.KList(receiver.items.toMutableList(), receiver.mutable)
     val result = listMethod(asList, name, args, emptyMap(), pos)
@@ -829,12 +844,7 @@ private fun KotlinInterpreter.setMethod(
     }
 }
 
-private fun KotlinInterpreter.mapMethod(
-    receiver: KValue.KMap,
-    name: String,
-    args: List<KValue>,
-    pos: KPos,
-): KValue? {
+private fun KotlinInterpreter.mapMethod(receiver: KValue.KMap, name: String, args: List<KValue>, pos: KPos): KValue? {
     val entries = receiver.entries
     fun lambdaAt(index: Int = 0): KValue = args.getOrNull(index)?.requireLambda(name, pos)
         ?: throw KEvalException("'$name' needs a lambda", pos.line, pos.column)
@@ -911,10 +921,13 @@ private fun KotlinInterpreter.mapMethod(
             },
         )
         "count" -> KValue.KInt(
-            if (args.isEmpty()) entries.size.toLong()
-            else entries.entries.count {
-                callLambda(lambdaAt(), listOf(KValue.KPair(it.key, it.value)), pos).truthy()
-            }.toLong(),
+            if (args.isEmpty()) {
+                entries.size.toLong()
+            } else {
+                entries.entries.count {
+                    callLambda(lambdaAt(), listOf(KValue.KPair(it.key, it.value)), pos).truthy()
+                }.toLong()
+            },
         )
         "toMap" -> KValue.KMap(LinkedHashMap(entries))
         "toMutableMap" -> KValue.KMap(LinkedHashMap(entries), mutable = true)
@@ -952,8 +965,7 @@ private fun KotlinInterpreter.stringMethod(
     val s = receiver.value
     fun strArg(index: Int = 0): String = (args.getOrNull(index) as? KValue.KStr)?.value
         ?: args.getOrNull(index)?.display() ?: ""
-    fun intArg(index: Int, default: Int = 0): Int =
-        args.getOrNull(index)?.asLongOrNull()?.toInt() ?: default
+    fun intArg(index: Int, default: Int = 0): Int = args.getOrNull(index)?.asLongOrNull()?.toInt() ?: default
     return when (name) {
         "isEmpty" -> KValue.KBool(s.isEmpty())
         "isNotEmpty" -> KValue.KBool(s.isNotEmpty())
@@ -977,13 +989,19 @@ private fun KotlinInterpreter.stringMethod(
         "removePrefix" -> KValue.KStr(s.removePrefix(strArg()))
         "removeSuffix" -> KValue.KStr(s.removeSuffix(strArg()))
         "removeSurrounding" -> KValue.KStr(
-            if (args.size >= 2) s.removeSurrounding(strArg(0), strArg(1))
-            else s.removeSurrounding(strArg()),
+            if (args.size >= 2) {
+                s.removeSurrounding(strArg(0), strArg(1))
+            } else {
+                s.removeSurrounding(strArg())
+            },
         )
         "split" -> {
             val delimiters = args.map { (it as? KValue.KStr)?.value ?: it.display() }
-            val parts = if (delimiters.isEmpty()) listOf(s)
-            else s.split(*delimiters.toTypedArray())
+            val parts = if (delimiters.isEmpty()) {
+                listOf(s)
+            } else {
+                s.split(*delimiters.toTypedArray())
+            }
             KValue.KList(parts.map { KValue.KStr(it) }.toMutableList())
         }
         "lines" -> KValue.KList(s.lines().map { KValue.KStr(it) }.toMutableList())
@@ -1012,11 +1030,17 @@ private fun KotlinInterpreter.stringMethod(
         "takeLast" -> KValue.KStr(s.takeLast(intArg(0).coerceAtLeast(0)))
         "drop" -> KValue.KStr(s.drop(intArg(0).coerceAtLeast(0)))
         "dropLast" -> KValue.KStr(s.dropLast(intArg(0).coerceAtLeast(0)))
-        "first" -> if (s.isEmpty()) throw KEvalException("first() on empty string", pos.line, pos.column)
-        else KValue.KChar(s.first())
+        "first" -> if (s.isEmpty()) {
+            throw KEvalException("first() on empty string", pos.line, pos.column)
+        } else {
+            KValue.KChar(s.first())
+        }
         "firstOrNull" -> s.firstOrNull()?.let { KValue.KChar(it) } ?: KValue.KNull
-        "last" -> if (s.isEmpty()) throw KEvalException("last() on empty string", pos.line, pos.column)
-        else KValue.KChar(s.last())
+        "last" -> if (s.isEmpty()) {
+            throw KEvalException("last() on empty string", pos.line, pos.column)
+        } else {
+            KValue.KChar(s.last())
+        }
         "lastOrNull" -> s.lastOrNull()?.let { KValue.KChar(it) } ?: KValue.KNull
         "indexOf" -> KValue.KInt(s.indexOf(strArg()).toLong())
         "lastIndexOf" -> KValue.KInt(s.lastIndexOf(strArg()).toLong())
@@ -1070,8 +1094,11 @@ private fun KotlinInterpreter.stringMethod(
         "any" -> {
             val lambda = args.getOrNull(0)
             KValue.KBool(
-                if (lambda == null) s.isNotEmpty()
-                else s.any { callLambda(lambda, listOf(KValue.KChar(it)), pos).truthy() },
+                if (lambda == null) {
+                    s.isNotEmpty()
+                } else {
+                    s.any { callLambda(lambda, listOf(KValue.KChar(it)), pos).truthy() }
+                },
             )
         }
         "all" -> {
@@ -1081,8 +1108,11 @@ private fun KotlinInterpreter.stringMethod(
         "count" -> {
             val lambda = args.getOrNull(0)
             KValue.KInt(
-                if (lambda == null) s.length.toLong()
-                else s.count { callLambda(lambda, listOf(KValue.KChar(it)), pos).truthy() }.toLong(),
+                if (lambda == null) {
+                    s.length.toLong()
+                } else {
+                    s.count { callLambda(lambda, listOf(KValue.KChar(it)), pos).truthy() }.toLong()
+                },
             )
         }
         "format" -> KValue.KStr(formatString(s, args))
@@ -1110,12 +1140,7 @@ private fun formatString(format: String, args: List<KValue>): String {
     }
 }
 
-private fun KotlinInterpreter.numberMethod(
-    receiver: KValue,
-    name: String,
-    args: List<KValue>,
-    pos: KPos,
-): KValue? {
+private fun KotlinInterpreter.numberMethod(receiver: KValue, name: String, args: List<KValue>, pos: KPos): KValue? {
     val d = receiver.asDoubleOrNull() ?: return null
     val isFloat = receiver is KValue.KDouble && receiver.isFloat
     return when (name) {
@@ -1129,20 +1154,29 @@ private fun KotlinInterpreter.numberMethod(
             val min = args[0].asDoubleOrNull() ?: d
             val max = args[1].asDoubleOrNull() ?: d
             val clamped = d.coerceIn(min, max)
-            if (receiver is KValue.KInt) KValue.KInt(clamped.toLong(), receiver.isLong)
-            else KValue.KDouble(clamped, isFloat)
+            if (receiver is KValue.KInt) {
+                KValue.KInt(clamped.toLong(), receiver.isLong)
+            } else {
+                KValue.KDouble(clamped, isFloat)
+            }
         }
         "coerceAtLeast" -> {
             val bound = args[0].asDoubleOrNull() ?: d
             val result = maxOf(d, bound)
-            if (receiver is KValue.KInt) KValue.KInt(result.toLong(), receiver.isLong)
-            else KValue.KDouble(result, isFloat)
+            if (receiver is KValue.KInt) {
+                KValue.KInt(result.toLong(), receiver.isLong)
+            } else {
+                KValue.KDouble(result, isFloat)
+            }
         }
         "coerceAtMost" -> {
             val bound = args[0].asDoubleOrNull() ?: d
             val result = minOf(d, bound)
-            if (receiver is KValue.KInt) KValue.KInt(result.toLong(), receiver.isLong)
-            else KValue.KDouble(result, isFloat)
+            if (receiver is KValue.KInt) {
+                KValue.KInt(result.toLong(), receiver.isLong)
+            } else {
+                KValue.KDouble(result, isFloat)
+            }
         }
         "roundToInt" -> KValue.KInt(kotlin.math.round(d).toLong())
         "roundToLong" -> KValue.KInt(kotlin.math.round(d).toLong(), isLong = true)
@@ -1156,10 +1190,16 @@ private fun KotlinInterpreter.numberMethod(
         } else {
             KValue.KDouble(kotlin.math.abs(d), isFloat)
         }
-        "inc" -> if (receiver is KValue.KInt) KValue.KInt(receiver.value + 1, receiver.isLong)
-        else KValue.KDouble(d + 1, isFloat)
-        "dec" -> if (receiver is KValue.KInt) KValue.KInt(receiver.value - 1, receiver.isLong)
-        else KValue.KDouble(d - 1, isFloat)
+        "inc" -> if (receiver is KValue.KInt) {
+            KValue.KInt(receiver.value + 1, receiver.isLong)
+        } else {
+            KValue.KDouble(d + 1, isFloat)
+        }
+        "dec" -> if (receiver is KValue.KInt) {
+            KValue.KInt(receiver.value - 1, receiver.isLong)
+        } else {
+            KValue.KDouble(d - 1, isFloat)
+        }
         "plus", "minus", "times", "div", "rem" -> binaryOp(
             when (name) {
                 "plus" -> "+"
@@ -1168,7 +1208,9 @@ private fun KotlinInterpreter.numberMethod(
                 "div" -> "/"
                 else -> "%"
             },
-            receiver, args[0], pos,
+            receiver,
+            args[0],
+            pos,
         )
         "compareTo" -> KValue.KInt(compareValues(receiver, args[0], pos).toLong())
         "rangeTo" -> binaryOp("..", receiver, args[0], pos)
@@ -1232,11 +1274,7 @@ private fun KotlinInterpreter.rangeMethod(
 // Top-level builtins
 // ---------------------------------------------------------------------------
 
-internal fun KotlinInterpreter.builtinCallImpl(
-    name: String,
-    expr: KCall,
-    env: KEnv,
-): KValue? {
+internal fun KotlinInterpreter.builtinCallImpl(name: String, expr: KCall, env: KEnv): KValue? {
     // Lambda-taking builtins evaluate arguments lazily via evalArguments;
     // all builtins here accept eager evaluation.
     fun args(): Pair<List<KValue>, Map<String, KValue>> = evalArguments(expr, env)
@@ -1308,12 +1346,14 @@ internal fun KotlinInterpreter.builtinCallImpl(
             val (positional, _) = args()
             throw KEvalException(
                 positional.firstOrNull()?.display() ?: "error",
-                expr.pos.line, expr.pos.column,
+                expr.pos.line,
+                expr.pos.column,
             )
         }
         "TODO" -> throw KEvalException(
             "TODO: ${args().first.firstOrNull()?.display() ?: "not implemented"}",
-            expr.pos.line, expr.pos.column,
+            expr.pos.line,
+            expr.pos.column,
         )
         "repeat" -> {
             val (positional, _) = args()
@@ -1429,8 +1469,11 @@ internal fun KotlinInterpreter.builtinCallImpl(
             val (positional, _) = args()
             val className = (positional.firstOrNull() as? KValue.KStr)?.value ?: "<anonymous>"
             val decl = classes[className]
-            if (decl != null) objectInstance(decl, expr.pos)
-            else KValue.KHostObject(className, null)
+            if (decl != null) {
+                objectInstance(decl, expr.pos)
+            } else {
+                KValue.KHostObject(className, null)
+            }
         }
         else -> null
     }

@@ -37,17 +37,29 @@ public data class KMember(
     override val pos: KPos,
 ) : KExpr
 
-public data class KIndex(public val receiver: KExpr, public val index: KExpr, val safe: Boolean, override val pos: KPos) : KExpr
-public data class KArg(public val name: String?, public val expr: KExpr, public val spread: Boolean, public val pos: KPos)
+public data class KIndex(
+    public val receiver: KExpr,
+    public val index: KExpr,
+    val safe: Boolean,
+    override val pos: KPos,
+) : KExpr
+public data class KArg(
+    public val name: String?,
+    public val expr: KExpr,
+    public val spread: Boolean,
+    public val pos: KPos,
+)
 public data class KCall(
     public val callee: KExpr,
     public val args: List<KArg>,
     public val trailingLambda: KLambdaExpr?,
     override val pos: KPos,
 ) : KExpr {
-    public fun allArgs(): List<KArg> =
-        if (trailingLambda == null) args
-        else args + KArg(null, trailingLambda, spread = false, trailingLambda.pos)
+    public fun allArgs(): List<KArg> = if (trailingLambda == null) {
+        args
+    } else {
+        args + KArg(null, trailingLambda, spread = false, trailingLambda.pos)
+    }
 }
 
 public data class KLambdaExpr(
@@ -100,7 +112,12 @@ public data class KWhen(
     override val pos: KPos,
 ) : KExpr
 
-public data class KCatch(public val name: String?, public val typeName: String?, public val body: List<KStmt>, public val pos: KPos)
+public data class KCatch(
+    public val name: String?,
+    public val typeName: String?,
+    public val body: List<KStmt>,
+    public val pos: KPos,
+)
 public data class KTry(
     public val body: List<KStmt>,
     public val catches: List<KCatch>,
@@ -281,15 +298,20 @@ internal class KotlinLexer(private val source: String) {
 
     private fun skipBlockComment() {
         val start = pos()
-        advance(); advance()
+        advance()
+        advance()
         var depth = 1
         while (index < source.length && depth > 0) {
             when {
                 source[index] == '/' && peek(1) == '*' -> {
-                    depth++; advance(); advance()
+                    depth++
+                    advance()
+                    advance()
                 }
                 source[index] == '*' && peek(1) == '/' -> {
-                    depth--; advance(); advance()
+                    depth--
+                    advance()
+                    advance()
                 }
                 else -> advance()
             }
@@ -320,7 +342,8 @@ internal class KotlinLexer(private val source: String) {
         val start = pos()
         val sb = StringBuilder()
         if (source[index] == '0' && (peek(1) == 'x' || peek(1) == 'X' || peek(1) == 'b' || peek(1) == 'B')) {
-            sb.append(advance()); sb.append(advance())
+            sb.append(advance())
+            sb.append(advance())
             while (index < source.length && (source[index].isLetterOrDigit() || source[index] == '_')) {
                 sb.append(advance())
             }
@@ -373,7 +396,9 @@ internal class KotlinLexer(private val source: String) {
             }
         }
         if (raw) {
-            advance(); advance(); advance()
+            advance()
+            advance()
+            advance()
             while (index < source.length && !source.startsWith("\"\"\"", index)) {
                 if (source[index] == '$') {
                     if (!tryTemplate(parts, ::flushText)) text.append(advance())
@@ -382,7 +407,9 @@ internal class KotlinLexer(private val source: String) {
                 }
             }
             if (index >= source.length) throw KParseException("unterminated raw string", start.line, start.column)
-            advance(); advance(); advance()
+            advance()
+            advance()
+            advance()
         } else {
             advance()
             while (index < source.length && source[index] != '"') {
@@ -413,14 +440,16 @@ internal class KotlinLexer(private val source: String) {
         val next = peek(1)
         if (next == '{') {
             flushText()
-            advance(); advance()
+            advance()
+            advance()
             val sb = StringBuilder()
             var depth = 1
             while (index < source.length && depth > 0) {
                 val c = source[index]
                 when {
                     c == '{' -> {
-                        depth++; sb.append(advance())
+                        depth++
+                        sb.append(advance())
                     }
                     c == '}' -> {
                         depth--
@@ -455,28 +484,26 @@ internal class KotlinLexer(private val source: String) {
         return false
     }
 
-    private fun readEscape(start: KPos): Char {
-        return when (val c = advance()) {
-            'n' -> '\n'
-            't' -> '\t'
-            'r' -> '\r'
-            'b' -> '\b'
-            '\\' -> '\\'
-            '"' -> '"'
-            '\'' -> '\''
-            '$' -> '$'
-            'u' -> {
-                var code = 0
-                repeat(4) {
-                    if (index >= source.length) throw KParseException("bad unicode escape", start.line, start.column)
-                    val digit = advance().digitToIntOrNull(16)
-                        ?: throw KParseException("bad unicode escape", start.line, start.column)
-                    code = code * 16 + digit
-                }
-                code.toChar()
+    private fun readEscape(start: KPos): Char = when (val c = advance()) {
+        'n' -> '\n'
+        't' -> '\t'
+        'r' -> '\r'
+        'b' -> '\b'
+        '\\' -> '\\'
+        '"' -> '"'
+        '\'' -> '\''
+        '$' -> '$'
+        'u' -> {
+            var code = 0
+            repeat(4) {
+                if (index >= source.length) throw KParseException("bad unicode escape", start.line, start.column)
+                val digit = advance().digitToIntOrNull(16)
+                    ?: throw KParseException("bad unicode escape", start.line, start.column)
+                code = code * 16 + digit
             }
-            else -> throw KParseException("unknown escape \\$c", start.line, start.column)
+            code.toChar()
         }
+        else -> throw KParseException("unknown escape \\$c", start.line, start.column)
     }
 
     private fun lexSymbol(): Tok {
@@ -553,14 +580,22 @@ public class KotlinParser(private val maxDepth: Int = 400) {
     private fun peekAt(offset: Int): Tok = tokens[minOf(index + offset, tokens.lastIndex)]
     private fun atEof(): Boolean = current().kind == TokKind.Eof
     private fun advance(): Tok = current().also { if (index < tokens.lastIndex) index++ }
-    private fun checkIdent(text: String): Boolean =
-        current().kind == TokKind.Ident && current().text == text
+    private fun checkIdent(text: String): Boolean = current().kind == TokKind.Ident && current().text == text
 
-    private fun checkSymbol(text: String): Boolean =
-        current().kind == TokKind.Symbol && current().text == text
+    private fun checkSymbol(text: String): Boolean = current().kind == TokKind.Symbol && current().text == text
 
-    private fun matchIdent(text: String): Boolean = if (checkIdent(text)) { advance(); true } else false
-    private fun matchSymbol(text: String): Boolean = if (checkSymbol(text)) { advance(); true } else false
+    private fun matchIdent(text: String): Boolean = if (checkIdent(text)) {
+        advance()
+        true
+    } else {
+        false
+    }
+    private fun matchSymbol(text: String): Boolean = if (checkSymbol(text)) {
+        advance()
+        true
+    } else {
+        false
+    }
 
     private fun expectSymbol(text: String): Tok {
         if (!checkSymbol(text)) fail("expected '$text', got '${current().text}'")
@@ -602,7 +637,8 @@ public class KotlinParser(private val maxDepth: Int = 400) {
                 advance()
                 sb.append('.').append(advance().text)
             } else if (allowStar && next.kind == TokKind.Symbol && next.text == "*") {
-                advance(); advance()
+                advance()
+                advance()
                 sb.append(".*")
                 break
             } else {
@@ -620,7 +656,8 @@ public class KotlinParser(private val maxDepth: Int = 400) {
             val at = advance()
             // Use-site target: @file:JvmName, @get:…, @param:…
             if (current().kind == TokKind.Ident && peekAt(1).text == ":") {
-                advance(); advance()
+                advance()
+                advance()
             }
             val qualified = parseQualifiedName()
             val args = if (checkSymbol("(")) parseArguments() else emptyList()
@@ -705,7 +742,11 @@ public class KotlinParser(private val maxDepth: Int = 400) {
                 val returnLabel = if (matchSymbol("@")) expectIdent("return label").text else null
                 val expr = if (current().kind == TokKind.Newline || checkSymbol(";") ||
                     checkSymbol("}") || atEof()
-                ) null else parseExpression()
+                ) {
+                    null
+                } else {
+                    parseExpression()
+                }
                 KReturn(expr, returnLabel, pos)
             }
             checkIdent("break") -> {
@@ -744,10 +785,7 @@ public class KotlinParser(private val maxDepth: Int = 400) {
         }
     }
 
-    private fun parseSecondaryConstructor(
-        annotations: List<KAnnotationUse>,
-        modifiers: Set<String>,
-    ): KStmt {
+    private fun parseSecondaryConstructor(annotations: List<KAnnotationUse>, modifiers: Set<String>): KStmt {
         val pos = current().pos
         advance() // constructor
         val params = parseParameters()
@@ -814,11 +852,15 @@ public class KotlinParser(private val maxDepth: Int = 400) {
         if (checkIdent("get")) {
             advance()
             if (checkSymbol("(")) {
-                advance(); expectSymbol(")")
+                advance()
+                expectSymbol(")")
             }
             skipNewlines()
             getter = when {
-                matchSymbol("=") -> { skipNewlines(); parseExpression() }
+                matchSymbol("=") -> {
+                    skipNewlines()
+                    parseExpression()
+                }
                 checkSymbol("{") -> null // block getter: body parsed below as lambda-ish
                 else -> null
             }
@@ -840,8 +882,12 @@ public class KotlinParser(private val maxDepth: Int = 400) {
                     } while (depthParen > 0 && !atEof())
                 }
                 skipNewlines()
-                if (matchSymbol("=")) { skipNewlines(); parseExpression() }
-                else if (checkSymbol("{")) parseBlock()
+                if (matchSymbol("=")) {
+                    skipNewlines()
+                    parseExpression()
+                } else if (checkSymbol("{")) {
+                    parseBlock()
+                }
             } else {
                 index = saved2
             }
@@ -978,10 +1024,7 @@ public class KotlinParser(private val maxDepth: Int = 400) {
         return params
     }
 
-    private fun parseFunDecl(
-        annotations: List<KAnnotationUse>,
-        modifiers: Set<String>,
-    ): KStmt {
+    private fun parseFunDecl(annotations: List<KAnnotationUse>, modifiers: Set<String>): KStmt {
         val pos = current().pos
         advance() // fun
         val typeParameters = skipTypeParameters()
@@ -1044,10 +1087,7 @@ public class KotlinParser(private val maxDepth: Int = 400) {
         )
     }
 
-    private fun parseClassDecl(
-        annotations: List<KAnnotationUse>,
-        modifiers: Set<String>,
-    ): KStmt {
+    private fun parseClassDecl(annotations: List<KAnnotationUse>, modifiers: Set<String>): KStmt {
         val pos = current().pos
         var kind = when {
             "data" in modifiers -> KClassKind.DataClass
@@ -1182,8 +1222,10 @@ public class KotlinParser(private val maxDepth: Int = 400) {
         while (true) {
             skipNewlines()
             when {
-                checkSymbol("->") && (sb.startsWith("(") || sb.contains(".(") ||
-                    sb.startsWith("suspend")) -> {
+                checkSymbol("->") && (
+                    sb.startsWith("(") || sb.contains(".(") ||
+                        sb.startsWith("suspend")
+                    ) -> {
                     // Function-type tail only after a parenthesised
                     // parameter list; a bare `is String ->` arrow belongs
                     // to the when branch, not the type.
@@ -1386,7 +1428,8 @@ public class KotlinParser(private val maxDepth: Int = 400) {
                                 KArg(null, combined, false, pos),
                                 KArg(null, parseExpression(), false, pos),
                             ),
-                            null, pos,
+                            null,
+                            pos,
                         )
                     }
                     skipNewlines()
@@ -1486,7 +1529,7 @@ public class KotlinParser(private val maxDepth: Int = 400) {
                     arrowAt = scan
                     break
                 }
-                t.text == "{" || t.text == "}" || t.kind == TokKind.Newline && depthParen == 0 -> break
+                t.text == "{" || t.text == "}" || (t.kind == TokKind.Newline && depthParen == 0) -> break
                 t.kind == TokKind.Eof -> break
             }
             scan++
@@ -1601,9 +1644,18 @@ public class KotlinParser(private val maxDepth: Int = 400) {
                 val name = expectIdent("callable reference").text
                 KName("::$name", pos)
             }
-            checkIdent("true") -> { advance(); KLit(KValue.KBool(true), pos) }
-            checkIdent("false") -> { advance(); KLit(KValue.KBool(false), pos) }
-            checkIdent("null") -> { advance(); KLit(KValue.KNull, pos) }
+            checkIdent("true") -> {
+                advance()
+                KLit(KValue.KBool(true), pos)
+            }
+            checkIdent("false") -> {
+                advance()
+                KLit(KValue.KBool(false), pos)
+            }
+            checkIdent("null") -> {
+                advance()
+                KLit(KValue.KNull, pos)
+            }
             checkIdent("this") -> {
                 advance()
                 if (matchSymbol("@")) expectIdent("this label")
@@ -1626,7 +1678,12 @@ public class KotlinParser(private val maxDepth: Int = 400) {
                 // Object expression `object : Listener { … }`: parse as class
                 // decl wrapped in a name the evaluator instantiates.
                 val decl = parseClassDecl(emptyList(), emptySet()) as KClassDecl
-                KCall(KName("<objectExpr>", pos), listOf(KArg(null, KLit(KValue.KStr(decl.name), pos), false, pos)), null, pos)
+                KCall(
+                    KName("<objectExpr>", pos),
+                    listOf(KArg(null, KLit(KValue.KStr(decl.name), pos), false, pos)),
+                    null,
+                    pos,
+                )
                     .also { pendingObjectExprs.add(decl) }
             }
             tok.kind == TokKind.Ident -> {
@@ -1707,7 +1764,8 @@ public class KotlinParser(private val maxDepth: Int = 400) {
                             list.add(KWhenCondition.IsType(parseType(), negated = false))
                         }
                         checkSymbol("!") && peekAt(1).text == "is" -> {
-                            advance(); advance()
+                            advance()
+                            advance()
                             list.add(KWhenCondition.IsType(parseType(), negated = true))
                         }
                         checkIdent("in") -> {
@@ -1716,7 +1774,8 @@ public class KotlinParser(private val maxDepth: Int = 400) {
                             list.add(KWhenCondition.InRange(parseExpression(), negated = false))
                         }
                         checkSymbol("!") && peekAt(1).text == "in" -> {
-                            advance(); advance()
+                            advance()
+                            advance()
                             skipNewlines()
                             list.add(KWhenCondition.InRange(parseExpression(), negated = true))
                         }
@@ -1837,7 +1896,13 @@ public class KotlinParser(private val maxDepth: Int = 400) {
             "abstract", "expect", "actual",
         )
         val DECLARATION_STARTERS = setOf(
-            "class", "interface", "object", "fun", "val", "var", "constructor",
+            "class",
+            "interface",
+            "object",
+            "fun",
+            "val",
+            "var",
+            "constructor",
         )
     }
 }

@@ -16,14 +16,14 @@ import dev.rotalexdev.anything.preview.unified.runtime.kotlin.KotlinParser
 import dev.rotalexdev.anything.preview.unified.runtime.kotlin.display
 import dev.rotalexdev.anything.preview.unified.runtime.kotlin.kValueOf
 import dev.rotalexdev.anything.preview.unified.spi.ApiSurface
+import dev.rotalexdev.anything.preview.unified.spi.CoverageLevel
 import dev.rotalexdev.anything.preview.unified.spi.FrontendCapabilities
+import dev.rotalexdev.anything.preview.unified.spi.FrontendId
 import dev.rotalexdev.anything.preview.unified.spi.FrontendReadiness
 import dev.rotalexdev.anything.preview.unified.spi.PreviewSourceKind
 import dev.rotalexdev.anything.preview.unified.spi.SupportLevel
-import dev.rotalexdev.anything.preview.unified.spi.FrontendId
-import dev.rotalexdev.anything.preview.unified.spi.CoverageLevel
 
-/**
+/*
  * Faithful Compose preview session (6A) over the broad Kotlin subset
  * (5B): `@Preview` discovery, per-scope recomposition, virtual-clock
  * effects, seek(t) animation, click dispatch.
@@ -53,9 +53,11 @@ public data class PreviewNode(
         val out = StringBuilder()
         out.append(indent).append(name)
         if (props.isNotEmpty()) {
-            out.append(props.entries.joinToString(prefix = "(", postfix = ")") {
-                "${it.key}=${it.value}"
-            })
+            out.append(
+                props.entries.joinToString(prefix = "(", postfix = ")") {
+                    "${it.key}=${it.value}"
+                },
+            )
         }
         if (modifiers.isNotEmpty()) {
             out.append(" [").append(modifiers.joinToString(" -> ")).append(']')
@@ -67,12 +69,10 @@ public data class PreviewNode(
         return out.toString()
     }
 
-    public fun findAll(name: String): List<PreviewNode> =
-        (if (this.name == name) listOf(this) else emptyList()) +
-            children.flatMap { it.findAll(name) }
+    public fun findAll(name: String): List<PreviewNode> = (if (this.name == name) listOf(this) else emptyList()) +
+        children.flatMap { it.findAll(name) }
 
-    public fun texts(): List<String> =
-        findAll("Text").mapNotNull { it.props["text"] ?: it.props["arg0"] }
+    public fun texts(): List<String> = findAll("Text").mapNotNull { it.props["text"] ?: it.props["arg0"] }
 }
 
 public data class ComposeRuntimeConfig(
@@ -321,12 +321,7 @@ public class ComposeRuntimeSession(
 
     // -- component / modifier dispatch (surface-derived) --------------------
 
-    private fun unknownCall(
-        name: String,
-        args: List<KValue>,
-        named: Map<String, KValue>,
-        pos: KPos,
-    ): KValue? {
+    private fun unknownCall(name: String, args: List<KValue>, named: Map<String, KValue>, pos: KPos): KValue? {
         if (name.firstOrNull()?.isUpperCase() != true) return null
         val table = dispatchTable
         val support = table?.resolveComponent(
@@ -441,8 +436,7 @@ public class ComposeRuntimeSession(
         else -> value.display()
     }
 
-    private fun modifierValue(specs: List<String>): KValue =
-        KValue.KHostObject("Modifier", ModifierChain(specs))
+    private fun modifierValue(specs: List<String>): KValue = KValue.KHostObject("Modifier", ModifierChain(specs))
 
     private fun resolveMember(receiver: KValue, name: String): KValue? {
         // Dimension extensions: 16.dp / 14.sp / 0.5f.alpha handled as values.
@@ -478,8 +472,10 @@ public class ComposeRuntimeSession(
                 )
             }
             return KValue.KHostFunction(name) { _, args, named ->
-                val argText = (args.map { formatProp(it) } +
-                    named.entries.map { "${it.key}=${formatProp(it.value)}" })
+                val argText = (
+                    args.map { formatProp(it) } +
+                        named.entries.map { "${it.key}=${formatProp(it.value)}" }
+                    )
                     .joinToString(", ")
                 val spec = if (argText.isEmpty()) name else "$name($argText)"
                 modifierValue(chain.specs + spec)

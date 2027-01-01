@@ -2,7 +2,7 @@ package dev.rotalexdev.anything.preview.unified.coverage.measure
 
 import dev.rotalexdev.anything.preview.unified.spi.FrontendId
 
-/**
+/*
  * Versioned corpus: the cases that exercise the denominator.
  *
  * Format `anything-corpus 1` is line-oriented text so cases diff cleanly in
@@ -68,11 +68,7 @@ public data class CorpusCase(
 }
 
 /** A versioned set of cases. [version] is part of every score it produces. */
-public data class Corpus(
-    public val name: String,
-    public val version: String,
-    public val cases: List<CorpusCase>,
-) {
+public data class Corpus(public val name: String, public val version: String, public val cases: List<CorpusCase>) {
     init {
         require(name.isNotBlank()) { "corpus name must not be blank" }
         require(version.isNotBlank()) { "corpus version must not be blank" }
@@ -81,8 +77,7 @@ public data class Corpus(
     /** Cases with duplicate ids removed (first wins); see loader diagnostics. */
     public val uniqueCases: List<CorpusCase> = cases.distinctBy { it.id }
 
-    public fun casesFor(frontendId: FrontendId): List<CorpusCase> =
-        uniqueCases.filter { it.frontendId == frontendId }
+    public fun casesFor(frontendId: FrontendId): List<CorpusCase> = uniqueCases.filter { it.frontendId == frontendId }
 
     /** Entry id -> total case weight exercising it (frequency prior). */
     public fun entryFrequencies(frontendId: FrontendId? = null): Map<String, Double> {
@@ -98,17 +93,10 @@ public data class Corpus(
 }
 
 /** Non-fatal corpus problem. The load continues past it. */
-public data class CorpusDiagnostic(
-    public val line: Int,
-    public val code: String,
-    public val message: String,
-)
+public data class CorpusDiagnostic(public val line: Int, public val code: String, public val message: String)
 
 /** Loader outcome: the corpus that survived plus everything that degraded. */
-public data class CorpusLoadResult(
-    public val corpus: Corpus?,
-    public val diagnostics: List<CorpusDiagnostic>,
-) {
+public data class CorpusLoadResult(public val corpus: Corpus?, public val diagnostics: List<CorpusDiagnostic>) {
     public val isUsable: Boolean get() = corpus != null
 }
 
@@ -138,7 +126,8 @@ public object CorpusFormat {
                 }
                 line.startsWith("anything-corpus") -> {
                     diagnostics += CorpusDiagnostic(
-                        lineNumber, "corpus.unknown-version",
+                        lineNumber,
+                        "corpus.unknown-version",
                         "unsupported corpus header '$line'; parsing as version 1 best-effort",
                     )
                     sawHeader = true
@@ -158,7 +147,8 @@ public object CorpusFormat {
                 }
                 else -> {
                     diagnostics += CorpusDiagnostic(
-                        lineNumber, "corpus.unknown-line",
+                        lineNumber,
+                        "corpus.unknown-line",
                         "ignored unrecognized line: '${line.take(60)}'",
                     )
                     index++
@@ -167,14 +157,16 @@ public object CorpusFormat {
         }
         if (!sawHeader) {
             diagnostics += CorpusDiagnostic(
-                1, "corpus.missing-header",
+                1,
+                "corpus.missing-header",
                 "missing '$HEADER' header; parsed best-effort",
             )
         }
         val duplicates = cases.groupBy { it.id }.filterValues { it.size > 1 }.keys
         for (duplicate in duplicates.sorted()) {
             diagnostics += CorpusDiagnostic(
-                0, "corpus.duplicate-case",
+                0,
+                "corpus.duplicate-case",
                 "duplicate case id '$duplicate'; first definition wins",
             )
         }
@@ -190,11 +182,7 @@ public object CorpusFormat {
 
     private class ParsedCase(val case: CorpusCase?, val nextIndex: Int)
 
-    private fun parseCase(
-        lines: List<String>,
-        start: Int,
-        diagnostics: MutableList<CorpusDiagnostic>,
-    ): ParsedCase {
+    private fun parseCase(lines: List<String>, start: Int, diagnostics: MutableList<CorpusDiagnostic>): ParsedCase {
         val startLine = start + 1
         val id = lines[start].trim().removePrefix("case:").trim()
         var frontend: FrontendId? = null
@@ -225,7 +213,8 @@ public object CorpusFormat {
                         FrontendId(value)
                     } else {
                         diagnostics += CorpusDiagnostic(
-                            lineNumber, "corpus.bad-frontend",
+                            lineNumber,
+                            "corpus.bad-frontend",
                             "case '$id': invalid frontend id '$value'",
                         )
                         null
@@ -241,25 +230,41 @@ public object CorpusFormat {
                 }
                 line.startsWith("weight:") -> {
                     weight = parsePositiveDouble(
-                        line.removePrefix("weight:"), lineNumber, id, "weight", diagnostics,
+                        line.removePrefix("weight:"),
+                        lineNumber,
+                        id,
+                        "weight",
+                        diagnostics,
                     ) ?: weight
                     index++
                 }
                 line.startsWith("width:") -> {
                     width = parsePositiveInt(
-                        line.removePrefix("width:"), lineNumber, id, "width", diagnostics,
+                        line.removePrefix("width:"),
+                        lineNumber,
+                        id,
+                        "width",
+                        diagnostics,
                     ) ?: width
                     index++
                 }
                 line.startsWith("height:") -> {
                     height = parsePositiveInt(
-                        line.removePrefix("height:"), lineNumber, id, "height", diagnostics,
+                        line.removePrefix("height:"),
+                        lineNumber,
+                        id,
+                        "height",
+                        diagnostics,
                     ) ?: height
                     index++
                 }
                 line.startsWith("density:") -> {
                     density = parsePositiveDouble(
-                        line.removePrefix("density:"), lineNumber, id, "density", diagnostics,
+                        line.removePrefix("density:"),
+                        lineNumber,
+                        id,
+                        "density",
+                        diagnostics,
                     ) ?: density
                     index++
                 }
@@ -288,7 +293,8 @@ public object CorpusFormat {
                 line.isEmpty() || line.startsWith("#") -> index++
                 else -> {
                     diagnostics += CorpusDiagnostic(
-                        lineNumber, "corpus.unknown-field",
+                        lineNumber,
+                        "corpus.unknown-field",
                         "case '$id': ignored unknown field '${line.substringBefore(':')}'",
                     )
                     index++
@@ -297,7 +303,8 @@ public object CorpusFormat {
         }
         if (!terminated) {
             diagnostics += CorpusDiagnostic(
-                startLine, "corpus.unterminated-case",
+                startLine,
+                "corpus.unterminated-case",
                 "case '$id' has no 'end'; kept if otherwise usable",
             )
         }
@@ -307,14 +314,16 @@ public object CorpusFormat {
         if (source.isNullOrBlank()) problems += "missing source"
         if (problems.isNotEmpty()) {
             diagnostics += CorpusDiagnostic(
-                startLine, "corpus.skipped-case",
+                startLine,
+                "corpus.skipped-case",
                 "skipped case '${id.ifBlank { "<blank>" }}': ${problems.joinToString()}",
             )
             return ParsedCase(case = null, nextIndex = index)
         }
         if (entries.isEmpty()) {
             diagnostics += CorpusDiagnostic(
-                startLine, "corpus.no-entries",
+                startLine,
+                "corpus.no-entries",
                 "case '$id' declares no entries: it exercises nothing measurable",
             )
         }
@@ -345,7 +354,8 @@ public object CorpusFormat {
         val value = raw.trim().toDoubleOrNull()
         if (value == null || !value.isFinite() || value <= 0.0) {
             diagnostics += CorpusDiagnostic(
-                line, "corpus.bad-number",
+                line,
+                "corpus.bad-number",
                 "case '$caseId': $field '${raw.trim()}' is not a positive number; default kept",
             )
             return null
@@ -363,7 +373,8 @@ public object CorpusFormat {
         val value = raw.trim().toIntOrNull()
         if (value == null || value <= 0) {
             diagnostics += CorpusDiagnostic(
-                line, "corpus.bad-number",
+                line,
+                "corpus.bad-number",
                 "case '$caseId': $field '${raw.trim()}' is not a positive integer; default kept",
             )
             return null
@@ -409,13 +420,14 @@ public object BuiltinCorpus {
         }
     }
 
-    private val TEXT: String = """
+    private val TEXT: String = ("""
         anything-corpus 1
         corpus: builtin version=$VERSION
 
         case: xml-login-form
         frontend: xml
-        entries: tag:LinearLayout, tag:TextView, tag:EditText, tag:Button, attr:visibility, value:visibility=gone, attr:LinearLayout/orientation, attr:TextView/textSize
+        entries: tag:LinearLayout, tag:TextView, tag:EditText, tag:Button, attr:visibility, """ +
+        """value:visibility=gone, attr:LinearLayout/orientation, attr:TextView/textSize
         weight: 2.0
         source: |
           <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
@@ -432,7 +444,8 @@ public object BuiltinCorpus {
 
         case: xml-list-item
         frontend: xml
-        entries: tag:ConstraintLayout, tag:ImageView, tag:TextView, attr:ImageView/scaleType, value:scaleType=centerCrop, attr:layout_constraintStart_toStartOf
+        entries: tag:ConstraintLayout, tag:ImageView, tag:TextView, attr:ImageView/scaleType, """ +
+        """value:scaleType=centerCrop, attr:layout_constraintStart_toStartOf
         weight: 2.0
         source: |
           <androidx.constraintlayout.widget.ConstraintLayout
@@ -452,7 +465,8 @@ public object BuiltinCorpus {
 
         case: xml-material-card
         frontend: xml
-        entries: tag:MaterialCardView, tag:MaterialButton, tag:Chip, attr:MaterialCardView/cardCornerRadius, attr:Chip/checkable
+        entries: tag:MaterialCardView, tag:MaterialButton, tag:Chip, """ +
+        """attr:MaterialCardView/cardCornerRadius, attr:Chip/checkable
         weight: 1.0
         source: |
           <com.google.android.material.card.MaterialCardView
@@ -468,7 +482,8 @@ public object BuiltinCorpus {
 
         case: compose-login-form
         frontend: compose
-        entries: composable:Column, composable:Text, composable:TextField, composable:Button, modifier:padding, modifier:fillMaxWidth, param:Button/enabled, param:TextField/value
+        entries: composable:Column, composable:Text, composable:TextField, composable:Button, """ +
+        """modifier:padding, modifier:fillMaxWidth, param:Button/enabled, param:TextField/value
         weight: 2.0
         source: |
           Column(Modifier.padding(16.dp)) {
@@ -482,7 +497,8 @@ public object BuiltinCorpus {
 
         case: compose-list-item
         frontend: compose
-        entries: composable:Row, composable:Icon, composable:Text, composable:ListItem, modifier:size, modifier:clip, param:ListItem/headlineContent
+        entries: composable:Row, composable:Icon, composable:Text, composable:ListItem, """ +
+        """modifier:size, modifier:clip, param:ListItem/headlineContent
         weight: 2.0
         source: |
           ListItem(
@@ -494,7 +510,8 @@ public object BuiltinCorpus {
 
         case: compose-scaffold
         frontend: compose
-        entries: composable:Scaffold, composable:TopAppBar, composable:FloatingActionButton, param:Scaffold/topBar, param:Scaffold/floatingActionButton
+        entries: composable:Scaffold, composable:TopAppBar, composable:FloatingActionButton, """ +
+        """param:Scaffold/topBar, param:Scaffold/floatingActionButton
         weight: 1.0
         source: |
           Scaffold(
@@ -502,5 +519,5 @@ public object BuiltinCorpus {
               floatingActionButton = { FloatingActionButton(onClick = {}) { } },
           ) { padding -> Column(Modifier.padding(padding)) { Text("Body") } }
         end
-    """.trimIndent()
+    """).trimIndent()
 }

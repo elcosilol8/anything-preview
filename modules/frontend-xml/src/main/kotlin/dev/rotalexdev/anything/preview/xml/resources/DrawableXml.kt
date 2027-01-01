@@ -22,22 +22,24 @@ public data class StateSpec(
     public val activated: Boolean? = null,
     public val hovered: Boolean? = null,
 ) {
-    public fun matches(state: ViewState): Boolean =
-        (pressed == null || pressed == state.pressed) &&
-            (focused == null || focused == state.focused) &&
-            (enabled == null || enabled == state.enabled) &&
-            (selected == null || selected == state.selected) &&
-            (checked == null || checked == state.checked) &&
-            (activated == null || activated == state.activated) &&
-            (hovered == null || hovered == state.hovered)
+    public fun matches(state: ViewState): Boolean = (pressed == null || pressed == state.pressed) &&
+        (focused == null || focused == state.focused) &&
+        (enabled == null || enabled == state.enabled) &&
+        (selected == null || selected == state.selected) &&
+        (checked == null || checked == state.checked) &&
+        (activated == null || activated == state.activated) &&
+        (hovered == null || hovered == state.hovered)
 
     public companion object {
         public fun fromAttrs(el: XmlElement): StateSpec {
             fun flag(name: String): Boolean? = el.attrValue(name)?.toBooleanStrictOrNull()
             return StateSpec(
-                pressed = flag("state_pressed"), focused = flag("state_focused"),
-                enabled = flag("state_enabled"), selected = flag("state_selected"),
-                checked = flag("state_checked"), activated = flag("state_activated"),
+                pressed = flag("state_pressed"),
+                focused = flag("state_focused"),
+                enabled = flag("state_enabled"),
+                selected = flag("state_selected"),
+                checked = flag("state_checked"),
+                activated = flag("state_activated"),
                 hovered = flag("state_hovered"),
             )
         }
@@ -55,7 +57,7 @@ public data class ViewState(
 )
 
 public data class GradientSpec(
-    public val kind: String,                 // linear | radial | sweep
+    public val kind: String, // linear | radial | sweep
     public val startColor: Int?,
     public val centerColor: Int?,
     public val endColor: Int?,
@@ -68,7 +70,7 @@ public data class GradientSpec(
 public sealed interface DrawableSpec {
     public data class Solid(public val argb: Int) : DrawableSpec
     public data class Shape(
-        public val shape: String,            // rectangle | oval | line | ring
+        public val shape: String, // rectangle | oval | line | ring
         public val fillColor: Int?,
         public val gradient: GradientSpec?,
         public val strokeColor: Int?,
@@ -76,8 +78,8 @@ public sealed interface DrawableSpec {
         public val dashWidthPx: Float?,
         public val dashGapPx: Float?,
         public val cornerRadiusPx: Float,
-        public val cornersPx: List<Float>,   // tl, tr, br, bl when per-corner radii given
-        public val paddingPx: List<Float>,   // l, t, r, b
+        public val cornersPx: List<Float>, // tl, tr, br, bl when per-corner radii given
+        public val paddingPx: List<Float>, // l, t, r, b
         public val widthPx: Float?,
         public val heightPx: Float?,
         public val innerRadiusRatio: Float? = null,
@@ -99,13 +101,11 @@ public sealed interface DrawableSpec {
         )
     }
 
-    public data class Inset(
-        public val drawable: DrawableSpec,
-        public val insetPx: List<Float>,
-    ) : DrawableSpec
+    public data class Inset(public val drawable: DrawableSpec, public val insetPx: List<Float>) : DrawableSpec
 
     public data class Ripple(public val colorArgb: Int?, public val content: DrawableSpec?) : DrawableSpec
-    public data class BitmapRef(public val source: String, public val tileMode: String?, public val gravity: String?) : DrawableSpec
+    public data class BitmapRef(public val source: String, public val tileMode: String?, public val gravity: String?) :
+        DrawableSpec
     public data class Vector(
         public val widthDp: Float,
         public val heightDp: Float,
@@ -125,18 +125,27 @@ public sealed interface DrawableSpec {
         )
     }
 
-    public data class Clip(public val drawable: DrawableSpec, public val gravity: String?, public val orientation: String?) : DrawableSpec
-    public data class Scale(public val drawable: DrawableSpec, public val scaleWidth: Float?, public val scaleHeight: Float?) : DrawableSpec
-    public data class Rotate(public val drawable: DrawableSpec, public val fromDegrees: Float, public val toDegrees: Float) : DrawableSpec
+    public data class Clip(
+        public val drawable: DrawableSpec,
+        public val gravity: String?,
+        public val orientation: String?,
+    ) : DrawableSpec
+    public data class Scale(
+        public val drawable: DrawableSpec,
+        public val scaleWidth: Float?,
+        public val scaleHeight: Float?,
+    ) : DrawableSpec
+    public data class Rotate(
+        public val drawable: DrawableSpec,
+        public val fromDegrees: Float,
+        public val toDegrees: Float,
+    ) : DrawableSpec
 
     /** Degraded stand-in: label + reason, sized by the host like a missing image. */
     public data class Placeholder(public val label: String, public val reason: String) : DrawableSpec
 }
 
-public data class DrawableResolution(
-    public val spec: DrawableSpec,
-    public val diagnostics: List<ResDiagnostic>,
-)
+public data class DrawableResolution(public val spec: DrawableSpec, public val diagnostics: List<ResDiagnostic>)
 
 public class DrawableResolver(private val resolver: ResourceResolver2) {
 
@@ -150,8 +159,10 @@ public class DrawableResolver(private val resolver: ResourceResolver2) {
                 DrawableSpec.Placeholder(clean, "unresolved drawable"),
                 listOf(
                     ResDiagnostic(
-                        ResSeverity.ERROR, ResCodes.UNRESOLVED_RESOURCE,
-                        "unresolved drawable '@drawable/$clean'", span,
+                        ResSeverity.ERROR,
+                        ResCodes.UNRESOLVED_RESOURCE,
+                        "unresolved drawable '@drawable/$clean'",
+                        span,
                     ),
                 ),
             )
@@ -183,8 +194,10 @@ public class DrawableResolver(private val resolver: ResourceResolver2) {
             return Resolution(resolved.value, diags + resolved.diagnostics, resolved.chain)
         }
         diags += ResDiagnostic(
-            ResSeverity.WARNING, ResCodes.INVALID_VALUE,
-            "color selector '@color/$clean' has no item matching the current state", span,
+            ResSeverity.WARNING,
+            ResCodes.INVALID_VALUE,
+            "color selector '@color/$clean' has no item matching the current state",
+            span,
         )
         return Resolution(TypedValue.Color(ResourceResolver2.PLACEHOLDER_COLOR), diags)
     }
@@ -208,7 +221,10 @@ public class DrawableResolver(private val resolver: ResourceResolver2) {
         val ref = ResRef.parse(raw)
         if (ref == null || (ref.type != ResType.DRAWABLE && ref.type != ResType.MIPMAP && ref.type != ResType.COLOR)) {
             diags += ResDiagnostic(
-                ResSeverity.WARNING, ResCodes.INVALID_VALUE, "'$raw' is not a drawable reference", span,
+                ResSeverity.WARNING,
+                ResCodes.INVALID_VALUE,
+                "'$raw' is not a drawable reference",
+                span,
             )
             return DrawableSpec.Placeholder(raw, "invalid drawable reference")
         }
@@ -241,7 +257,9 @@ public class DrawableResolver(private val resolver: ResourceResolver2) {
                             drawableRef(item.attrValue("drawable"), item.span, diags)
                                 ?: DrawableSpec.Placeholder("item", "missing drawable")
                         item.attrValue("color") != null ->
-                            DrawableSpec.Solid(color(item.attrValue("color"), item.span, diags) ?: ResourceResolver2.PLACEHOLDER_COLOR)
+                            DrawableSpec.Solid(
+                                color(item.attrValue("color"), item.span, diags) ?: ResourceResolver2.PLACEHOLDER_COLOR,
+                            )
                         else -> DrawableSpec.Placeholder("item", "empty selector item")
                     }
                     StateSpec.fromAttrs(item) to spec
@@ -290,9 +308,12 @@ public class DrawableResolver(private val resolver: ResourceResolver2) {
             "vector" -> convertVector(el, diags)
             "animated-vector" -> {
                 val target = el.attrValue("drawable")
-                if (target != null) drawableRef(target, el.span, diags)
-                    ?: DrawableSpec.Placeholder("animated-vector", "missing drawable")
-                else DrawableSpec.Placeholder("animated-vector", "no android:drawable")
+                if (target != null) {
+                    drawableRef(target, el.span, diags)
+                        ?: DrawableSpec.Placeholder("animated-vector", "missing drawable")
+                } else {
+                    DrawableSpec.Placeholder("animated-vector", "no android:drawable")
+                }
             }
             "bitmap" -> DrawableSpec.BitmapRef(
                 source = el.attrValue("src") ?: "",
@@ -326,8 +347,10 @@ public class DrawableResolver(private val resolver: ResourceResolver2) {
             )
             else -> {
                 diags += ResDiagnostic(
-                    ResSeverity.WARNING, ResCodes.UNKNOWN_DRAWABLE,
-                    "unknown drawable <${el.localName}>; placeholder shown, preview continues", el.span,
+                    ResSeverity.WARNING,
+                    ResCodes.UNKNOWN_DRAWABLE,
+                    "unknown drawable <${el.localName}>; placeholder shown, preview continues",
+                    el.span,
                 )
                 DrawableSpec.Placeholder(el.localName, "unknown drawable tag")
             }
@@ -395,8 +418,10 @@ public class DrawableResolver(private val resolver: ResourceResolver2) {
                     )
                     "group", "clip-path" -> collect(child)
                     else -> diags += ResDiagnostic(
-                        ResSeverity.WARNING, ResCodes.UNKNOWN_DRAWABLE,
-                        "unknown vector child <${child.localName}>; skipped", child.span,
+                        ResSeverity.WARNING,
+                        ResCodes.UNKNOWN_DRAWABLE,
+                        "unknown vector child <${child.localName}>; skipped",
+                        child.span,
                     )
                 }
             }

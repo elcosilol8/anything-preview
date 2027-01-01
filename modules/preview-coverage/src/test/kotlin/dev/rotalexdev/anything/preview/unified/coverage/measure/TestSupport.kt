@@ -35,42 +35,54 @@ internal fun fakeXmlSurface(): ExtractedSurface = ExtractedSurface(
     declarations = listOf(
         ApiDeclaration("android.view.View", DeclarationKind.CLASS),
         ApiDeclaration(
-            "android.view.ViewGroup", DeclarationKind.CLASS,
+            "android.view.ViewGroup",
+            DeclarationKind.CLASS,
             supertypes = listOf("android.view.View"),
         ),
         ApiDeclaration(
-            "android.widget.TextView", DeclarationKind.CLASS,
+            "android.widget.TextView",
+            DeclarationKind.CLASS,
             supertypes = listOf("android.view.View"),
         ),
         ApiDeclaration(
-            "android.widget.Button", DeclarationKind.CLASS,
+            "android.widget.Button",
+            DeclarationKind.CLASS,
             supertypes = listOf("android.widget.TextView"),
         ),
         ApiDeclaration(
-            "android.widget.LinearLayout", DeclarationKind.CLASS,
+            "android.widget.LinearLayout",
+            DeclarationKind.CLASS,
             supertypes = listOf("android.view.ViewGroup"),
         ),
         ApiDeclaration(
-            "android.widget.EditText", DeclarationKind.CLASS,
+            "android.widget.EditText",
+            DeclarationKind.CLASS,
             supertypes = listOf("android.widget.TextView"),
         ),
         // Not a View: must not become a tag.
         ApiDeclaration("android.graphics.Canvas", DeclarationKind.CLASS),
         // Unknown supertype: degrade with diagnostic, not a tag, not a crash.
         ApiDeclaration(
-            "com.example.MysteryView", DeclarationKind.CLASS,
+            "com.example.MysteryView",
+            DeclarationKind.CLASS,
             supertypes = listOf("com.example.NotExtracted"),
         ),
         // Non-public: never denominator.
         ApiDeclaration(
-            "android.widget.InternalWidget", DeclarationKind.CLASS,
-            supertypes = listOf("android.view.View"), isPublic = false,
+            "android.widget.InternalWidget",
+            DeclarationKind.CLASS,
+            supertypes = listOf("android.view.View"),
+            isPublic = false,
         ),
         ApiDeclaration(
-            "textSize", DeclarationKind.ATTRIBUTE, owner = "android.widget.TextView",
+            "textSize",
+            DeclarationKind.ATTRIBUTE,
+            owner = "android.widget.TextView",
         ),
         ApiDeclaration(
-            "orientation", DeclarationKind.ATTRIBUTE, owner = "android.widget.LinearLayout",
+            "orientation",
+            DeclarationKind.ATTRIBUTE,
+            owner = "android.widget.LinearLayout",
         ),
         ApiDeclaration("visibility", DeclarationKind.ATTRIBUTE),
         ApiDeclaration("gone", DeclarationKind.ENUM_VALUE, owner = "visibility"),
@@ -88,7 +100,8 @@ internal fun fakeComposeSurface(): ExtractedSurface = ExtractedSurface(
     ),
     declarations = listOf(
         ApiDeclaration(
-            "androidx.compose.material3.Button", DeclarationKind.FUNCTION,
+            "androidx.compose.material3.Button",
+            DeclarationKind.FUNCTION,
             annotations = listOf("androidx.compose.runtime.Composable"),
             parameters = listOf(
                 ApiParameter("onClick", "() -> Unit"),
@@ -99,28 +112,34 @@ internal fun fakeComposeSurface(): ExtractedSurface = ExtractedSurface(
             ),
         ),
         ApiDeclaration(
-            "androidx.compose.material3.Text", DeclarationKind.FUNCTION,
+            "androidx.compose.material3.Text",
+            DeclarationKind.FUNCTION,
             annotations = listOf("androidx.compose.runtime.Composable"),
             parameters = listOf(ApiParameter("text", "String")),
         ),
         ApiDeclaration(
-            "androidx.compose.foundation.layout.Column", DeclarationKind.FUNCTION,
+            "androidx.compose.foundation.layout.Column",
+            DeclarationKind.FUNCTION,
             annotations = listOf("androidx.compose.runtime.Composable"),
             parameters = listOf(ApiParameter("content", "@Composable () -> Unit")),
         ),
         ApiDeclaration(
-            "androidx.compose.foundation.layout.padding", DeclarationKind.FUNCTION,
+            "androidx.compose.foundation.layout.padding",
+            DeclarationKind.FUNCTION,
             receiverType = "androidx.compose.ui.Modifier",
             parameters = listOf(ApiParameter("all", "Dp")),
         ),
         ApiDeclaration(
-            "androidx.compose.foundation.layout.fillMaxWidth", DeclarationKind.FUNCTION,
+            "androidx.compose.foundation.layout.fillMaxWidth",
+            DeclarationKind.FUNCTION,
             receiverType = "androidx.compose.ui.Modifier",
         ),
         // Plain helper: not preview surface.
         ApiDeclaration("androidx.compose.material3.helper", DeclarationKind.FUNCTION),
         ApiDeclaration(
-            "value", DeclarationKind.PROPERTY, owner = "androidx.compose.foundation.ScrollState",
+            "value",
+            DeclarationKind.PROPERTY,
+            owner = "androidx.compose.foundation.ScrollState",
         ),
     ),
 )

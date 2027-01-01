@@ -23,22 +23,33 @@ public fun maskSource(source: String): String {
     while (i < n) {
         when {
             source.startsWith("//", i) -> {
-                var j = i; while (j < n && source[j] != '\n') j++
-                blank(i, j); i = j
+                var j = i
+                while (j < n && source[j] != '\n') j++
+                blank(i, j)
+                i = j
             }
             source.startsWith("/*", i) -> {
-                var depth = 1; var j = i + 2
+                var depth = 1
+                var j = i + 2
                 while (j < n && depth > 0) {
-                    if (source.startsWith("/*", j)) { depth++; j += 2 }
-                    else if (source.startsWith("*/", j)) { depth--; j += 2 }
-                    else j++
+                    if (source.startsWith("/*", j)) {
+                        depth++
+                        j += 2
+                    } else if (source.startsWith("*/", j)) {
+                        depth--
+                        j += 2
+                    } else {
+                        j++
+                    }
                 }
-                blank(i, j); i = j
+                blank(i, j)
+                i = j
             }
             source.startsWith("\"\"\"", i) -> {
                 val end = source.indexOf("\"\"\"", i + 3)
                 val j = if (end < 0) n else end + 3
-                blank(i + 3, maxOf(i + 3, j - 3)); i = j
+                blank(i + 3, maxOf(i + 3, j - 3))
+                i = j
             }
             source[i] == '"' -> {
                 var j = i + 1
@@ -46,7 +57,8 @@ public fun maskSource(source: String): String {
                     if (source[j] == '\\') j++
                     j++
                 }
-                blank(i + 1, j); i = minOf(j + 1, n)
+                blank(i + 1, j)
+                i = minOf(j + 1, n)
             }
             source[i] == '\'' -> {
                 var j = i + 1
@@ -56,7 +68,12 @@ public fun maskSource(source: String): String {
                 }
                 // Only mask short char literals; a stray apostrophe in a
                 // comment-free context (generics label) must not eat code.
-                if (j < n && source[j] == '\'' && j - i <= 4) { blank(i + 1, j); i = j + 1 } else i++
+                if (j < n && source[j] == '\'' && j - i <= 4) {
+                    blank(i + 1, j)
+                    i = j + 1
+                } else {
+                    i++
+                }
             }
             else -> i++
         }
@@ -74,12 +91,21 @@ public fun lineOf(text: String, offset: Int): Int {
 /** Index of the bracket matching the one at [open] in masked [text], or -1. */
 public fun matchingBracket(text: String, open: Int): Int {
     val openCh = text[open]
-    val closeCh = when (openCh) { '(' -> ')'; '{' -> '}'; '[' -> ']'; '<' -> '>'; else -> return -1 }
+    val closeCh = when (openCh) {
+        '(' -> ')';
+        '{' -> '}';
+        '[' -> ']';
+        '<' -> '>';
+        else -> return -1
+    }
     var depth = 0
     for (i in open until text.length) {
         when (text[i]) {
             openCh -> depth++
-            closeCh -> { depth--; if (depth == 0) return i }
+            closeCh -> {
+                depth--
+                if (depth == 0) return i
+            }
         }
     }
     return -1
@@ -87,15 +113,22 @@ public fun matchingBracket(text: String, open: Int): Int {
 
 /** First string literal's content in [text] (for @Deprecated messages). */
 public fun firstStringLiteral(text: String): String {
-    val start = text.indexOf('"'); if (start < 0) return ""
+    val start = text.indexOf('"')
+    if (start < 0) return ""
     if (text.startsWith("\"\"\"", start)) {
         val end = text.indexOf("\"\"\"", start + 3)
         return if (end < 0) text.substring(start + 3) else text.substring(start + 3, end)
     }
-    val sb = StringBuilder(); var i = start + 1
+    val sb = StringBuilder()
+    var i = start + 1
     while (i < text.length && text[i] != '"') {
-        if (text[i] == '\\' && i + 1 < text.length) { sb.append(text[i + 1]); i += 2 }
-        else { sb.append(text[i]); i++ }
+        if (text[i] == '\\' && i + 1 < text.length) {
+            sb.append(text[i + 1])
+            i += 2
+        } else {
+            sb.append(text[i])
+            i++
+        }
     }
     return sb.toString()
 }

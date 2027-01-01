@@ -1,3 +1,5 @@
+@file:Suppress("ktlint:standard:function-naming", "FunctionNaming") // Compose-style PascalCase API names
+
 package dev.rotalexdev.anything.preview.unified.runtime.composition
 
 import dev.rotalexdev.anything.preview.unified.runtime.state.DerivedState
@@ -9,7 +11,7 @@ import dev.rotalexdev.anything.preview.unified.runtime.state.derivedStateOf
 import dev.rotalexdev.anything.preview.unified.runtime.state.mutableStateOf
 import dev.rotalexdev.anything.preview.unified.runtime.state.structuralEqualityPolicy
 
-/**
+/*
  * Faithful recomposition model (decision 6A), experimental until v1.0 (8B).
  *
  * What "faithful" means here, concretely:
@@ -90,10 +92,7 @@ public interface CompositionScope {
  * behaviour (the continuation runs when virtual time reaches it, and not
  * at all if the effect is cancelled first).
  */
-public class EffectScope internal constructor(
-    public val clock: VirtualClock,
-    private val job: EffectJob,
-) {
+public class EffectScope internal constructor(public val clock: VirtualClock, private val job: EffectJob) {
     public val isActive: Boolean get() = job.isActive
 
     /** `delay(ms)` + continuation, on virtual time. */
@@ -247,11 +246,7 @@ public class RecomposeScope internal constructor(
     internal var visitedEffects: Int = 0
 
     internal class RememberSlot(var keys: List<Any?>, var value: Any?)
-    internal class EffectSlot(
-        var keys: List<Any?>,
-        var job: EffectJob?,
-        var onDispose: (() -> Unit)?,
-    )
+    internal class EffectSlot(var keys: List<Any?>, var job: EffectJob?, var onDispose: (() -> Unit)?)
 
     internal fun markInvalid() {
         if (!isDisposed) isInvalid = true
@@ -371,9 +366,8 @@ public class Composition(
         get() = allScopes.any { it.isInvalid && !it.isDisposed }
 
     /** Paths of currently invalid scopes, shallowest first. */
-    public fun invalidPaths(): List<String> =
-        allScopes.filter { it.isInvalid && !it.isDisposed }
-            .sortedBy { depthOf(it) }.map { it.path }
+    public fun invalidPaths(): List<String> = allScopes.filter { it.isInvalid && !it.isDisposed }
+        .sortedBy { depthOf(it) }.map { it.path }
 
     private fun report(): RecompositionReport = RecompositionReport(
         recomposedThisPass.toList(),
@@ -460,12 +454,7 @@ public class Composition(
     // ------------------------------------------------------------------
 
     private inner class ScopeReceiver(private val scope: RecomposeScope) : CompositionScope {
-        override fun scope(
-            name: String,
-            key: Any?,
-            inputs: List<Any?>,
-            content: CompositionScope.() -> Unit,
-        ) {
+        override fun scope(name: String, key: Any?, inputs: List<Any?>, content: CompositionScope.() -> Unit) {
             childScope(scope, name, key, inputs, content)
         }
 
@@ -590,11 +579,7 @@ public class Composition(
         return value
     }
 
-    internal fun <T> rememberSaveableIn(
-        scope: RecomposeScope,
-        keys: List<Any?>,
-        calculation: () -> T,
-    ): T {
+    internal fun <T> rememberSaveableIn(scope: RecomposeScope, keys: List<Any?>, calculation: () -> T): T {
         val ordinal = scope.rememberOrdinal
         val registryKey = "${scope.path}#$ordinal"
         return rememberIn(scope, keys) {
@@ -614,11 +599,7 @@ public class Composition(
         launchedEffectIn(currentScope, keys, block)
     }
 
-    internal fun launchedEffectIn(
-        scope: RecomposeScope,
-        keys: List<Any?>,
-        block: EffectScope.() -> Unit,
-    ) {
+    internal fun launchedEffectIn(scope: RecomposeScope, keys: List<Any?>, block: EffectScope.() -> Unit) {
         val ordinal = scope.effectOrdinal++
         scope.visitedEffects = maxOf(scope.visitedEffects, ordinal + 1)
         val existing = scope.effectSlots.getOrNull(ordinal)

@@ -85,7 +85,9 @@ internal object CorpusScoringTest {
 
     fun weightedScoreCountsBothWays() {
         val catalog = SurfaceDerivation.derive(
-            listOf(fakeXmlSurface()), DerivationRules.xml(), "v1",
+            listOf(fakeXmlSurface()),
+            DerivationRules.xml(),
+            "v1",
         ).catalog!!
         val corpus = BuiltinCorpus.corpus()
         val score = WeightedScoring.score(
@@ -117,7 +119,9 @@ internal object CorpusScoringTest {
 
     fun gapsRankedByWeight() {
         val catalog = SurfaceDerivation.derive(
-            listOf(fakeXmlSurface()), DerivationRules.xml(), "v1",
+            listOf(fakeXmlSurface()),
+            DerivationRules.xml(),
+            "v1",
         ).catalog!!
         val score = WeightedScoring.score(catalog, BuiltinCorpus.corpus(), emptyList())
         val gaps = score.gapsAt(CoverageLevel.L1_LAYOUT)
@@ -132,7 +136,9 @@ internal object CorpusScoringTest {
 
     fun markdownReportCarriesProvenanceAndCounts() {
         val catalog = SurfaceDerivation.derive(
-            listOf(fakeComposeSurface()), DerivationRules.compose(), "compose-v1",
+            listOf(fakeComposeSurface()),
+            DerivationRules.compose(),
+            "compose-v1",
         ).catalog!!
         val score = WeightedScoring.score(catalog, BuiltinCorpus.corpus(), emptyList())
         val markdown = WeightedScoring.markdown(score)

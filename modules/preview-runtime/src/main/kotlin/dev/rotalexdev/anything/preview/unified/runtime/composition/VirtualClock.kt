@@ -40,11 +40,7 @@ public class VirtualClock(startMs: Double = 0.0) {
     public var executedCount: Long = 0
         private set
 
-    private class ScheduledTask(
-        val dueMs: Double,
-        val sequence: Long,
-        val action: () -> Unit,
-    ) {
+    private class ScheduledTask(val dueMs: Double, val sequence: Long, val action: () -> Unit) {
         var cancelled: Boolean = false
     }
 
@@ -70,8 +66,7 @@ public class VirtualClock(startMs: Double = 0.0) {
     }
 
     /** Schedules [action] at an absolute virtual time. */
-    public fun scheduleAt(timeMs: Double, action: () -> Unit): Cancellable =
-        schedule(timeMs - nowMs, action)
+    public fun scheduleAt(timeMs: Double, action: () -> Unit): Cancellable = schedule(timeMs - nowMs, action)
 
     /**
      * Registers a frame callback invoked on every [advanceBy]/[advanceTo]

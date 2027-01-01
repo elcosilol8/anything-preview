@@ -64,9 +64,11 @@ public class XmlIdeChecks(
             checkAccessibility(file, element, out)
             if (element.localName == "merge" && element !== root) {
                 out += IdeDiagnostic(
-                    code = "xml.merge-not-root", severity = IdeSeverity.ERROR,
+                    code = "xml.merge-not-root",
+                    severity = IdeSeverity.ERROR,
                     message = "<merge> is only allowed as the root element",
-                    span = element.span.toIde(), source = SOURCE,
+                    span = element.span.toIde(),
+                    source = SOURCE,
                     documentVersion = documentVersions[file] ?: 0,
                 )
             }
@@ -100,10 +102,13 @@ public class XmlIdeChecks(
             args = mapOf("tag" to placeholder.originalTag),
         )
         out += IdeDiagnostic(
-            code = ResCodes.UNKNOWN_TAG, severity = IdeSeverity.WARNING,
+            code = ResCodes.UNKNOWN_TAG,
+            severity = IdeSeverity.WARNING,
             message = "${placeholder.reason}; placeholder shown, preview continues",
-            span = element.nameSpan.toIde(), source = SOURCE,
-            quickFixes = fixes, documentVersion = documentVersions[file] ?: 0,
+            span = element.nameSpan.toIde(),
+            source = SOURCE,
+            quickFixes = fixes,
+            documentVersion = documentVersions[file] ?: 0,
         )
     }
 
@@ -131,9 +136,11 @@ public class XmlIdeChecks(
                 if (raw.matches(Regex("""-?\d+(\.\d+)?"""))) {
                     val unit = if (attr.localName == "textSize") "sp" else "dp"
                     out += IdeDiagnostic(
-                        code = ResCodes.INVALID_VALUE, severity = IdeSeverity.ERROR,
+                        code = ResCodes.INVALID_VALUE,
+                        severity = IdeSeverity.ERROR,
                         message = "'$raw' has no unit; Android dimensions need dp/sp/px",
-                        span = attr.valueSpan.toIde(), source = SOURCE,
+                        span = attr.valueSpan.toIde(),
+                        source = SOURCE,
                         quickFixes = listOf(
                             QuickFixAction.ApplyEdit(
                                 title = "Change to '$raw$unit'",
@@ -167,9 +174,12 @@ public class XmlIdeChecks(
         if (ref.themeAttr) {
             if (theme?.lookup(ref.name) == null) {
                 out += IdeDiagnostic(
-                    code = ResCodes.UNRESOLVED_THEME_ATTR, severity = IdeSeverity.WARNING,
-                    message = "theme attribute '?attr/${ref.name}' is not defined by theme '${theme?.name ?: "<none>"}'; placeholder shown",
-                    span = attr.valueSpan.toIde(), source = SOURCE,
+                    code = ResCodes.UNRESOLVED_THEME_ATTR,
+                    severity = IdeSeverity.WARNING,
+                    message = "theme attribute '?attr/${ref.name}' is not defined " +
+                        "by theme '${theme?.name ?: "<none>"}'; placeholder shown",
+                    span = attr.valueSpan.toIde(),
+                    source = SOURCE,
                     quickFixes = listOf(
                         QuickFixAction.Command(
                             title = "Add '${ref.name}' to the theme",
@@ -189,14 +199,20 @@ public class XmlIdeChecks(
                 if (previous != null) {
                     var candidate = "${ref.name}_2"
                     var n = 2
-                    while (declaredIds.containsKey(candidate)) { n++; candidate = "${ref.name}_$n" }
+                    while (declaredIds.containsKey(candidate)) {
+                        n++
+                        candidate = "${ref.name}_$n"
+                    }
                     out += IdeDiagnostic(
-                        code = ResCodes.DUPLICATE_ID, severity = IdeSeverity.WARNING,
+                        code = ResCodes.DUPLICATE_ID,
+                        severity = IdeSeverity.WARNING,
                         message = "duplicate id '@+id/${ref.name}' in this layout",
-                        span = attr.valueSpan.toIde(), source = SOURCE,
+                        span = attr.valueSpan.toIde(),
+                        source = SOURCE,
                         related = listOf(
                             dev.rotalexdev.anything.preview.analysis.ide.RelatedLocation(
-                                previous.valueSpan.toIde(), "first declaration of '@+id/${ref.name}'",
+                                previous.valueSpan.toIde(),
+                                "first declaration of '@+id/${ref.name}'",
                             ),
                         ),
                         quickFixes = listOf(
@@ -214,9 +230,11 @@ public class XmlIdeChecks(
                 }
             } else if (table.idOf(ref.name) == null && !declaredIds.containsKey(ref.name)) {
                 out += IdeDiagnostic(
-                    code = ResCodes.UNRESOLVED_RESOURCE, severity = IdeSeverity.WARNING,
+                    code = ResCodes.UNRESOLVED_RESOURCE,
+                    severity = IdeSeverity.WARNING,
                     message = "id '@id/${ref.name}' was never declared with @+id/${ref.name}",
-                    span = attr.valueSpan.toIde(), source = SOURCE,
+                    span = attr.valueSpan.toIde(),
+                    source = SOURCE,
                     quickFixes = listOf(
                         QuickFixAction.ApplyEdit(
                             title = "Declare it here as '@+id/${ref.name}'",
@@ -256,79 +274,81 @@ public class XmlIdeChecks(
         createEntryFix(ref)?.let { fixes += it }
         val existsButContradicts = table.contains(ref.key)
         return IdeDiagnostic(
-            code = ResCodes.UNRESOLVED_RESOURCE, severity = IdeSeverity.ERROR,
+            code = ResCodes.UNRESOLVED_RESOURCE,
+            severity = IdeSeverity.ERROR,
             message = if (existsButContradicts) {
                 "'${ref.raw}' exists but no variant matches this device; placeholder shown"
             } else {
                 "unresolved resource '${ref.raw}'; placeholder shown"
             },
-            span = attr.valueSpan.toIde(), source = SOURCE,
-            quickFixes = fixes, documentVersion = documentVersions[file] ?: 0,
+            span = attr.valueSpan.toIde(),
+            source = SOURCE,
+            quickFixes = fixes,
+            documentVersion = documentVersions[file] ?: 0,
         )
     }
 
     /** Fix that appends a stub entry to the values file (or creates a drawable/layout file). */
-    private fun createEntryFix(ref: ResRef): QuickFixAction? {
-        return when (ref.type) {
-            ResType.STRING, ResType.COLOR, ResType.DIMEN, ResType.BOOL, ResType.INTEGER -> {
-                val stub = when (ref.type) {
-                    ResType.STRING -> "    <string name=\"${ref.name}\">${ref.name.replace('_', ' ')}</string>\n"
-                    ResType.COLOR -> "    <color name=\"${ref.name}\">#FF000000</color>\n"
-                    ResType.DIMEN -> "    <dimen name=\"${ref.name}\">16dp</dimen>\n"
-                    ResType.BOOL -> "    <bool name=\"${ref.name}\">false</bool>\n"
-                    else -> "    <integer name=\"${ref.name}\">0</integer>\n"
-                }
-                val insertAt = valuesSource.lastIndexOf("</resources>")
-                if (insertAt < 0) {
-                    QuickFixAction.ApplyEdit(
-                        title = "Create $valuesFile with '${ref.name}'",
-                        edit = WorkspaceEdit(
-                            edits = emptyList(),
-                            creates = listOf(
-                                WorkspaceEdit.CreateFile(valuesFile, "<resources>\n$stub</resources>\n"),
-                            ),
-                        ),
-                    )
-                } else {
-                    val span = IdeSpan.of(valuesFile, valuesSource, insertAt, insertAt)
-                    QuickFixAction.ApplyEdit(
-                        title = "Create ${ref.type.dirName} '${ref.name}' in $valuesFile",
-                        edit = WorkspaceEdit(
-                            edits = listOf(IdeTextEdit(span, stub)),
-                            expectedVersions = versionsFor(valuesFile),
-                        ),
-                    )
-                }
+    private fun createEntryFix(ref: ResRef): QuickFixAction? = when (ref.type) {
+        ResType.STRING, ResType.COLOR, ResType.DIMEN, ResType.BOOL, ResType.INTEGER -> {
+            val stub = when (ref.type) {
+                ResType.STRING -> "    <string name=\"${ref.name}\">${ref.name.replace('_', ' ')}</string>\n"
+                ResType.COLOR -> "    <color name=\"${ref.name}\">#FF000000</color>\n"
+                ResType.DIMEN -> "    <dimen name=\"${ref.name}\">16dp</dimen>\n"
+                ResType.BOOL -> "    <bool name=\"${ref.name}\">false</bool>\n"
+                else -> "    <integer name=\"${ref.name}\">0</integer>\n"
             }
-            ResType.DRAWABLE, ResType.MIPMAP -> QuickFixAction.ApplyEdit(
-                title = "Create res/drawable/${ref.name}.xml",
-                edit = WorkspaceEdit(
-                    edits = emptyList(),
-                    creates = listOf(
-                        WorkspaceEdit.CreateFile(
-                            "res/drawable/${ref.name}.xml",
-                            "<shape xmlns:android=\"http://schemas.android.com/apk/res/android\" android:shape=\"rectangle\">\n" +
-                                "    <solid android:color=\"#FFCCCCCC\" />\n</shape>\n",
+            val insertAt = valuesSource.lastIndexOf("</resources>")
+            if (insertAt < 0) {
+                QuickFixAction.ApplyEdit(
+                    title = "Create $valuesFile with '${ref.name}'",
+                    edit = WorkspaceEdit(
+                        edits = emptyList(),
+                        creates = listOf(
+                            WorkspaceEdit.CreateFile(valuesFile, "<resources>\n$stub</resources>\n"),
                         ),
                     ),
-                ),
-            )
-            ResType.LAYOUT -> QuickFixAction.ApplyEdit(
-                title = "Create res/layout/${ref.name}.xml",
-                edit = WorkspaceEdit(
-                    edits = emptyList(),
-                    creates = listOf(
-                        WorkspaceEdit.CreateFile(
-                            "res/layout/${ref.name}.xml",
-                            "<FrameLayout xmlns:android=\"http://schemas.android.com/apk/res/android\"\n" +
-                                "    android:layout_width=\"match_parent\"\n" +
-                                "    android:layout_height=\"match_parent\" />\n",
-                        ),
+                )
+            } else {
+                val span = IdeSpan.of(valuesFile, valuesSource, insertAt, insertAt)
+                QuickFixAction.ApplyEdit(
+                    title = "Create ${ref.type.dirName} '${ref.name}' in $valuesFile",
+                    edit = WorkspaceEdit(
+                        edits = listOf(IdeTextEdit(span, stub)),
+                        expectedVersions = versionsFor(valuesFile),
                     ),
-                ),
-            )
-            else -> null
+                )
+            }
         }
+        ResType.DRAWABLE, ResType.MIPMAP -> QuickFixAction.ApplyEdit(
+            title = "Create res/drawable/${ref.name}.xml",
+            edit = WorkspaceEdit(
+                edits = emptyList(),
+                creates = listOf(
+                    WorkspaceEdit.CreateFile(
+                        "res/drawable/${ref.name}.xml",
+                        "<shape xmlns:android=\"http://schemas.android.com/apk/res/android\" " +
+                            "android:shape=\"rectangle\">\n" +
+                            "    <solid android:color=\"#FFCCCCCC\" />\n</shape>\n",
+                    ),
+                ),
+            ),
+        )
+        ResType.LAYOUT -> QuickFixAction.ApplyEdit(
+            title = "Create res/layout/${ref.name}.xml",
+            edit = WorkspaceEdit(
+                edits = emptyList(),
+                creates = listOf(
+                    WorkspaceEdit.CreateFile(
+                        "res/layout/${ref.name}.xml",
+                        "<FrameLayout xmlns:android=\"http://schemas.android.com/apk/res/android\"\n" +
+                            "    android:layout_width=\"match_parent\"\n" +
+                            "    android:layout_height=\"match_parent\" />\n",
+                    ),
+                ),
+            ),
+        )
+        else -> null
     }
 
     private fun hardcodedTextDiagnostic(file: String, attr: XmlAttr, raw: String): IdeDiagnostic {
@@ -336,7 +356,10 @@ public class XmlIdeChecks(
             .replace(Regex("""[^a-z0-9]+"""), "_").trim('_').take(40).ifEmpty { "text" }
         var name = baseName
         var n = 2
-        while (table.contains(ResourceKey(ResType.STRING, name))) { name = "${baseName}_$n"; n++ }
+        while (table.contains(ResourceKey(ResType.STRING, name))) {
+            name = "${baseName}_$n"
+            n++
+        }
         val escaped = raw.replace("&", "&amp;").replace("<", "&lt;").replace("'", "\\'")
         val insertAt = valuesSource.lastIndexOf("</resources>")
         val edits = mutableListOf(IdeTextEdit(attr.valueSpan.toIde(), "@string/$name"))
@@ -353,9 +376,11 @@ public class XmlIdeChecks(
             )
         }
         return IdeDiagnostic(
-            code = "xml.hardcoded-text", severity = IdeSeverity.INFO,
+            code = "xml.hardcoded-text",
+            severity = IdeSeverity.INFO,
             message = "hardcoded text \"$raw\"; extract to @string/$name for localization",
-            span = attr.valueSpan.toIde(), source = SOURCE,
+            span = attr.valueSpan.toIde(),
+            source = SOURCE,
             quickFixes = listOf(
                 QuickFixAction.ApplyEdit(
                     title = "Extract to @string/$name",
@@ -374,13 +399,20 @@ public class XmlIdeChecks(
         // Insert before the closing '>' (or '/>') of the start tag.
         val insertOffset = if (element.selfClosing) element.span.end - 2 else element.span.end - 1
         val span = IdeSpan(
-            file, insertOffset, insertOffset,
-            element.span.line, element.span.column, element.span.line, element.span.column,
+            file,
+            insertOffset,
+            insertOffset,
+            element.span.line,
+            element.span.column,
+            element.span.line,
+            element.span.column,
         )
         out += IdeDiagnostic(
-            code = "xml.missing-content-description", severity = IdeSeverity.WARNING,
+            code = "xml.missing-content-description",
+            severity = IdeSeverity.WARNING,
             message = "<${element.localName}> has no android:contentDescription",
-            span = element.nameSpan.toIde(), source = SOURCE,
+            span = element.nameSpan.toIde(),
+            source = SOURCE,
             quickFixes = listOf(
                 QuickFixAction.ApplyEdit(
                     title = "Add android:contentDescription=\"@null\" (decorative)",

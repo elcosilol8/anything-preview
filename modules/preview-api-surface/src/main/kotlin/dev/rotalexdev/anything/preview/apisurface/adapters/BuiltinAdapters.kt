@@ -79,8 +79,12 @@ public class ComposeAdapter(
             // (a Button's onClick must not make it a container).
             if (decl.params.lastOrNull()?.let {
                     it.isContentSlot && (it.name == "content" || "Composable" in it.type.raw)
-                } == true) ApiRole.CONTAINER
-            else ApiRole.COMPONENT
+                } == true
+            ) {
+                ApiRole.CONTAINER
+            } else {
+                ApiRole.COMPONENT
+            }
         decl.kind == DeclKind.PROPERTY && decl.receiver.substringAfterLast('.') == "Modifier" ->
             ApiRole.MODIFIER
         decl.kind == DeclKind.PROPERTY && decl.hasAnnotation("Composable") -> ApiRole.TOKEN
@@ -122,7 +126,9 @@ public class AndroidXmlAdapter(
         }
         if (decl.kind == DeclKind.FUNCTION && decl.owner.isNotEmpty() &&
             decl.name.startsWith("set") && decl.name.length > 3
-        ) return ApiRole.PROPERTY
+        ) {
+            return ApiRole.PROPERTY
+        }
         return ApiRole.IGNORE
     }
 

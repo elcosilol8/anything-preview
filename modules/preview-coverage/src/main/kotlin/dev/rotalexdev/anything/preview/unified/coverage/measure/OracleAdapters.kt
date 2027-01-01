@@ -11,7 +11,7 @@ import dev.rotalexdev.anything.preview.unified.ir.Bounds
 import dev.rotalexdev.anything.preview.unified.spi.FrontendId
 import kotlin.math.abs
 
-/**
+/*
  * Oracle comparison harness (decision 1A, libraries-first).
  *
  * The real renderer is not reimplemented here. Two established screenshot
@@ -347,7 +347,8 @@ public class DifferentialHarness(
         }
         if (sharedPaths.isEmpty()) {
             diagnostics += ComparisonDiagnostic(
-                request.caseId, "no shared node paths: L1 not measured",
+                request.caseId,
+                "no shared node paths: L1 not measured",
             )
             return emptyList()
         }
@@ -377,14 +378,19 @@ public class DifferentialHarness(
         val sample = oracleFrame.pixelSample
         if (sample == null) {
             diagnostics += ComparisonDiagnostic(
-                request.caseId, "oracle frame has no pixel sample: L2 not measured",
+                request.caseId,
+                "oracle frame has no pixel sample: L2 not measured",
             )
             return emptyList()
         }
         return request.entryIds.mapNotNull { entryId ->
             when (
                 val result = harness.pixelEvidence(
-                    entryId, "corpus:${request.caseId}", sample, minSsim, maxDifferingRatio,
+                    entryId,
+                    "corpus:${request.caseId}",
+                    sample,
+                    minSsim,
+                    maxDifferingRatio,
                 )
             ) {
                 is HarnessResult.Minted -> result.evidence
@@ -405,7 +411,8 @@ public class DifferentialHarness(
     ): List<OracleEvidence> {
         if (oracleFrame.semanticsByPath.isEmpty()) {
             diagnostics += ComparisonDiagnostic(
-                request.caseId, "oracle frame has no semantics: L5 not measured",
+                request.caseId,
+                "oracle frame has no semantics: L5 not measured",
             )
             return emptyList()
         }
@@ -441,7 +448,10 @@ public class DifferentialHarness(
     public companion object {
         /** Largest edge delta between two bounds, px. Shared with tests. */
         public fun maxEdgeDelta(a: Bounds, b: Bounds): Double = maxOf(
-            abs(a.x - b.x), abs(a.y - b.y), abs(a.right - b.right), abs(a.bottom - b.bottom),
+            abs(a.x - b.x),
+            abs(a.y - b.y),
+            abs(a.right - b.right),
+            abs(a.bottom - b.bottom),
         )
     }
 }

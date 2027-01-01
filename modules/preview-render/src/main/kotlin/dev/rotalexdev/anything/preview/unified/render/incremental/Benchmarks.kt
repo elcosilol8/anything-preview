@@ -130,14 +130,13 @@ public object SampleTrees {
     }
 
     /** Same tree with one deep leaf's text changed: the typing edit. */
-    public fun withLeafText(root: UiNode, leafId: String, newText: String): UiNode =
-        root.transform { node ->
-            if (node.id == leafId) {
-                node.copy(props = node.props + ("text" to PropValue.Str(newText)))
-            } else {
-                node
-            }
+    public fun withLeafText(root: UiNode, leafId: String, newText: String): UiNode = root.transform { node ->
+        if (node.id == leafId) {
+            node.copy(props = node.props + ("text" to PropValue.Str(newText)))
+        } else {
+            node
         }
+    }
 }
 
 public class IncrementalBenchmarks(

@@ -26,10 +26,7 @@ import dev.rotalexdev.anything.preview.apisurface.OriginKind
  */
 public object AttrsXmlExtractor {
 
-    public data class Result(
-        public val attributes: List<ApiAttribute>,
-        public val styleables: List<ApiDeclaration>,
-    )
+    public data class Result(public val attributes: List<ApiAttribute>, public val styleables: List<ApiDeclaration>)
 
     private val TAG = Regex("""<([A-Za-z_][\w.-]*)((?:\s+[\w:.-]+\s*=\s*"[^"]*")*)\s*(/?)>""")
     private val ATTR = Regex("""([\w:.-]+)\s*=\s*"([^"]*)"""")
@@ -63,11 +60,15 @@ public object AttrsXmlExtractor {
                         currentAttr?.let { pending ->
                             val built = pending.build(namespace, Origin(originKind, path, lineOf(xml, pending.offset)))
                             val existing = attributes[built.id]
-                            attributes[built.id] = if (existing == null) built else existing.copy(
-                                formats = existing.formats + built.formats,
-                                enumValues = (existing.enumValues + built.enumValues).distinct(),
-                                owners = existing.owners + built.owners,
-                            )
+                            attributes[built.id] = if (existing == null) {
+                                built
+                            } else {
+                                existing.copy(
+                                    formats = existing.formats + built.formats,
+                                    enumValues = (existing.enumValues + built.enumValues).distinct(),
+                                    owners = existing.owners + built.owners,
+                                )
+                            }
                         }
                         currentAttr = null
                     }
@@ -76,7 +77,10 @@ public object AttrsXmlExtractor {
                 continue
             }
             val tag = TAG.find(xml, lt)?.takeIf { it.range.first == lt }
-            if (tag == null) { i = lt + 1; continue }
+            if (tag == null) {
+                i = lt + 1
+                continue
+            }
             val name = tag.groupValues[1]
             val attrs = ATTR.findAll(tag.groupValues[2])
                 .associate { it.groupValues[1] to it.groupValues[2] }
@@ -86,7 +90,8 @@ public object AttrsXmlExtractor {
                     val styleable = attrs["name"] ?: ""
                     if (styleable.isNotEmpty()) {
                         styleables += ApiDeclaration(
-                            kind = DeclKind.ELEMENT, name = styleable,
+                            kind = DeclKind.ELEMENT,
+                            name = styleable,
                             namespace = namespace,
                             origin = Origin(originKind, path, lineOf(xml, lt)),
                         )
@@ -106,10 +111,14 @@ public object AttrsXmlExtractor {
                         if (selfClosing) {
                             val built = pending.build(namespace, Origin(originKind, path, lineOf(xml, lt)))
                             val existing = attributes[built.id]
-                            attributes[built.id] = if (existing == null) built else existing.copy(
-                                formats = existing.formats + built.formats,
-                                owners = existing.owners + built.owners,
-                            )
+                            attributes[built.id] = if (existing == null) {
+                                built
+                            } else {
+                                existing.copy(
+                                    formats = existing.formats + built.formats,
+                                    owners = existing.owners + built.owners,
+                                )
+                            }
                         } else {
                             currentAttr = pending
                         }

@@ -36,16 +36,22 @@ public object ValuesXml {
         val root = doc.root ?: return CompileResult(emptyList(), diags)
         if (root.localName != "resources") {
             diags += ResDiagnostic(
-                ResSeverity.ERROR, ResCodes.MALFORMED_XML,
-                "values document root must be <resources>, found <${root.localName}>", root.span,
+                ResSeverity.ERROR,
+                ResCodes.MALFORMED_XML,
+                "values document root must be <resources>, found <${root.localName}>",
+                root.span,
             )
             return CompileResult(emptyList(), diags)
         }
         val entries = mutableListOf<ResourceEntry>()
         fun add(type: ResType, name: String, value: ResValue, el: XmlElement) {
             entries += ResourceEntry(
-                key = ResourceKey(type, name), value = value, qualifiers = qualifiers,
-                origin = origin, priority = priority, span = el.span,
+                key = ResourceKey(type, name),
+                value = value,
+                qualifiers = qualifiers,
+                origin = origin,
+                priority = priority,
+                span = el.span,
                 translatable = el.attrValue("translatable") != "false",
             )
         }
@@ -53,8 +59,10 @@ public object ValuesXml {
             val name = child.attrValue("name")
             if (name.isNullOrBlank()) {
                 diags += ResDiagnostic(
-                    ResSeverity.WARNING, ResCodes.MISSING_NAME,
-                    "<${child.localName}> in $file has no name; skipped", child.span,
+                    ResSeverity.WARNING,
+                    ResCodes.MISSING_NAME,
+                    "<${child.localName}> in $file has no name; skipped",
+                    child.span,
                 )
                 continue
             }
@@ -70,8 +78,10 @@ public object ValuesXml {
                     val items = child.childrenNamed("item").mapNotNull { item ->
                         val itemName = item.attrValue("name") ?: run {
                             diags += ResDiagnostic(
-                                ResSeverity.WARNING, ResCodes.MISSING_NAME,
-                                "<item> in style '$name' has no name; skipped", item.span,
+                                ResSeverity.WARNING,
+                                ResCodes.MISSING_NAME,
+                                "<item> in style '$name' has no name; skipped",
+                                item.span,
                             )
                             return@mapNotNull null
                         }
@@ -93,35 +103,47 @@ public object ValuesXml {
                     add(ResType.ATTR, name, ResValue.Styleable(attrs), child)
                 }
                 "string-array" -> add(
-                    ResType.ARRAY, name,
-                    ResValue.StringArray(child.childrenNamed("item").map { unescapeAndroidString(it.text.trim()) }), child,
+                    ResType.ARRAY,
+                    name,
+                    ResValue.StringArray(child.childrenNamed("item").map { unescapeAndroidString(it.text.trim()) }),
+                    child,
                 )
                 "integer-array", "array" -> add(
-                    ResType.ARRAY, name,
-                    ResValue.TypedArray(child.childrenNamed("item").map { it.text.trim() }), child,
+                    ResType.ARRAY,
+                    name,
+                    ResValue.TypedArray(child.childrenNamed("item").map { it.text.trim() }),
+                    child,
                 )
                 "plurals" -> add(
-                    ResType.PLURALS, name,
-                    ResValue.Plurals(child.childrenNamed("item").mapNotNull { item ->
-                        val q = item.attrValue("quantity") ?: return@mapNotNull null
-                        PluralItem(q, unescapeAndroidString(item.text.trim()))
-                    }), child,
+                    ResType.PLURALS,
+                    name,
+                    ResValue.Plurals(
+                        child.childrenNamed("item").mapNotNull { item ->
+                            val q = item.attrValue("quantity") ?: return@mapNotNull null
+                            PluralItem(q, unescapeAndroidString(item.text.trim()))
+                        },
+                    ),
+                    child,
                 )
                 "item" -> {
                     val type = ResType.fromName(child.attrValue("type") ?: "")
                     when (type) {
                         ResType.ID -> add(ResType.ID, name, ResValue.Id(), child)
                         ResType.UNKNOWN -> diags += ResDiagnostic(
-                            ResSeverity.WARNING, ResCodes.UNKNOWN_TAG,
-                            "unsupported <item type=\"${child.attrValue("type")}\"> '$name'; skipped", child.span,
+                            ResSeverity.WARNING,
+                            ResCodes.UNKNOWN_TAG,
+                            "unsupported <item type=\"${child.attrValue("type")}\"> '$name'; skipped",
+                            child.span,
                         )
                         else -> add(type, name, ResValue.Scalar(text), child)
                     }
                 }
                 "eat-comment" -> Unit // explicitly ignored by AAPT2
                 else -> diags += ResDiagnostic(
-                    ResSeverity.WARNING, ResCodes.UNKNOWN_TAG,
-                    "unsupported values entry <${child.localName}> '$name'; skipped, preview continues", child.span,
+                    ResSeverity.WARNING,
+                    ResCodes.UNKNOWN_TAG,
+                    "unsupported values entry <${child.localName}> '$name'; skipped, preview continues",
+                    child.span,
                 )
             }
         }
@@ -134,11 +156,16 @@ public object ValuesXml {
             .map { it.trim() }.filter { it.isNotEmpty() }
             .mapNotNull { token ->
                 when (token) {
-                    "reference" -> AttrFormat.REFERENCE; "color" -> AttrFormat.COLOR
-                    "boolean" -> AttrFormat.BOOLEAN; "dimension" -> AttrFormat.DIMENSION
-                    "float" -> AttrFormat.FLOAT; "integer" -> AttrFormat.INTEGER
-                    "fraction" -> AttrFormat.FRACTION; "string" -> AttrFormat.STRING
-                    "enum" -> AttrFormat.ENUM; "flags" -> AttrFormat.FLAGS
+                    "reference" -> AttrFormat.REFERENCE;
+                    "color" -> AttrFormat.COLOR
+                    "boolean" -> AttrFormat.BOOLEAN;
+                    "dimension" -> AttrFormat.DIMENSION
+                    "float" -> AttrFormat.FLOAT;
+                    "integer" -> AttrFormat.INTEGER
+                    "fraction" -> AttrFormat.FRACTION;
+                    "string" -> AttrFormat.STRING
+                    "enum" -> AttrFormat.ENUM;
+                    "flags" -> AttrFormat.FLAGS
                     else -> null
                 }
             }.toSet()
@@ -182,17 +209,23 @@ public object ValuesXml {
         val diags = mutableListOf<ResDiagnostic>()
         if (type == ResType.UNKNOWN) {
             diags += ResDiagnostic(
-                ResSeverity.WARNING, ResCodes.UNKNOWN_TAG,
-                "unknown resource directory '$dirName'; '$path' registered as raw", null,
+                ResSeverity.WARNING,
+                ResCodes.UNKNOWN_TAG,
+                "unknown resource directory '$dirName'; '$path' registered as raw",
+                null,
             )
         }
         val xml = if (source != null && fileName.endsWith(".xml")) {
             SpanXml.parse(path, source).also { diags += it.diagnostics }
-        } else null
+        } else {
+            null
+        }
         val entry = ResourceEntry(
             key = ResourceKey(if (type == ResType.UNKNOWN) ResType.RAW else type, name),
-            value = ResValue.FileRes(path, xml), qualifiers = qualifiers,
-            origin = origin, priority = priority,
+            value = ResValue.FileRes(path, xml),
+            qualifiers = qualifiers,
+            origin = origin,
+            priority = priority,
         )
         return CompileResult(listOf(entry), diags)
     }
@@ -201,11 +234,7 @@ public object ValuesXml {
      * Compiles a whole `res/` tree given as path -> text (null text = binary).
      * Paths look like `res/values/strings.xml`, `res/layout/main.xml`.
      */
-    public fun compileResTree(
-        files: Map<String, String?>,
-        origin: String = "app",
-        priority: Int = 0,
-    ): CompileResult {
+    public fun compileResTree(files: Map<String, String?>, origin: String = "app", priority: Int = 0): CompileResult {
         val entries = mutableListOf<ResourceEntry>()
         val diags = mutableListOf<ResDiagnostic>()
         for ((path, source) in files.toSortedMap()) {
@@ -233,17 +262,38 @@ public object ValuesXml {
             val c = value[i]
             if (c == '\\' && i + 1 < value.length) {
                 when (val next = value[i + 1]) {
-                    'n' -> { out.append('\n'); i += 2 }
-                    't' -> { out.append('\t'); i += 2 }
-                    'r' -> { out.append('\r'); i += 2 }
+                    'n' -> {
+                        out.append('\n')
+                        i += 2
+                    }
+                    't' -> {
+                        out.append('\t')
+                        i += 2
+                    }
+                    'r' -> {
+                        out.append('\r')
+                        i += 2
+                    }
                     'u' -> {
                         val hex = value.substring(i + 2, minOf(i + 6, value.length))
                         val code = if (hex.length == 4) hex.toIntOrNull(16) else null
-                        if (code != null) { out.append(code.toChar()); i += 6 } else { out.append(next); i += 2 }
+                        if (code != null) {
+                            out.append(code.toChar())
+                            i += 6
+                        } else {
+                            out.append(next)
+                            i += 2
+                        }
                     }
-                    else -> { out.append(next); i += 2 }
+                    else -> {
+                        out.append(next)
+                        i += 2
+                    }
                 }
-            } else { out.append(c); i++ }
+            } else {
+                out.append(c)
+                i++
+            }
         }
         return out.toString()
     }

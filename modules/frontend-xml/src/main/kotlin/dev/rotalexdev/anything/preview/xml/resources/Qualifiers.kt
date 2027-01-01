@@ -41,15 +41,20 @@ public object Densities {
     public const val XXHDPI: Int = 480
     public const val XXXHDPI: Int = 640
     public val BUCKETS: Map<String, Int> = mapOf(
-        "ldpi" to LDPI, "mdpi" to MDPI, "tvdpi" to TVDPI, "hdpi" to HDPI,
-        "xhdpi" to XHDPI, "xxhdpi" to XXHDPI, "xxxhdpi" to XXXHDPI,
+        "ldpi" to LDPI,
+        "mdpi" to MDPI,
+        "tvdpi" to TVDPI,
+        "hdpi" to HDPI,
+        "xhdpi" to XHDPI,
+        "xxhdpi" to XXHDPI,
+        "xxxhdpi" to XXXHDPI,
     )
     public fun nameOf(dpi: Int): String = BUCKETS.entries.firstOrNull { it.value == dpi }?.key ?: "${dpi}dpi"
 }
 
 /** The preview device a resource set is resolved against. */
 public data class DeviceConfig(
-    public val locale: String = "en",               // BCP-47-ish: "es", "es-419", "en-US"
+    public val locale: String = "en", // BCP-47-ish: "es", "es-419", "en-US"
     public val layoutDirection: LayoutDirection = LayoutDirection.LTR,
     public val smallestWidthDp: Int = 360,
     public val widthDp: Int = 360,
@@ -76,11 +81,16 @@ public data class DeviceConfig(
         public val PHONE: DeviceConfig = DeviceConfig()
         public val PHONE_DARK: DeviceConfig = DeviceConfig(nightMode = NightMode.NIGHT)
         public val TABLET: DeviceConfig = DeviceConfig(
-            smallestWidthDp = 800, widthDp = 800, heightDp = 1280,
-            screenSize = ScreenSize.XLARGE, densityDpi = Densities.XHDPI,
+            smallestWidthDp = 800,
+            widthDp = 800,
+            heightDp = 1280,
+            screenSize = ScreenSize.XLARGE,
+            densityDpi = Densities.XHDPI,
         )
         public val PHONE_LAND: DeviceConfig = DeviceConfig(
-            orientation = Orientation.LAND, widthDp = 640, heightDp = 360,
+            orientation = Orientation.LAND,
+            widthDp = 640,
+            heightDp = 360,
         )
     }
 }
@@ -89,7 +99,7 @@ public data class DeviceConfig(
 public data class QualifierSet(
     public val mcc: Int? = null,
     public val mnc: Int? = null,
-    public val locale: String? = null,               // normalized "es", "es-419"
+    public val locale: String? = null, // normalized "es", "es-419"
     public val layoutDirection: LayoutDirection? = null,
     public val smallestWidthDp: Int? = null,
     public val widthDp: Int? = null,
@@ -103,7 +113,7 @@ public data class QualifierSet(
     public val uiMode: UiMode? = null,
     public val nightMode: NightMode? = null,
     public val densityDpi: Int? = null,
-    public val noDensity: Boolean = false,           // nodpi / anydpi
+    public val noDensity: Boolean = false, // nodpi / anydpi
     public val touchscreen: Touchscreen? = null,
     public val keyboard: Keyboard? = null,
     public val navMethod: NavMethod? = null,
@@ -162,8 +172,10 @@ public data class QualifierSet(
             val (_, set) = parseDirectory(dirName)
             val diags = set.unknown.map {
                 ResDiagnostic(
-                    ResSeverity.WARNING, ResCodes.INVALID_QUALIFIER,
-                    "unknown qualifier '$it' in directory '$dirName'; variant kept but never preferred", span,
+                    ResSeverity.WARNING,
+                    ResCodes.INVALID_QUALIFIER,
+                    "unknown qualifier '$it' in directory '$dirName'; variant kept but never preferred",
+                    span,
                 )
             }
             return set to diags
@@ -181,15 +193,28 @@ public data class QualifierSet(
                 val v = Regex("""v(\d+)""").matchEntire(t)
                 val dpi = Regex("""(\d+)dpi""").matchEntire(t)
                 q = when {
-                    t.startsWith("mcc") -> q.copy(mcc = t.drop(3).toIntOrNull() ?: run { unknown += t; null })
-                    t.startsWith("mnc") -> q.copy(mnc = t.drop(3).toIntOrNull() ?: run { unknown += t; null })
+                    t.startsWith("mcc") -> q.copy(
+                        mcc = t.drop(3).toIntOrNull() ?: run {
+                            unknown += t
+                            null
+                        },
+                    )
+                    t.startsWith("mnc") -> q.copy(
+                        mnc = t.drop(3).toIntOrNull() ?: run {
+                            unknown += t
+                            null
+                        },
+                    )
                     t.startsWith("b+") -> q.copy(locale = t.drop(2).replace('+', '-').lowercase())
                     // Legacy locale: 2-3 letter language, optionally followed by rXX region token.
                     t.matches(Regex("""[a-z]{2,3}""")) && q.locale == null -> {
                         val next = tokens.getOrNull(i + 1)
                         if (next != null && next.matches(Regex("""r([A-Z]{2}|[0-9]{3})|\d{3}"""))) {
-                            i++; q.copy(locale = "$t-${next.removePrefix("r")}".lowercase())
-                        } else q.copy(locale = t)
+                            i++
+                            q.copy(locale = "$t-${next.removePrefix("r")}".lowercase())
+                        } else {
+                            q.copy(locale = t)
+                        }
                     }
                     t == "ldrtl" -> q.copy(layoutDirection = LayoutDirection.RTL)
                     t == "ldltr" -> q.copy(layoutDirection = LayoutDirection.LTR)
@@ -232,7 +257,10 @@ public data class QualifierSet(
                     t == "trackball" -> q.copy(navMethod = NavMethod.TRACKBALL)
                     t == "wheel" -> q.copy(navMethod = NavMethod.WHEEL)
                     v != null -> q.copy(apiLevel = v.groupValues[1].toInt())
-                    else -> { unknown += t; q }
+                    else -> {
+                        unknown += t
+                        q
+                    }
                 }
                 i++
             }
@@ -299,7 +327,8 @@ public object BestMatch {
         var alive = candidates.filter { !contradicts(qualifiers(it), device) }
         steps += MatchStep(
             "contradiction",
-            candidates.filter { it !in alive }.map(label), alive.size,
+            candidates.filter { it !in alive }.map(label),
+            alive.size,
         )
         for ((rule, narrow) in precedenceRules<T>(device)) {
             if (alive.size <= 1) break
@@ -325,14 +354,17 @@ public object BestMatch {
      * Precedence-ordered narrowing rules. Each rule: if any survivor specifies
      * the kind, drop survivors that do not, then keep the best specified value.
      */
-    private fun <T> precedenceRules(device: DeviceConfig): List<Pair<String, (List<T>, (T) -> QualifierSet) -> List<T>>> {
+    private fun <T> precedenceRules(
+        device: DeviceConfig,
+    ): List<Pair<String, (List<T>, (T) -> QualifierSet) -> List<T>>> {
         fun <V : Comparable<V>> best(
             get: (QualifierSet) -> V?,
             pickBest: (List<V>) -> V,
         ): (List<T>, (T) -> QualifierSet) -> List<T> = { alive, q ->
             val specified = alive.filter { get(q(it)) != null }
-            if (specified.isEmpty()) alive
-            else {
+            if (specified.isEmpty()) {
+                alive
+            } else {
                 val bestValue = pickBest(specified.mapNotNull { get(q(it)) })
                 specified.filter { get(q(it)) == bestValue }
             }
@@ -362,7 +394,9 @@ public object BestMatch {
             // looks better than scale up). nodpi counts as exact.
             "density" to { alive: List<T>, q: (T) -> QualifierSet ->
                 val specified = alive.filter { q(it).densityDpi != null || q(it).noDensity }
-                if (specified.isEmpty()) alive else {
+                if (specified.isEmpty()) {
+                    alive
+                } else {
                     fun distance(t: T): Pair<Int, Int> {
                         val qs = q(t)
                         if (qs.noDensity) return 0 to 0

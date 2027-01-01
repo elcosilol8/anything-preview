@@ -9,17 +9,34 @@ package dev.rotalexdev.anything.preview.xml.resources
  */
 
 public enum class ResType(public val dirName: String) {
-    STRING("string"), COLOR("color"), DIMEN("dimen"), BOOL("bool"),
-    INTEGER("integer"), FRACTION("fraction"), STYLE("style"), ATTR("attr"),
-    DRAWABLE("drawable"), MIPMAP("mipmap"), LAYOUT("layout"), MENU("menu"),
-    ID("id"), ARRAY("array"), PLURALS("plurals"), RAW("raw"), XML("xml"),
-    FONT("font"), ANIM("anim"), ANIMATOR("animator"), TRANSITION("transition"),
-    NAVIGATION("navigation"), INTERPOLATOR("interpolator"), UNKNOWN("unknown"),
+    STRING("string"),
+    COLOR("color"),
+    DIMEN("dimen"),
+    BOOL("bool"),
+    INTEGER("integer"),
+    FRACTION("fraction"),
+    STYLE("style"),
+    ATTR("attr"),
+    DRAWABLE("drawable"),
+    MIPMAP("mipmap"),
+    LAYOUT("layout"),
+    MENU("menu"),
+    ID("id"),
+    ARRAY("array"),
+    PLURALS("plurals"),
+    RAW("raw"),
+    XML("xml"),
+    FONT("font"),
+    ANIM("anim"),
+    ANIMATOR("animator"),
+    TRANSITION("transition"),
+    NAVIGATION("navigation"),
+    INTERPOLATOR("interpolator"),
+    UNKNOWN("unknown"),
     ;
 
     public companion object {
-        public fun fromName(name: String): ResType =
-            entries.firstOrNull { it.dirName == name.lowercase() } ?: UNKNOWN
+        public fun fromName(name: String): ResType = entries.firstOrNull { it.dirName == name.lowercase() } ?: UNKNOWN
     }
 }
 
@@ -31,9 +48,9 @@ public data class ResourceKey(public val type: ResType, public val name: String)
 public data class ResRef(
     public val type: ResType,
     public val name: String,
-    public val create: Boolean = false,        // @+id/...
-    public val platform: Boolean = false,      // @android:...
-    public val themeAttr: Boolean = false,     // ?attr/... or ?name
+    public val create: Boolean = false, // @+id/...
+    public val platform: Boolean = false, // @android:...
+    public val themeAttr: Boolean = false, // ?attr/... or ?name
     public val raw: String,
 ) {
     public val key: ResourceKey get() = ResourceKey(type, name)
@@ -50,8 +67,11 @@ public data class ResRef(
             if (sigil == "?") return ResRef(ResType.ATTR, name, themeAttr = true, raw = value)
             if (typeName.isEmpty()) return null
             return ResRef(
-                type = ResType.fromName(typeName), name = name,
-                create = plus == "+", platform = platform == "android", raw = value,
+                type = ResType.fromName(typeName),
+                name = name,
+                create = plus == "+",
+                platform = platform == "android",
+                raw = value,
             )
         }
 
@@ -72,11 +92,7 @@ public data class AttrDef(
 
 public data class StyleItem(public val attrName: String, public val rawValue: String, public val span: ResSpan? = null)
 
-public data class StyleValue(
-    public val name: String,
-    public val parent: String?,
-    public val items: List<StyleItem>,
-) {
+public data class StyleValue(public val name: String, public val parent: String?, public val items: List<StyleItem>) {
     /** Explicit parent, else Android's implicit dotted-prefix parent (`A.B` -> `A`). */
     public val effectiveParent: String?
         get() = parent ?: name.substringBeforeLast('.', "").takeIf { it.isNotEmpty() && it != name }
@@ -94,8 +110,10 @@ public sealed interface ResValue {
     public data class Plurals(public val items: List<PluralItem>) : ResValue
     public data class Attr(public val def: AttrDef) : ResValue
     public data class Styleable(public val attrNames: List<String>) : ResValue
+
     /** File-based resource (layout/drawable/menu/…): [path] plus parsed XML when available. */
     public data class FileRes(public val path: String, public val xml: XmlDocument?) : ResValue
+
     /** Declared id (`@+id/x` or `<item type="id">`); value is the allocated id after linking. */
     public data class Id(public val allocated: Int = 0) : ResValue
 }
@@ -112,7 +130,8 @@ public data class ResourceEntry(
     public val translatable: Boolean = true,
 ) {
     public val variantLabel: String
-        get() = "${key.type.dirName}${qualifiers.suffix().let { if (it.isEmpty()) "" else "-$it" }}/${key.name} ($origin)"
+        get() = "${key.type.dirName}" +
+            "${qualifiers.suffix().let { if (it.isEmpty()) "" else "-$it" }}/${key.name} ($origin)"
 }
 
 /**
@@ -122,16 +141,9 @@ public data class ResourceEntry(
  * AAPT2; across priorities the higher one shadows and the loser is reported
  * as info so the IDE can show "overridden by app".
  */
-public data class SourceSet(
-    public val name: String,
-    public val priority: Int,
-    public val entries: List<ResourceEntry>,
-)
+public data class SourceSet(public val name: String, public val priority: Int, public val entries: List<ResourceEntry>)
 
-public data class LinkResult(
-    public val table: LinkedResources,
-    public val diagnostics: List<ResDiagnostic>,
-)
+public data class LinkResult(public val table: LinkedResources, public val diagnostics: List<ResDiagnostic>)
 
 /**
  * The linked table: every variant of every key, ids allocated, ready for
@@ -146,8 +158,7 @@ public class LinkedResources internal constructor(
     public val keys: Set<ResourceKey> get() = variants.keys
     public fun variantsOf(key: ResourceKey): List<ResourceEntry> = variants[key].orEmpty()
     public fun contains(key: ResourceKey): Boolean = variants.containsKey(key)
-    public fun namesOf(type: ResType): List<String> =
-        variants.keys.filter { it.type == type }.map { it.name }.sorted()
+    public fun namesOf(type: ResType): List<String> = variants.keys.filter { it.type == type }.map { it.name }.sorted()
 
     /** Best-match entry for [device]; null when missing or every variant contradicts. */
     public fun lookup(key: ResourceKey, device: DeviceConfig): ResourceEntry? =

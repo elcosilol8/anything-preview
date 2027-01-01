@@ -61,11 +61,7 @@ public class IncrementalRenderer(
         require(maxPaintCacheEntries > 0) { "maxPaintCacheEntries must be > 0" }
     }
 
-    private data class PaintKey(
-        val subtree: SubtreeHash,
-        val bounds: Bounds,
-        val fingerprint: String,
-    )
+    private data class PaintKey(val subtree: SubtreeHash, val bounds: Bounds, val fingerprint: String)
 
     private val paintCache = LinkedHashMap<PaintKey, List<PaintCommand>>(256, 0.75f, true)
     private val layoutEngines = HashMap<RenderMode, IncrementalLayoutEngine>()
@@ -86,21 +82,16 @@ public class IncrementalRenderer(
     public val paintCacheSize: Int get() = paintCache.size
 
     /** Layout engine for [mode]; one per mode so measurers never mix. */
-    public fun layoutEngine(mode: RenderMode): IncrementalLayoutEngine =
-        layoutEngines.getOrPut(mode) {
-            IncrementalLayoutEngine(
-                registry = registry,
-                textMeasurer = ModeRenderOptions.of(mode).textMeasurer,
-                registryVersion = paintersVersion,
-                hasher = hasher,
-            )
-        }
+    public fun layoutEngine(mode: RenderMode): IncrementalLayoutEngine = layoutEngines.getOrPut(mode) {
+        IncrementalLayoutEngine(
+            registry = registry,
+            textMeasurer = ModeRenderOptions.of(mode).textMeasurer,
+            registryVersion = paintersVersion,
+            hasher = hasher,
+        )
+    }
 
-    public fun render(
-        root: UiNode,
-        viewport: Viewport,
-        mode: RenderMode = RenderMode.FAITHFUL,
-    ): RenderResult {
+    public fun render(root: UiNode, viewport: Viewport, mode: RenderMode = RenderMode.FAITHFUL): RenderResult {
         val options = ModeRenderOptions.of(mode)
         val placed = layoutEngine(mode).layout(root, viewport)
         val boundsById = placed.boundsById()
@@ -175,11 +166,7 @@ public class IncrementalRenderer(
         }
     }
 
-    private fun paintNodeContent(
-        builder: DisplayListBuilder,
-        placed: PlacedNode,
-        options: ModeRenderOptions,
-    ) {
+    private fun paintNodeContent(builder: DisplayListBuilder, placed: PlacedNode, options: ModeRenderOptions) {
         val node = placed.node
         val bounds = placed.bounds
         val corner = node.style.cornerRadius ?: defaultCorner(node)
@@ -212,30 +199,29 @@ public class IncrementalRenderer(
     }
 
     /** Fast mode: image commands become labeled placeholders, recursively. */
-    private fun placeholderImages(commands: List<PaintCommand>): List<PaintCommand> =
-        commands.flatMap { command ->
-            when (command) {
-                is PaintCommand.Image -> listOf(
-                    PaintCommand.RoundRect(
-                        bounds = command.bounds,
-                        cornerRadius = command.cornerRadius,
-                        fill = theme.track.multipliedAlpha(0.5),
-                        stroke = Stroke(theme.outline, 1.0),
-                        nodeId = command.nodeId,
-                    ),
-                    PaintCommand.Text(
-                        text = "image",
-                        bounds = command.bounds,
-                        paint = TextPaint(color = theme.muted, fontSize = 11.0, align = TextAlign.Center),
-                        nodeId = command.nodeId,
-                    ),
-                )
-                is PaintCommand.Clip -> listOf(command.copy(commands = placeholderImages(command.commands)))
-                is PaintCommand.Transform -> listOf(command.copy(commands = placeholderImages(command.commands)))
-                is PaintCommand.Group -> listOf(command.copy(commands = placeholderImages(command.commands)))
-                else -> listOf(command)
-            }
+    private fun placeholderImages(commands: List<PaintCommand>): List<PaintCommand> = commands.flatMap { command ->
+        when (command) {
+            is PaintCommand.Image -> listOf(
+                PaintCommand.RoundRect(
+                    bounds = command.bounds,
+                    cornerRadius = command.cornerRadius,
+                    fill = theme.track.multipliedAlpha(0.5),
+                    stroke = Stroke(theme.outline, 1.0),
+                    nodeId = command.nodeId,
+                ),
+                PaintCommand.Text(
+                    text = "image",
+                    bounds = command.bounds,
+                    paint = TextPaint(color = theme.muted, fontSize = 11.0, align = TextAlign.Center),
+                    nodeId = command.nodeId,
+                ),
+            )
+            is PaintCommand.Clip -> listOf(command.copy(commands = placeholderImages(command.commands)))
+            is PaintCommand.Transform -> listOf(command.copy(commands = placeholderImages(command.commands)))
+            is PaintCommand.Group -> listOf(command.copy(commands = placeholderImages(command.commands)))
+            else -> listOf(command)
         }
+    }
 
     private fun paintChrome(
         builder: DisplayListBuilder,

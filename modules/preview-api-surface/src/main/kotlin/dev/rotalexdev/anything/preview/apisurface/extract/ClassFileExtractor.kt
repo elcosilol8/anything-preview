@@ -41,16 +41,10 @@ public object ClassFileExtractor {
         public val error: String? = null,
     )
 
-    public fun extract(
-        bytes: ByteArray,
-        path: String,
-        originKind: OriginKind = OriginKind.CLASS_FILE,
-    ): Result {
-        return try {
-            Reader(bytes).read(path, originKind)
-        } catch (e: Exception) {
-            Result(emptyList(), false, "class file $path: ${e.message ?: e.javaClass.simpleName}")
-        }
+    public fun extract(bytes: ByteArray, path: String, originKind: OriginKind = OriginKind.CLASS_FILE): Result = try {
+        Reader(bytes).read(path, originKind)
+    } catch (e: Exception) {
+        Result(emptyList(), false, "class file $path: ${e.message ?: e.javaClass.simpleName}")
     }
 
     private class Reader(private val bytes: ByteArray) {
@@ -62,11 +56,14 @@ public object ClassFileExtractor {
         private fun u2(): Int = (u1() shl 8) or u1()
         private fun u4(): Long =
             (u1().toLong() shl 24) or (u1().toLong() shl 16) or (u1().toLong() shl 8) or u1().toLong()
-        private fun skip(count: Int) { pos += count }
+        private fun skip(count: Int) {
+            pos += count
+        }
 
         fun read(path: String, originKind: OriginKind): Result {
             require(u4() == 0xCAFEBABEL) { "bad magic" }
-            u2(); u2() // minor, major
+            u2()
+            u2() // minor, major
             readConstantPool()
             val access = u2()
             val thisClass = className(u2())
@@ -78,7 +75,9 @@ public object ClassFileExtractor {
             val isInner = '$' in thisClass.substringAfterLast('.')
             val owner = if (isInner) {
                 thisClass.substringBeforeLast('$').replace('$', '.')
-            } else ""
+            } else {
+                ""
+            }
             val kind = when {
                 access and ACC_ANNOTATION != 0 -> DeclKind.ANNOTATION_CLASS
                 access and ACC_ENUM != 0 -> DeclKind.ENUM
@@ -127,10 +126,19 @@ public object ClassFileExtractor {
                     }
                     7 -> classNameIndex[i] = u2() // Class
                     8, 16, 19, 20 -> u2() // String, MethodType, Module, Package
-                    15 -> { u1(); u2() } // MethodHandle
+                    15 -> {
+                        u1()
+                        u2()
+                    } // MethodHandle
                     3, 4 -> skip(4) // Integer, Float
-                    5, 6 -> { skip(8); i++ } // Long, Double: two slots
-                    9, 10, 11, 12, 17, 18 -> { u2(); u2() } // refs, NameAndType, Dynamic, InvokeDynamic
+                    5, 6 -> {
+                        skip(8)
+                        i++
+                    } // Long, Double: two slots
+                    9, 10, 11, 12, 17, 18 -> {
+                        u2()
+                        u2()
+                    } // refs, NameAndType, Dynamic, InvokeDynamic
                     else -> throw IllegalArgumentException("unknown constant pool tag $tag at $i")
                 }
                 i++
@@ -230,15 +238,17 @@ public object ClassFileExtractor {
             return ApiAnnotation(name, args.joinToString(", "))
         }
 
-        private fun readElementValue(): String {
-            return when (val tag = u1().toChar()) {
-                'B', 'C', 'D', 'F', 'I', 'J', 'S', 'Z', 's' -> utf8[u2()] ?: ""
-                'e' -> { val type = utf8[u2()] ?: ""; val const = utf8[u2()] ?: ""; "$type.$const" }
-                'c' -> utf8[u2()] ?: ""
-                '@' -> readAnnotation().let { "@${it.name}(${it.arguments})" }
-                '[' -> List(u2()) { readElementValue() }.joinToString(", ", "[", "]")
-                else -> throw IllegalArgumentException("unknown element value tag $tag")
+        private fun readElementValue(): String = when (val tag = u1().toChar()) {
+            'B', 'C', 'D', 'F', 'I', 'J', 'S', 'Z', 's' -> utf8[u2()] ?: ""
+            'e' -> {
+                val type = utf8[u2()] ?: ""
+                val const = utf8[u2()] ?: ""
+                "$type.$const"
             }
+            'c' -> utf8[u2()] ?: ""
+            '@' -> readAnnotation().let { "@${it.name}(${it.arguments})" }
+            '[' -> List(u2()) { readElementValue() }.joinToString(", ", "[", "]")
+            else -> throw IllegalArgumentException("unknown element value tag $tag")
         }
     }
 
@@ -269,11 +279,20 @@ public object ClassFileExtractor {
     public fun parseFieldDescriptor(descriptor: String, from: Int = 0): Pair<ApiType, Int> {
         var i = from
         var arrayDims = 0
-        while (i < descriptor.length && descriptor[i] == '[') { arrayDims++; i++ }
+        while (i < descriptor.length && descriptor[i] == '[') {
+            arrayDims++
+            i++
+        }
         if (i >= descriptor.length) return ApiType.UNKNOWN to i
         val base = when (descriptor[i]) {
-            'B' -> "Byte"; 'C' -> "Char"; 'D' -> "Double"; 'F' -> "Float"
-            'I' -> "Int"; 'J' -> "Long"; 'S' -> "Short"; 'Z' -> "Boolean"
+            'B' -> "Byte";
+            'C' -> "Char";
+            'D' -> "Double";
+            'F' -> "Float"
+            'I' -> "Int";
+            'J' -> "Long";
+            'S' -> "Short";
+            'Z' -> "Boolean"
             'V' -> "Unit"
             'L' -> {
                 val end = descriptor.indexOf(';', i)
@@ -301,7 +320,9 @@ public object ClassFileExtractor {
         }
         val returnType = if (i + 1 < descriptor.length) {
             parseFieldDescriptor(descriptor, i + 1).first
-        } else ApiType.UNIT
+        } else {
+            ApiType.UNIT
+        }
         return params to returnType
     }
 

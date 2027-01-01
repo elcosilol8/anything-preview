@@ -6,7 +6,7 @@ import dev.rotalexdev.anything.preview.unified.coverage.measure.PaparazziBridge
 import dev.rotalexdev.anything.preview.unified.coverage.measure.RoborazziBridge
 import java.util.ServiceLoader
 
-/**
+/*
  * Own SPI for real oracle bridges (Paparazzi / Roborazzi), decision 1A.
  *
  * Why an own SPI instead of a compile dependency: at the time this lane
@@ -33,6 +33,7 @@ import java.util.ServiceLoader
 public enum class OracleBridgeLibrary {
     PAPARAZZI,
     ROBORAZZI,
+
     /** Test double / pipeline plumbing. Never an external oracle. */
     FAKE,
 }
@@ -229,14 +230,13 @@ public object ReflectiveOracleBridgeLoader {
  * A provider crash degrades to [OracleRenderResult.Failed]; it never
  * propagates into the scoring pipeline.
  */
-private fun OracleBridgeProvider.renderSafely(request: OracleRenderRequest): OracleRenderResult =
-    try {
-        render(request)
-    } catch (error: Throwable) {
-        OracleRenderResult.Failed(
-            "oracle bridge '${descriptor.oracleId}' crashed on '${request.caseId}': ${error.message}",
-        )
-    }
+private fun OracleBridgeProvider.renderSafely(request: OracleRenderRequest): OracleRenderResult = try {
+    render(request)
+} catch (error: Throwable) {
+    OracleRenderResult.Failed(
+        "oracle bridge '${descriptor.oracleId}' crashed on '${request.caseId}': ${error.message}",
+    )
+}
 
 /** This provider as the bridge `PaparazziOracleAdapter` accepts. */
 public fun OracleBridgeProvider.asPaparazziBridge(): PaparazziBridge =

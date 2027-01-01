@@ -46,7 +46,9 @@ public object PreviewDiscovery {
 
         for (function in program.functions) {
             val annotations = expandAnnotations(
-                function.annotations, metaAnnotations, visited = emptySet(),
+                function.annotations,
+                metaAnnotations,
+                visited = emptySet(),
             )
             if (annotations.isEmpty()) continue
             if ("private" in function.modifiers) {
@@ -59,7 +61,9 @@ public object PreviewDiscovery {
                 )
             }
             val parameterVariants = parameterVariants(
-                function, providerClasses, diagnostics,
+                function,
+                providerClasses,
+                diagnostics,
             )
             for (annotation in annotations) {
                 for (values in parameterVariants) {

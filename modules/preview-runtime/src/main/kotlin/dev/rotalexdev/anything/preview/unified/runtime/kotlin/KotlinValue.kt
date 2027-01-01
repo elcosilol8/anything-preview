@@ -60,10 +60,8 @@ public sealed interface KValue {
         override fun toString(): String = display()
     }
 
-    public class KMap(
-        public val entries: LinkedHashMap<KValue, KValue>,
-        public val mutable: Boolean = false,
-    ) : KValue {
+    public class KMap(public val entries: LinkedHashMap<KValue, KValue>, public val mutable: Boolean = false) :
+        KValue {
         override val typeName: String get() = if (mutable) "MutableMap" else "Map"
         override fun equals(other: Any?): Boolean = other is KMap && entries == other.entries
         override fun hashCode(): Int = entries.hashCode()
@@ -74,11 +72,8 @@ public sealed interface KValue {
         override val typeName: String get() = "Pair"
     }
 
-    public data class KRange(
-        public val start: Long,
-        public val endInclusive: Long,
-        public val step: Long = 1L,
-    ) : KValue {
+    public data class KRange(public val start: Long, public val endInclusive: Long, public val step: Long = 1L) :
+        KValue {
         override val typeName: String get() = "IntRange"
 
         public fun toLongList(limit: Int = 1_000_000): List<Long> {
@@ -103,9 +98,11 @@ public sealed interface KValue {
             return out
         }
 
-        public fun contains(value: Long): Boolean =
-            if (step > 0) value in start..endInclusive && (value - start) % step == 0L
-            else value in endInclusive..start && (start - value) % (-step) == 0L
+        public fun contains(value: Long): Boolean = if (step > 0) {
+            value in start..endInclusive && (value - start) % step == 0L
+        } else {
+            value in endInclusive..start && (start - value) % (-step) == 0L
+        }
 
         public val isEmpty: Boolean
             get() = if (step > 0) start > endInclusive else start < endInclusive
@@ -181,19 +178,14 @@ public sealed interface KValue {
 }
 
 /** Evaluation failure in interpreted source; carries a 1-based position when known. */
-public open class KEvalException(
-    message: String,
-    public val line: Int = 0,
-    public val column: Int = 0,
-) : RuntimeException(
-    if (line > 0) "$message (at $line:$column)" else message,
-)
+public open class KEvalException(message: String, public val line: Int = 0, public val column: Int = 0) :
+    RuntimeException(
+        if (line > 0) "$message (at $line:$column)" else message,
+    )
 
-public class KParseException(message: String, line: Int, column: Int) :
-    KEvalException(message, line, column)
+public class KParseException(message: String, line: Int, column: Int) : KEvalException(message, line, column)
 
-public class KBudgetException(public val limit: Long) :
-    KEvalException("interpreter step budget exceeded ($limit)")
+public class KBudgetException(public val limit: Long) : KEvalException("interpreter step budget exceeded ($limit)")
 
 /** Deterministic display, matching Kotlin `toString` for the modelled types. */
 public fun KValue.display(): String = when (this) {

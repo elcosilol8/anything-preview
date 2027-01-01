@@ -78,31 +78,50 @@ public object KotlinSourceExtractor {
             return Deprecation(firstStringLiteral(args), replace, level)
         }
         fun clearPending() {
-            pendingAnnotations = ArrayList(); pendingModifiers = LinkedHashSet(); pendingDoc = ""
+            pendingAnnotations = ArrayList()
+            pendingModifiers = LinkedHashSet()
+            pendingDoc = ""
         }
 
         while (i < n) {
             val c = masked[i]
             when {
-                c == '{' -> { depth++; i++ }
+                c == '{' -> {
+                    depth++
+                    i++
+                }
                 c == '}' -> {
                     depth--
                     while (scopes.isNotEmpty() && scopes.last().bodyDepth > depth) scopes.removeLast()
-                    clearPending(); i++
+                    clearPending()
+                    i++
                 }
                 c == '@' -> {
                     if (pendingDoc.isEmpty()) pendingDoc = docBefore(source, i)
                     val ann = readAnnotation(source, masked, i)
-                    if (ann != null) { pendingAnnotations += ann.first; i = ann.second } else i++
+                    if (ann != null) {
+                        pendingAnnotations += ann.first
+                        i = ann.second
+                    } else {
+                        i++
+                    }
                 }
                 c.isLetter() || c == '_' || c == '`' -> {
                     val wordEnd = readIdent(masked, i)
                     val word = masked.substring(i, wordEnd).trim('`')
-                    if (pendingDoc.isEmpty() && (word in MODIFIERS || word in setOf("class","interface","object","enum","fun","val","var","typealias"))) {
+                    if (pendingDoc.isEmpty() &&
+                        (
+                            word in MODIFIERS ||
+                                word in setOf("class", "interface", "object", "enum", "fun", "val", "var", "typealias")
+                            )
+                    ) {
                         pendingDoc = docBefore(source, i)
                     }
                     when {
-                        word in MODIFIERS -> { pendingModifiers += word; i = wordEnd }
+                        word in MODIFIERS -> {
+                            pendingModifiers += word
+                            i = wordEnd
+                        }
                         word == "class" || word == "interface" || word == "object" ||
                             (word == "enum") -> {
                             val parsed = parseType(
@@ -110,7 +129,10 @@ public object KotlinSourceExtractor {
                                 pendingAnnotations, pendingModifiers, visibility(),
                                 deprecation(), pendingDoc, ::origin,
                             )
-                            if (parsed == null) { i = wordEnd; clearPending() } else {
+                            if (parsed == null) {
+                                i = wordEnd
+                                clearPending()
+                            } else {
                                 out += parsed.decl
                                 i = parsed.next
                                 clearPending()
@@ -133,7 +155,12 @@ public object KotlinSourceExtractor {
                                 pendingAnnotations, pendingModifiers, visibility(),
                                 deprecation(), pendingDoc, ::origin,
                             )
-                            if (parsed == null) { i = wordEnd } else { out += parsed.decl; i = parsed.next }
+                            if (parsed == null) {
+                                i = wordEnd
+                            } else {
+                                out += parsed.decl
+                                i = parsed.next
+                            }
                             clearPending()
                         }
                         word == "val" || word == "var" -> {
@@ -142,7 +169,12 @@ public object KotlinSourceExtractor {
                                 pendingAnnotations, pendingModifiers, visibility(),
                                 deprecation(), pendingDoc, ::origin,
                             )
-                            if (parsed == null) { i = wordEnd } else { out += parsed.decl; i = parsed.next }
+                            if (parsed == null) {
+                                i = wordEnd
+                            } else {
+                                out += parsed.decl
+                                i = parsed.next
+                            }
                             clearPending()
                         }
                         word == "typealias" -> {
@@ -150,15 +182,31 @@ public object KotlinSourceExtractor {
                                 source, masked, i, pkg, owner(),
                                 pendingAnnotations, visibility(), deprecation(), ::origin,
                             )
-                            if (parsed == null) { i = wordEnd } else { out += parsed.decl; i = parsed.next }
+                            if (parsed == null) {
+                                i = wordEnd
+                            } else {
+                                out += parsed.decl
+                                i = parsed.next
+                            }
                             clearPending()
                         }
                         word == "constructor" && scopes.isNotEmpty() -> {
                             val parsed = parseSecondaryConstructor(
-                                source, masked, i, owner(),
-                                pendingAnnotations, visibility(), deprecation(), ::origin,
+                                source,
+                                masked,
+                                i,
+                                owner(),
+                                pendingAnnotations,
+                                visibility(),
+                                deprecation(),
+                                ::origin,
                             )
-                            if (parsed == null) { i = wordEnd } else { out += parsed.decl; i = parsed.next }
+                            if (parsed == null) {
+                                i = wordEnd
+                            } else {
+                                out += parsed.decl
+                                i = parsed.next
+                            }
                             clearPending()
                         }
                         word == "init" || word == "get" || word == "set" -> {
@@ -198,7 +246,9 @@ public object KotlinSourceExtractor {
     }
 
     private fun skipWs(text: String, from: Int): Int {
-        var i = from; while (i < text.length && text[i].isWhitespace()) i++; return i
+        var i = from
+        while (i < text.length && text[i].isWhitespace()) i++
+        return i
     }
 
     /** Reads `@Name(args)` / `@use.site:Name(args)`; returns annotation + next index. */
@@ -207,7 +257,8 @@ public object KotlinSourceExtractor {
         // use-site target: @get:JvmName, @file:JvmName
         val firstEnd = readIdent(masked, i)
         if (firstEnd < masked.length && masked[firstEnd] == ':' &&
-            masked.substring(i, firstEnd) in setOf("get", "set", "field", "file", "param", "property", "receiver", "delegate", "setparam")
+            masked.substring(i, firstEnd) in
+            setOf("get", "set", "field", "file", "param", "property", "receiver", "delegate", "setparam")
         ) {
             i = skipWs(masked, firstEnd + 1)
         }
@@ -290,10 +341,16 @@ public object KotlinSourceExtractor {
         }
         var isProperty = false
         for (kw in listOf("val ", "var ")) {
-            if (raw.startsWith(kw)) { isProperty = true; raw = raw.removePrefix(kw).trim() }
+            if (raw.startsWith(kw)) {
+                isProperty = true
+                raw = raw.removePrefix(kw).trim()
+            }
         }
         var isVararg = false
-        if (raw.startsWith("vararg ")) { isVararg = true; raw = raw.removePrefix("vararg ").trim() }
+        if (raw.startsWith("vararg ")) {
+            isVararg = true
+            raw = raw.removePrefix("vararg ").trim()
+        }
         for (kw in listOf("noinline ", "crossinline ")) raw = raw.removePrefix(kw).trim()
         val colon = topLevelIndex(raw, ':')
         if (colon < 0) {
@@ -327,9 +384,18 @@ public object KotlinSourceExtractor {
     }
 
     private fun parseType(
-        source: String, masked: String, at: Int, keyword: String, pkg: String, owner: String,
-        annotations: List<ApiAnnotation>, modifiers: Set<String>, visibility: Visibility,
-        deprecation: Deprecation?, doc: String, origin: (Int) -> Origin,
+        source: String,
+        masked: String,
+        at: Int,
+        keyword: String,
+        pkg: String,
+        owner: String,
+        annotations: List<ApiAnnotation>,
+        modifiers: Set<String>,
+        visibility: Visibility,
+        deprecation: Deprecation?,
+        doc: String,
+        origin: (Int) -> Origin,
     ): Parsed? {
         var i = at
         var kind = when (keyword) {
@@ -365,11 +431,16 @@ public object KotlinSourceExtractor {
             val w = masked.substring(probe, wEnd)
             if (w in setOf("constructor", "public", "private", "protected", "internal")) {
                 probe = skipWs(masked, wEnd)
-            } else break
+            } else {
+                break
+            }
         }
         if (probe < masked.length && masked[probe] == '(') {
             val params = readParams(source, masked, probe)
-            if (params != null) { ctorParams = params.first; i = params.second }
+            if (params != null) {
+                ctorParams = params.first
+                i = params.second
+            }
         }
         // Supertypes after ':' up to body brace / newline-continuation end.
         var supertypes: List<ApiType> = emptyList()
@@ -396,7 +467,8 @@ public object KotlinSourceExtractor {
     }
 
     private fun supertypeListEnd(masked: String, from: Int): Int {
-        var depth = 0; var i = from
+        var depth = 0
+        var i = from
         while (i < masked.length) {
             when (masked[i]) {
                 '<', '(', '[' -> depth++
@@ -408,9 +480,15 @@ public object KotlinSourceExtractor {
                     // declaration keyword ends the list.
                     val wEnd = readIdent(masked, next)
                     val w = masked.substring(next, wEnd)
-                    if (w in setOf("fun", "val", "var", "class", "interface", "object", "typealias", "constructor", "init") ||
+                    if (w in
+                        setOf(
+                            "fun", "val", "var", "class", "interface",
+                            "object", "typealias", "constructor", "init",
+                        ) ||
                         (next < masked.length && masked[next] in "@}")
-                    ) return i
+                    ) {
+                        return i
+                    }
                 }
             }
             i++
@@ -420,7 +498,8 @@ public object KotlinSourceExtractor {
 
     /** Finds the body `{` of a type, or -1 for a bodyless declaration. */
     private fun skipToBodyBrace(masked: String, from: Int): Int {
-        var i = from; var depth = 0
+        var i = from
+        var depth = 0
         while (i < masked.length) {
             when (masked[i]) {
                 '<', '(', '[' -> depth++
@@ -434,7 +513,9 @@ public object KotlinSourceExtractor {
                     val w = masked.substring(next, wEnd)
                     if (w in setOf("fun", "val", "var", "class", "interface", "object", "typealias", "enum") ||
                         w in MODIFIERS || masked[next] == '@' || masked[next] == '}'
-                    ) return -1
+                    ) {
+                        return -1
+                    }
                 }
             }
             i++
@@ -443,8 +524,12 @@ public object KotlinSourceExtractor {
     }
 
     private fun parseEnumEntries(
-        source: String, masked: String, from: Int, enumDecl: ApiDeclaration,
-        origin: (Int) -> Origin, out: MutableList<ApiDeclaration>,
+        source: String,
+        masked: String,
+        from: Int,
+        enumDecl: ApiDeclaration,
+        origin: (Int) -> Origin,
+        out: MutableList<ApiDeclaration>,
     ): Int {
         var i = from
         // Entries are identifiers (optionally with args / anonymous body)
@@ -461,11 +546,15 @@ public object KotlinSourceExtractor {
             }
             val nameEnd = readIdent(masked, i)
             val name = masked.substring(i, nameEnd).trim('`')
-            if (name.isEmpty() || name in MODIFIERS || name in setOf("fun", "val", "var", "class", "object", "constructor", "init", "companion")) {
+            if (name.isEmpty() || name in MODIFIERS ||
+                name in setOf("fun", "val", "var", "class", "object", "constructor", "init", "companion")
+            ) {
                 return i
             }
             out += ApiDeclaration(
-                kind = DeclKind.ENUM_ENTRY, name = name, owner = enumDecl.qualifiedName,
+                kind = DeclKind.ENUM_ENTRY,
+                name = name,
+                owner = enumDecl.qualifiedName,
                 origin = origin(i),
             )
             i = skipWs(masked, nameEnd)
@@ -479,7 +568,10 @@ public object KotlinSourceExtractor {
                 if (close > i) i = close + 1
             }
             i = skipWs(masked, i)
-            if (i < masked.length && masked[i] == ',') { i++; continue }
+            if (i < masked.length && masked[i] == ',') {
+                i++
+                continue
+            }
             if (i < masked.length && masked[i] == ';') return i + 1
             return i
         }
@@ -487,14 +579,35 @@ public object KotlinSourceExtractor {
     }
 
     private fun parseFunction(
-        source: String, masked: String, at: Int, pkg: String, owner: String,
-        annotations: List<ApiAnnotation>, modifiers: Set<String>, visibility: Visibility,
-        deprecation: Deprecation?, doc: String, origin: (Int) -> Origin,
+        source: String,
+        masked: String,
+        at: Int,
+        pkg: String,
+        owner: String,
+        annotations: List<ApiAnnotation>,
+        modifiers: Set<String>,
+        visibility: Visibility,
+        deprecation: Deprecation?,
+        doc: String,
+        origin: (Int) -> Origin,
     ): Parsed? {
         var i = skipWs(masked, readIdent(masked, at)) // past `fun`
         // `fun interface Foo` is a type, not a function.
         if (masked.startsWith("interface", i) && !masked.getOrNull(i + 9).let { it?.isLetterOrDigit() == true }) {
-            return parseType(source, masked, i, "interface", pkg, owner, annotations, modifiers, visibility, deprecation, doc, origin)
+            return parseType(
+                source,
+                masked,
+                i,
+                "interface",
+                pkg,
+                owner,
+                annotations,
+                modifiers,
+                visibility,
+                deprecation,
+                doc,
+                origin,
+            )
         }
         val typeParams = readTypeParams(masked, i)
         val typeParamNames = typeParams?.first ?: emptyList()
@@ -527,7 +640,8 @@ public object KotlinSourceExtractor {
     }
 
     private fun findParamsParen(masked: String, from: Int): Int? {
-        var depth = 0; var i = from
+        var depth = 0
+        var i = from
         while (i < masked.length) {
             when (masked[i]) {
                 '<', '[' -> depth++
@@ -541,7 +655,8 @@ public object KotlinSourceExtractor {
     }
 
     private fun splitReceiver(head: String): Pair<String, String> {
-        var depth = 0; var lastDot = -1
+        var depth = 0
+        var lastDot = -1
         for (i in head.indices) {
             when (head[i]) {
                 '<', '(', '[' -> depth++
@@ -549,12 +664,16 @@ public object KotlinSourceExtractor {
                 '.' -> if (depth == 0) lastDot = i
             }
         }
-        return if (lastDot < 0) "" to head.trim().trim('`')
-        else head.substring(0, lastDot).trim() to head.substring(lastDot + 1).trim().trim('`')
+        return if (lastDot < 0) {
+            "" to head.trim().trim('`')
+        } else {
+            head.substring(0, lastDot).trim() to head.substring(lastDot + 1).trim().trim('`')
+        }
     }
 
     private fun returnTypeEnd(masked: String, from: Int): Int {
-        var depth = 0; var i = from
+        var depth = 0
+        var i = from
         while (i < masked.length) {
             when (masked[i]) {
                 '<', '(', '[' -> depth++
@@ -568,20 +687,33 @@ public object KotlinSourceExtractor {
     }
 
     private fun parseProperty(
-        source: String, masked: String, at: Int, pkg: String, owner: String,
-        annotations: List<ApiAnnotation>, modifiers: Set<String>, visibility: Visibility,
-        deprecation: Deprecation?, doc: String, origin: (Int) -> Origin,
+        source: String,
+        masked: String,
+        at: Int,
+        pkg: String,
+        owner: String,
+        annotations: List<ApiAnnotation>,
+        modifiers: Set<String>,
+        visibility: Visibility,
+        deprecation: Deprecation?,
+        doc: String,
+        origin: (Int) -> Origin,
     ): Parsed? {
         var i = skipWs(masked, readIdent(masked, at))
         val typeParams = readTypeParams(masked, i)
         if (typeParams != null) i = skipWs(masked, typeParams.second)
         // Head up to ':' (typed) or '=' / 'by' / newline (inferred).
-        var depth = 0; var j = i; var colon = -1
+        var depth = 0
+        var j = i
+        var colon = -1
         while (j < masked.length) {
             when (masked[j]) {
                 '<', '(', '[' -> depth++
                 '>', ')', ']' -> if (depth > 0) depth--
-                ':' -> if (depth == 0) { colon = j; break }
+                ':' -> if (depth == 0) {
+                    colon = j
+                    break
+                }
                 '=', '\n', '{', '}' -> if (depth == 0) break
             }
             j++
@@ -611,9 +743,15 @@ public object KotlinSourceExtractor {
     }
 
     private fun parseTypealias(
-        source: String, masked: String, at: Int, pkg: String, owner: String,
-        annotations: List<ApiAnnotation>, visibility: Visibility,
-        deprecation: Deprecation?, origin: (Int) -> Origin,
+        source: String,
+        masked: String,
+        at: Int,
+        pkg: String,
+        owner: String,
+        annotations: List<ApiAnnotation>,
+        visibility: Visibility,
+        deprecation: Deprecation?,
+        origin: (Int) -> Origin,
     ): Parsed? {
         var i = skipWs(masked, readIdent(masked, at))
         val nameEnd = readIdent(masked, i)
@@ -640,16 +778,26 @@ public object KotlinSourceExtractor {
     }
 
     private fun parseSecondaryConstructor(
-        source: String, masked: String, at: Int, owner: String,
-        annotations: List<ApiAnnotation>, visibility: Visibility,
-        deprecation: Deprecation?, origin: (Int) -> Origin,
+        source: String,
+        masked: String,
+        at: Int,
+        owner: String,
+        annotations: List<ApiAnnotation>,
+        visibility: Visibility,
+        deprecation: Deprecation?,
+        origin: (Int) -> Origin,
     ): Parsed? {
         val i = skipWs(masked, readIdent(masked, at))
         val params = readParams(source, masked, i) ?: return null
         val decl = ApiDeclaration(
-            kind = DeclKind.CONSTRUCTOR, name = owner.substringAfterLast('.'),
-            owner = owner, params = params.first, annotations = annotations,
-            visibility = visibility, deprecation = deprecation, origin = origin(at),
+            kind = DeclKind.CONSTRUCTOR,
+            name = owner.substringAfterLast('.'),
+            owner = owner,
+            params = params.first,
+            annotations = annotations,
+            visibility = visibility,
+            deprecation = deprecation,
+            origin = origin(at),
         )
         return Parsed(decl, skipBodyOrLine(masked, params.second))
     }
@@ -692,7 +840,10 @@ public object KotlinSourceExtractor {
                 }
                 c == '\n' -> {
                     val next = skipWs(masked, i + 1)
-                    if (next < masked.length && masked[next] == '{') { i = next; continue }
+                    if (next < masked.length && masked[next] == '{') {
+                        i = next
+                        continue
+                    }
                     // Accessors on following lines belong to the property.
                     val wEnd = readIdent(masked, next)
                     val w = masked.substring(next, wEnd)

@@ -1,6 +1,6 @@
 package dev.rotalexdev.anything.preview.unified.spi
 
-/**
+/*
  * Extracted API-surface model + consumption contract (Jessica, 2026-12-31:
  * "catalogs are a shortcut, badly done").
  *
@@ -106,11 +106,9 @@ public data class ApiSurface(
     public val version: String? = null,
     public val declarations: List<ApiDeclaration> = emptyList(),
 ) {
-    public fun byQualifiedName(name: String): ApiDeclaration? =
-        declarations.firstOrNull { it.qualifiedName == name }
+    public fun byQualifiedName(name: String): ApiDeclaration? = declarations.firstOrNull { it.qualifiedName == name }
 
-    public fun bySimpleName(name: String): List<ApiDeclaration> =
-        declarations.filter { it.simpleName == name }
+    public fun bySimpleName(name: String): List<ApiDeclaration> = declarations.filter { it.simpleName == name }
 
     public fun publicDeclarations(): List<ApiDeclaration> =
         declarations.filter { it.visibility == ApiVisibility.Public }
@@ -184,10 +182,7 @@ public data class DeclarationSupport(
  * The derived support table for one surface: the replacement for every
  * hand-maintained catalog. Coverage is computed from these entries.
  */
-public data class DerivedSupport(
-    public val surface: ApiSurface,
-    public val entries: List<DeclarationSupport>,
-) {
+public data class DerivedSupport(public val surface: ApiSurface, public val entries: List<DeclarationSupport>) {
     public fun of(qualifiedName: String): DeclarationSupport? =
         entries.firstOrNull { it.declaration.qualifiedName == qualifiedName }
 
@@ -207,13 +202,15 @@ public data class DerivedSupport(
 
     /** (Supported + degraded) / total: what at least appears in a preview. */
     public val previewableFraction: Double
-        get() = if (entries.isEmpty()) 0.0
-        else (supported.size + degraded.size).toDouble() / entries.size
+        get() = if (entries.isEmpty()) {
+            0.0
+        } else {
+            (supported.size + degraded.size).toDouble() / entries.size
+        }
 
-    public fun summary(): String =
-        "${surface.libraryId}${surface.version?.let { " $it" } ?: ""}: " +
-            "${supported.size} supported, ${degraded.size} degraded, " +
-            "${unsupported.size} unsupported of ${entries.size} extracted declarations"
+    public fun summary(): String = "${surface.libraryId}${surface.version?.let { " $it" } ?: ""}: " +
+        "${supported.size} supported, ${degraded.size} degraded, " +
+        "${unsupported.size} unsupported of ${entries.size} extracted declarations"
 }
 
 /**
@@ -230,18 +227,17 @@ public interface ApiSurfaceConsumer {
 /** Shared derivation helpers so every frontend classifies types the same way. */
 public object SurfaceDerivation {
     /** Simple name of a written type: `androidx…State<Float>?` → `State`. */
-    public fun simpleTypeName(writtenType: String): String =
-        writtenType.trim()
-            .removeSuffix("?")
-            .substringBefore('<')
-            .substringAfterLast('.')
-            .trim()
+    public fun simpleTypeName(writtenType: String): String = writtenType.trim()
+        .removeSuffix("?")
+        .substringBefore('<')
+        .substringAfterLast('.')
+        .trim()
 
     public fun isNullable(writtenType: String): Boolean = writtenType.trim().endsWith("?")
 
     public fun isFunctionType(writtenType: String): Boolean {
         val t = writtenType.trim().removeSuffix("?")
-        return t.startsWith("(") && "->" in t || t.endsWith("-> Unit") || "->" in t && t.contains('(')
+        return (t.startsWith("(") && "->" in t) || t.endsWith("-> Unit") || ("->" in t && t.contains('('))
     }
 
     /** True when [capabilities] can materialise a parameter of [writtenType]. */
@@ -250,7 +246,7 @@ public object SurfaceDerivation {
         return writtenType.trim() in capabilities.materialisableTypes ||
             simple in capabilities.materialisableTypes ||
             isNullable(writtenType) ||
-            isFunctionType(writtenType) && capabilities.executesContentLambda
+            (isFunctionType(writtenType) && capabilities.executesContentLambda)
     }
 
     /**

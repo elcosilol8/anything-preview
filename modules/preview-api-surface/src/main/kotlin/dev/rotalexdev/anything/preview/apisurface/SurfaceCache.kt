@@ -19,10 +19,7 @@ import java.io.File
  * module ([SurfaceCodec]) — no serialization library dependency for what
  * is a cache, and a corrupt cache file degrades to a re-extract.
  */
-public class SurfaceCache(
-    private val directory: File? = null,
-    private val maxMemoryEntries: Int = 16,
-) {
+public class SurfaceCache(private val directory: File? = null, private val maxMemoryEntries: Int = 16) {
     private val memory = LinkedHashMap<String, ApiSurface>(16, 0.75f, true)
 
     private fun key(hash: String): String = "$hash-v${ApiSurface.EXTRACTOR_VERSION}"
@@ -69,15 +66,14 @@ public class SurfaceCache(
     }
 
     /** Extract-or-load: the one call hosts need. */
-    public fun extractArchiveCached(
-        bytes: ByteArray,
-        name: String,
-        version: String = "",
-    ): ApiSurface {
+    public fun extractArchiveCached(bytes: ByteArray, name: String, version: String = ""): ApiSurface {
         get(bytes)?.let { cached ->
             // Same content: keep the caller's label if it knows more.
-            return if (cached.artifact.name == name && cached.artifact.version == version) cached
-            else cached.copy(artifact = cached.artifact.copy(name = name, version = version))
+            return if (cached.artifact.name == name && cached.artifact.version == version) {
+                cached
+            } else {
+                cached.copy(artifact = cached.artifact.copy(name = name, version = version))
+            }
         }
         val extracted = ArtifactExtractor.extractArchive(bytes, name, version)
         put(extracted)
@@ -213,9 +209,11 @@ public object SurfaceCodec {
                 }
                 "param" -> {
                     currentParams += ApiParam(
-                        name = f[1], type = ApiType(f[2]),
+                        name = f[1],
+                        type = ApiType(f[2]),
                         defaultValue = if (f[3] == "1") f[4] else null,
-                        isVararg = f[5] == "1", isProperty = f[6] == "1",
+                        isVararg = f[5] == "1",
+                        isProperty = f[6] == "1",
                     )
                     lastParamAnnotationsTarget = true
                 }
@@ -223,14 +221,16 @@ public object SurfaceCodec {
                     if (currentParams.isNotEmpty()) {
                         val last = currentParams.removeAt(currentParams.lastIndex)
                         currentParams += last.copy(
-                            annotations = last.annotations + ApiAnnotation(f[1], f.getOrElse(2) { "" }))
+                            annotations = last.annotations + ApiAnnotation(f[1], f.getOrElse(2) { "" }),
+                        )
                     }
                 }
                 "ann" -> currentAnnotations += ApiAnnotation(f[1], f.getOrElse(2) { "" })
                 "attr" -> {
                     flush()
                     attributes += ApiAttribute(
-                        name = f[1], namespace = f[2],
+                        name = f[1],
+                        namespace = f[2],
                         formats = f[3].split(',').filter { it.isNotEmpty() }
                             .map { enumOr(it, AttrFormat.UNKNOWN) }.toSet(),
                         enumValues = f[4].split('\u0001').filter { it.isNotEmpty() },
@@ -259,12 +259,20 @@ public object SurfaceCodec {
         while (i < value.length) {
             if (value[i] == '\\' && i + 1 < value.length) {
                 when (value[i + 1]) {
-                    't' -> sb.append('\t'); 'n' -> sb.append('\n')
-                    'r' -> sb.append('\r'); '\\' -> sb.append('\\')
-                    else -> { sb.append(value[i]); sb.append(value[i + 1]) }
+                    't' -> sb.append('\t');
+                    'n' -> sb.append('\n')
+                    'r' -> sb.append('\r');
+                    '\\' -> sb.append('\\')
+                    else -> {
+                        sb.append(value[i])
+                        sb.append(value[i + 1])
+                    }
                 }
                 i += 2
-            } else { sb.append(value[i]); i++ }
+            } else {
+                sb.append(value[i])
+                i++
+            }
         }
         return sb.toString()
     }

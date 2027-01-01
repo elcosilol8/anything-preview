@@ -20,18 +20,25 @@ private var failures = 0
 
 private fun check(name: String, condition: Boolean) {
     checks++
-    if (!condition) { failures++; println("FAIL: $name") }
+    if (!condition) {
+        failures++
+        println("FAIL: $name")
+    }
 }
 
 private fun <T> checkEq(name: String, expected: T, actual: T) {
     checks++
-    if (expected != actual) { failures++; println("FAIL: $name expected=<$expected> actual=<$actual>") }
+    if (expected != actual) {
+        failures++
+        println("FAIL: $name expected=<$expected> actual=<$actual>")
+    }
 }
 
 private fun linkedApp(): LinkResult = ResourceLinker.linkTrees(
     listOf(
         Triple(
-            "app", 100,
+            "app",
+            100,
             mapOf(
                 "res/values/strings.xml" to """
                     <resources>
@@ -108,8 +115,12 @@ private fun linkedApp(): LinkResult = ResourceLinker.linkTrees(
                 """.trimIndent(),
                 "res/drawable/ic_logo.png" to null,
                 "res/drawable-xxhdpi/ic_logo.png" to null,
-                "res/layout/main.xml" to """<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android" android:layout_width="match_parent" android:layout_height="match_parent" />""",
-                "res/layout-land/main.xml" to """<FrameLayout xmlns:android="http://schemas.android.com/apk/res/android" android:layout_width="match_parent" android:layout_height="match_parent" />""",
+                "res/layout/main.xml" to
+                    """<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android" """ +
+                        """android:layout_width="match_parent" android:layout_height="match_parent" />""",
+                "res/layout-land/main.xml" to
+                    """<FrameLayout xmlns:android="http://schemas.android.com/apk/res/android" """ +
+                        """android:layout_width="match_parent" android:layout_height="match_parent" />""",
                 "res/color/text_color.xml" to """
                     <selector xmlns:android="http://schemas.android.com/apk/res/android">
                         <item android:state_enabled="false" android:color="#FF999999" />
@@ -119,9 +130,12 @@ private fun linkedApp(): LinkResult = ResourceLinker.linkTrees(
             ),
         ),
         Triple(
-            "lib", 10,
+            "lib",
+            10,
             mapOf(
-                "res/values/strings.xml" to """<resources><string name="title">Lib title</string><string name="lib_only">Lib</string></resources>""",
+                "res/values/strings.xml" to
+                    """<resources><string name="title">Lib title</string>""" +
+                        """<string name="lib_only">Lib</string></resources>""",
             ),
         ),
     ),
@@ -151,11 +165,13 @@ private fun qualifierTests() {
     checkEq("locale beats night", "es", BestMatch.pick(candidates, device) { it }?.suffix())
     // Density: closest, tie prefers larger; never contradicts.
     val densities = listOf(
-        QualifierSet.parseSuffix("hdpi"), QualifierSet.parseSuffix("xhdpi"),
+        QualifierSet.parseSuffix("hdpi"),
+        QualifierSet.parseSuffix("xhdpi"),
         QualifierSet.parseSuffix("xxxhdpi"),
     )
     checkEq(
-        "density closest larger on tie", Densities.XHDPI,
+        "density closest larger on tie",
+        Densities.XHDPI,
         BestMatch.pick(densities, DeviceConfig(densityDpi = 280)) { it }?.densityDpi,
     )
     check("density never contradicts", !BestMatch.contradicts(QualifierSet.parseSuffix("ldpi"), DeviceConfig()))
@@ -173,7 +189,8 @@ private fun linkerTests(linked: LinkResult) {
     checkEq("lib-only visible", "Lib", (en.resolve("@string/lib_only").value as TypedValue.Text).value)
     checkEq("escaped string", "It's fine\nnext", (en.resolve("@string/escaped").value as TypedValue.Text).value)
     checkEq(
-        "formatted string", "Hi Ana, 3 new",
+        "formatted string",
+        "Hi Ana, 3 new",
         (en.resolveString("@string/greeting", listOf("Ana", 3)).value as TypedValue.Text).value,
     )
     checkEq("plural one", "1 item", (en.resolvePlural("items", 1).value as TypedValue.Text).value)
@@ -181,7 +198,8 @@ private fun linkerTests(linked: LinkResult) {
     // Night variant + reference chain @color/primary -> @color/brand (night).
     val night = ResourceResolver2(table, DeviceConfig(nightMode = NightMode.NIGHT))
     checkEq(
-        "night color via chain", 0xFF9FA8DA.toInt(),
+        "night color via chain",
+        0xFF9FA8DA.toInt(),
         (night.resolve("@color/primary").value as TypedValue.Color).argb,
     )
     checkEq("chain recorded", listOf("@color/primary", "@color/brand"), night.resolve("@color/primary").chain)
@@ -208,11 +226,13 @@ private fun linkerTests(linked: LinkResult) {
     val theme = ResTheme.fromStyle("Theme.App", table, DeviceConfig())
     val themed = ResourceResolver2(table, DeviceConfig(), theme)
     checkEq(
-        "?attr through theme+style+color chain", 0xFF3F51B5.toInt(),
+        "?attr through theme+style+color chain",
+        0xFF3F51B5.toInt(),
         (themed.resolve("?attr/colorPrimary").value as TypedValue.Color).argb,
     )
     checkEq(
-        "?attr inherited from parent style", 0xFFFFFFFF.toInt(),
+        "?attr inherited from parent style",
+        0xFFFFFFFF.toInt(),
         (themed.resolve("?attr/colorSurface").value as TypedValue.Color).argb,
     )
     // Style flattening: explicit parent and implicit dotted parent.
@@ -224,24 +244,66 @@ private fun linkerTests(linked: LinkResult) {
     check("unresolved string placeholder text", (missing.value as TypedValue.Text).value == "@nope")
     check("unresolved diagnostic", missing.diagnostics.any { it.code == ResCodes.UNRESOLVED_RESOURCE })
     val missingColor = en.resolve("@color/nope", ResType.COLOR)
-    checkEq("unresolved color magenta", ResourceResolver2.PLACEHOLDER_COLOR, (missingColor.value as TypedValue.Color).argb)
+    checkEq(
+        "unresolved color magenta",
+        ResourceResolver2.PLACEHOLDER_COLOR,
+        (missingColor.value as TypedValue.Color).argb,
+    )
     val missingAttr = themed.resolve("?attr/nope")
     check("unresolved ?attr placeholder", missingAttr.value.isPlaceholder)
     check("unresolved ?attr diag", missingAttr.diagnostics.any { it.code == ResCodes.UNRESOLVED_THEME_ATTR })
     checkEq("platform stub", 0xFFFFFFFF.toInt(), (en.resolve("@android:color/white").value as TypedValue.Color).argb)
     // Explain lookup produces a trace.
-    check("explain trace", table.explainLookup(ResourceKey(ResType.COLOR, "brand"), DeviceConfig(nightMode = NightMode.NIGHT)).isNotEmpty())
+    check(
+        "explain trace",
+        table.explainLookup(
+            ResourceKey(ResType.COLOR, "brand"),
+            DeviceConfig(nightMode = NightMode.NIGHT),
+        ).isNotEmpty(),
+    )
     // Duplicate same priority = error.
     val dup = ResourceLinker.link(
         listOf(
-            SourceSet("a", 0, ValuesXml.compileValues("f1", "values", """<resources><string name="x">1</string></resources>""", "a", 0).entries),
-            SourceSet("b", 0, ValuesXml.compileValues("f2", "values", """<resources><string name="x">2</string></resources>""", "b", 0).entries),
+            SourceSet(
+                "a",
+                0,
+                ValuesXml.compileValues(
+                    "f1",
+                    "values",
+                    """<resources><string name="x">1</string></resources>""",
+                    "a",
+                    0,
+                ).entries,
+            ),
+            SourceSet(
+                "b",
+                0,
+                ValuesXml.compileValues(
+                    "f2",
+                    "values",
+                    """<resources><string name="x">2</string></resources>""",
+                    "b",
+                    0,
+                ).entries,
+            ),
         ),
     )
-    check("same-priority duplicate error", dup.diagnostics.any { it.code == ResCodes.DUPLICATE_RESOURCE && it.severity == ResSeverity.ERROR })
+    check(
+        "same-priority duplicate error",
+        dup.diagnostics.any { it.code == ResCodes.DUPLICATE_RESOURCE && it.severity == ResSeverity.ERROR },
+    )
     // Cycle detection.
     val cyclic = ResourceLinker.linkTrees(
-        listOf(Triple("app", 1, mapOf("res/values/c.xml" to """<resources><color name="a">@color/b</color><color name="b">@color/a</color></resources>"""))),
+        listOf(
+            Triple(
+                "app",
+                1,
+                mapOf(
+                    "res/values/c.xml" to
+                        """<resources><color name="a">@color/b</color><color name="b">@color/a</color></resources>""",
+                ),
+            ),
+        ),
     )
     val cycleRes = ResourceResolver2(cyclic.table).resolve("@color/a")
     check("cycle placeholder", cycleRes.value.isPlaceholder || cycleRes.value is TypedValue.Color)
@@ -274,10 +336,16 @@ private fun drawableTests(linked: LinkResult) {
     val vec = ResourceLinker.linkTrees(
         listOf(
             Triple(
-                "app", 1,
+                "app",
+                1,
                 mapOf(
-                    "res/drawable/ic.xml" to """<vector xmlns:android="http://schemas.android.com/apk/res/android" android:width="24dp" android:height="24dp" android:viewportWidth="24" android:viewportHeight="24"><path android:pathData="M0,0h24v24H0z" android:fillColor="#FF000000" /></vector>""",
-                    "res/drawable/weird.xml" to """<frobnicate xmlns:android="http://schemas.android.com/apk/res/android" />""",
+                    "res/drawable/ic.xml" to
+                        """<vector xmlns:android="http://schemas.android.com/apk/res/android" """ +
+                            """android:width="24dp" android:height="24dp" android:viewportWidth="24" """ +
+                            """android:viewportHeight="24"><path android:pathData="M0,0h24v24H0z" """ +
+                            """android:fillColor="#FF000000" /></vector>""",
+                    "res/drawable/weird.xml" to
+                        """<frobnicate xmlns:android="http://schemas.android.com/apk/res/android" />""",
                 ),
             ),
         ),
@@ -311,16 +379,17 @@ private fun degradationTests() {
 }
 
 private fun ideTests(linked: LinkResult) {
-    val layout = """
+    val layout = ("""
         <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
             android:layout_width="match_parent" android:layout_height="match_parent">
             <TextVeiw android:text="@string/titel" />
             <TextView android:id="@+id/label" android:text="Welcome home" android:textSize="16" />
             <TextView android:id="@+id/label" android:text="@string/title" />
             <ImageView android:src="@drawable/ic_logo" />
-            <View android:background="?attr/missingAttr" android:layout_width="wrap_content" android:layout_height="wrap_content" />
+            <View android:background="?attr/missingAttr" android:layout_width="wrap_content" """ +
+        """android:layout_height="wrap_content" />
         </LinearLayout>
-    """.trimIndent()
+    """).trimIndent()
     val values = "<resources>\n</resources>\n"
     val checks = XmlIdeChecks(
         table = linked.table,
@@ -367,7 +436,10 @@ private fun ideTests(linked: LinkResult) {
     // Extract hardcoded string: multi-file atomic edit.
     val extracted = applyFix("xml.hardcoded-text", "Extract")
     check("extract rewrites layout", "@string/welcome_home" in extracted["res/layout/main.xml"]!!)
-    check("extract adds entry", """<string name="welcome_home">Welcome home</string>""" in extracted["res/values/strings.xml"]!!)
+    check(
+        "extract adds entry",
+        """<string name="welcome_home">Welcome home</string>""" in extracted["res/values/strings.xml"]!!,
+    )
     // Unit fix.
     val unit = applyFix(ResCodes.INVALID_VALUE, "16sp")["res/layout/main.xml"]!!
     check("unit fix", """android:textSize="16sp"""" in unit)
@@ -382,7 +454,8 @@ private fun ideTests(linked: LinkResult) {
 
     // Store: dedupe, suppression, summary, JSON.
     val store = DiagnosticStore()
-    store.reportAll(diags); store.reportAll(diags)
+    store.reportAll(diags)
+    store.reportAll(diags)
     checkEq("store dedupes", diags.size, store.all().size)
     check("store summary", store.summary().contains("error"))
     val json = DiagnosticJson.render(diags)
@@ -402,10 +475,19 @@ private fun mappingTests() {
     val rootSpan = IdeSpan.of(file, source, 0, source.length)
     val includeSpan = IdeSpan.of("res/layout/host.xml", "<include layout=\"@layout/main\" />", 0, 10)
     val root = SourceMapBuilder().build(
-        kind = "LinearLayout", bounds = PreviewBounds(0.0, 0.0, 360.0, 640.0), span = rootSpan,
+        kind = "LinearLayout",
+        bounds = PreviewBounds(0.0, 0.0, 360.0, 640.0),
+        span = rootSpan,
         children = listOf(
             MappedNode("", "TextView", PreviewBounds(16.0, 16.0, 200.0, 24.0), textSpan),
-            MappedNode("", "ChartView", PreviewBounds(16.0, 56.0, 328.0, 200.0), textSpan, degraded = true, label = "ChartView"),
+            MappedNode(
+                "",
+                "ChartView",
+                PreviewBounds(16.0, 56.0, 328.0, 200.0),
+                textSpan,
+                degraded = true,
+                label = "ChartView",
+            ),
             MappedNode("", "Row", PreviewBounds(0.0, 300.0, 360.0, 48.0), textSpan, includeChain = listOf(includeSpan)),
         ),
     )

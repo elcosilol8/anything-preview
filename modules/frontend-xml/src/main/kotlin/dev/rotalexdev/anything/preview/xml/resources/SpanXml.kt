@@ -1,6 +1,6 @@
 package dev.rotalexdev.anything.preview.xml.resources
 
-/**
+/*
  * Span-tracking XML reader for resource files (`res/values*`, `res/drawable*`,
  * layouts). Deliberately small and non-throwing: malformed input yields
  * [ResDiagnostic]s plus whatever tree could be recovered, because a preview
@@ -39,7 +39,12 @@ public data class ResSpan(
             val e = end.coerceIn(s, text.length)
             var line = 1
             var lineStart = 0
-            for (i in 0 until s) if (text[i] == '\n') { line++; lineStart = i + 1 }
+            for (i in 0 until s) {
+                if (text[i] == '\n') {
+                    line++
+                    lineStart = i + 1
+                }
+            }
             return ResSpan(file, s, e, line, s - lineStart + 1)
         }
     }
@@ -54,8 +59,7 @@ public data class ResDiagnostic(
     public val message: String,
     public val span: ResSpan? = null,
 ) {
-    override fun toString(): String =
-        "${severity.name.lowercase()} $code${span?.let { " at $it" } ?: ""}: $message"
+    override fun toString(): String = "${severity.name.lowercase()} $code${span?.let { " at $it" } ?: ""}: $message"
 }
 
 public object ResCodes {
@@ -144,7 +148,11 @@ public object SpanXml {
                 if (semi in (i + 1)..(i + 12)) {
                     val body = raw.substring(i + 1, semi)
                     val decoded: Char? = when (body) {
-                        "amp" -> '&'; "lt" -> '<'; "gt" -> '>'; "quot" -> '"'; "apos" -> '\''
+                        "amp" -> '&';
+                        "lt" -> '<';
+                        "gt" -> '>';
+                        "quot" -> '"';
+                        "apos" -> '\''
                         else -> when {
                             body.startsWith("#x") || body.startsWith("#X") ->
                                 body.drop(2).toIntOrNull(16)?.toChar()
@@ -152,10 +160,15 @@ public object SpanXml {
                             else -> null
                         }
                     }
-                    if (decoded != null) { out.append(decoded); i = semi + 1; continue }
+                    if (decoded != null) {
+                        out.append(decoded)
+                        i = semi + 1
+                        continue
+                    }
                 }
             }
-            out.append(c); i++
+            out.append(c)
+            i++
         }
         return out.toString()
     }
@@ -166,7 +179,8 @@ public object SpanXml {
 
         private fun span(start: Int, end: Int): ResSpan = ResSpan.of(file, src, start, end)
         private fun error(message: String, start: Int, end: Int = start + 1) {
-            diags += ResDiagnostic(ResSeverity.ERROR, ResCodes.MALFORMED_XML, message, span(start, minOf(end, src.length)))
+            diags +=
+                ResDiagnostic(ResSeverity.ERROR, ResCodes.MALFORMED_XML, message, span(start, minOf(end, src.length)))
         }
 
         fun parseDocument(): XmlDocument {
@@ -195,7 +209,12 @@ public object SpanXml {
 
         private fun skipUntil(end: String, what: String) {
             val idx = src.indexOf(end, pos)
-            if (idx < 0) { error("unterminated $what", pos); pos = src.length } else pos = idx + end.length
+            if (idx < 0) {
+                error("unterminated $what", pos)
+                pos = src.length
+            } else {
+                pos = idx + end.length
+            }
         }
 
         private fun parseName(): String {
@@ -204,41 +223,69 @@ public object SpanXml {
             return src.substring(start, pos)
         }
 
-        private fun skipWs() { while (pos < src.length && src[pos].isWhitespace()) pos++ }
+        private fun skipWs() {
+            while (pos < src.length && src[pos].isWhitespace()) pos++
+        }
 
         private fun parseElement(): XmlElement? {
             val tagStart = pos
-            if (pos >= src.length || src[pos] != '<') { error("expected '<'", pos); return null }
+            if (pos >= src.length || src[pos] != '<') {
+                error("expected '<'", pos)
+                return null
+            }
             pos++ // '<'
             val nameStart = pos
             val name = parseName()
-            if (name.isEmpty()) { error("expected element name", pos); return null }
+            if (name.isEmpty()) {
+                error("expected element name", pos)
+                return null
+            }
             val nameSpan = span(nameStart, pos)
             val attrs = mutableListOf<XmlAttr>()
             val seen = mutableSetOf<String>()
             var selfClosing = false
             while (true) {
                 skipWs()
-                if (pos >= src.length) { error("unterminated start tag <$name>", tagStart); break }
-                if (src.startsWith("/>", pos)) { pos += 2; selfClosing = true; break }
-                if (src[pos] == '>') { pos++; break }
+                if (pos >= src.length) {
+                    error("unterminated start tag <$name>", tagStart)
+                    break
+                }
+                if (src.startsWith("/>", pos)) {
+                    pos += 2
+                    selfClosing = true
+                    break
+                }
+                if (src[pos] == '>') {
+                    pos++
+                    break
+                }
                 val attrStart = pos
                 val attrName = parseName()
-                if (attrName.isEmpty()) { error("expected attribute name in <$name>", pos); pos++; continue }
+                if (attrName.isEmpty()) {
+                    error("expected attribute name in <$name>", pos)
+                    pos++
+                    continue
+                }
                 skipWs()
                 var value = ""
                 var valueSpan = span(pos, pos)
                 if (pos < src.length && src[pos] == '=') {
-                    pos++; skipWs()
+                    pos++
+                    skipWs()
                     if (pos < src.length && (src[pos] == '"' || src[pos] == '\'')) {
-                        val quote = src[pos]; pos++
+                        val quote = src[pos]
+                        pos++
                         val vStart = pos
                         val vEnd = src.indexOf(quote, pos)
                         if (vEnd < 0) {
                             error("unterminated value of attribute '$attrName'", vStart)
-                            value = decodeEntities(src.substring(vStart)); valueSpan = span(vStart, src.length); pos = src.length
+                            value = decodeEntities(src.substring(vStart))
+                            valueSpan = span(vStart, src.length)
+                            pos = src.length
                         } else {
-                            value = decodeEntities(src.substring(vStart, vEnd)); valueSpan = span(vStart, vEnd); pos = vEnd + 1
+                            value = decodeEntities(src.substring(vStart, vEnd))
+                            valueSpan = span(vStart, vEnd)
+                            pos = vEnd + 1
                         }
                     } else {
                         error("attribute '$attrName' value must be quoted", pos)
@@ -246,8 +293,10 @@ public object SpanXml {
                 }
                 if (!seen.add(attrName)) {
                     diags += ResDiagnostic(
-                        ResSeverity.WARNING, ResCodes.MALFORMED_XML,
-                        "duplicate attribute '$attrName' on <$name>; first value wins", span(attrStart, pos),
+                        ResSeverity.WARNING,
+                        ResCodes.MALFORMED_XML,
+                        "duplicate attribute '$attrName' on <$name>; first value wins",
+                        span(attrStart, pos),
                     )
                 } else {
                     attrs += XmlAttr(attrName, value, span(attrStart, pos), valueSpan)
@@ -261,7 +310,8 @@ public object SpanXml {
             while (pos < src.length) {
                 when {
                     src.startsWith("</", pos) -> {
-                        val closeStart = pos; pos += 2
+                        val closeStart = pos
+                        pos += 2
                         val closeNameStart = pos
                         val closeName = parseName()
                         val closeNameSpan = span(closeNameStart, pos)
@@ -270,13 +320,30 @@ public object SpanXml {
                         if (closeName != name) {
                             error("mismatched closing tag </$closeName> for <$name>", closeStart, pos)
                         }
-                        return XmlElement(name, attrs, children, text.toString(), startTagSpan, nameSpan, false, closeNameSpan)
+                        return XmlElement(
+                            name,
+                            attrs,
+                            children,
+                            text.toString(),
+                            startTagSpan,
+                            nameSpan,
+                            false,
+                            closeNameSpan,
+                        )
                     }
                     src.startsWith("<!--", pos) -> skipUntil("-->", "comment")
                     src.startsWith("<![CDATA[", pos) -> {
                         val end = src.indexOf("]]>", pos)
-                        if (end < 0) { error("unterminated CDATA", pos); text.append(src.substring(pos + 9)); pos = src.length }
-                        else { text.append(src.substring(pos + 9, end)); pos = end + 3 }
+                        if (end <
+                            0
+                        ) {
+                            error("unterminated CDATA", pos)
+                            text.append(src.substring(pos + 9))
+                            pos = src.length
+                        } else {
+                            text.append(src.substring(pos + 9, end))
+                            pos = end + 3
+                        }
                     }
                     src.startsWith("<?", pos) -> skipUntil("?>", "processing instruction")
                     src[pos] == '<' -> parseElement()?.let { children += it }

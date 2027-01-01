@@ -2,7 +2,7 @@ package dev.rotalexdev.anything.preview.unified.ir.diff
 
 import dev.rotalexdev.anything.preview.unified.ir.UiNode
 
-/**
+/*
  * Structural IR diff (9A): old tree -> new tree as an applicable patch,
  * a flat op list for reporting, and the dirty sets the incremental
  * renderer consumes.
@@ -69,11 +69,7 @@ public sealed interface NodePatch {
 
 public sealed interface ChildPatch {
     /** Child existed before at [oldIndex]; [moved] when relative order changed. */
-    public class Matched(
-        public val oldIndex: Int,
-        public val moved: Boolean,
-        public val patch: NodePatch,
-    ) : ChildPatch
+    public class Matched(public val oldIndex: Int, public val moved: Boolean, public val patch: NodePatch) : ChildPatch
 
     /** Child is new; [newNode] is inserted whole. */
     public class Inserted(public val newNode: UiNode) : ChildPatch
@@ -131,15 +127,9 @@ public sealed interface DiffOp {
     public data class Inserted(override val path: NodePath, public val nodeCount: Int) : DiffOp
     public data class Removed(override val path: NodePath, public val nodeCount: Int) : DiffOp
     public data class Replaced(override val path: NodePath, public val nodeCount: Int) : DiffOp
-    public data class Updated(
-        override val path: NodePath,
-        public val changes: HeaderChanges,
-    ) : DiffOp
+    public data class Updated(override val path: NodePath, public val changes: HeaderChanges) : DiffOp
 
-    public data class Moved(
-        public val fromPath: NodePath,
-        override val path: NodePath,
-    ) : DiffOp
+    public data class Moved(public val fromPath: NodePath, override val path: NodePath) : DiffOp
 }
 
 /** Dirty paths by kind, with ancestor propagation for layout already applied. */
@@ -194,10 +184,9 @@ public class IrDiffResult(
     public val unchangedFraction: Double
         get() = if (newNodeCount == 0) 1.0 else unchangedNodeCount.toDouble() / newNodeCount
 
-    public fun summary(): String =
-        "diff old=$oldNodeCount new=$newNodeCount keep=$unchangedNodeCount " +
-            "ins=$insertedCount rem=$removedCount upd=$updatedCount mov=$movedCount rep=$replacedCount " +
-            "dirty(layout=${dirty.layout.size},paint=${dirty.paint.size},sem=${dirty.semantics.size})"
+    public fun summary(): String = "diff old=$oldNodeCount new=$newNodeCount keep=$unchangedNodeCount " +
+        "ins=$insertedCount rem=$removedCount upd=$updatedCount mov=$movedCount rep=$replacedCount " +
+        "dirty(layout=${dirty.layout.size},paint=${dirty.paint.size},sem=${dirty.semantics.size})"
 }
 
 /**
@@ -305,12 +294,7 @@ private class DiffContext(private val hasher: SubtreeHasher) {
         )
     }
 
-    private fun diffChildren(
-        old: UiNode,
-        new: UiNode,
-        oldPath: NodePath,
-        newPath: NodePath,
-    ): List<ChildPatch> {
+    private fun diffChildren(old: UiNode, new: UiNode, oldPath: NodePath, newPath: NodePath): List<ChildPatch> {
         if (old.children.isEmpty() && new.children.isEmpty()) return emptyList()
         val oldIds = assignIdentities(old.children)
         val newIds = assignIdentities(new.children)
@@ -472,7 +456,8 @@ private class DiffContext(private val hasher: SubtreeHasher) {
             when {
                 old.children[freeOld[i]].kind == new.children[freeNew[j]].kind -> {
                     matches += freeOld[i] to freeNew[j]
-                    i++; j++
+                    i++
+                    j++
                 }
                 dp[i + 1][j] >= dp[i][j + 1] -> i++
                 else -> j++

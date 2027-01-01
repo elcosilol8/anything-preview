@@ -30,8 +30,10 @@ public object JavaSourceExtractor {
         "synchronized", "native", "default", "transient", "volatile", "strictfp",
     )
     private val TYPE_KEYWORDS = mapOf(
-        "class" to DeclKind.CLASS, "interface" to DeclKind.INTERFACE,
-        "enum" to DeclKind.ENUM, "record" to DeclKind.CLASS,
+        "class" to DeclKind.CLASS,
+        "interface" to DeclKind.INTERFACE,
+        "enum" to DeclKind.ENUM,
+        "record" to DeclKind.CLASS,
     )
 
     public fun extract(
@@ -48,8 +50,15 @@ public object JavaSourceExtractor {
 
     /** Scans declarations in [from, to); [owner] is the enclosing type FQN. */
     private fun scanRange(
-        source: String, masked: String, from: Int, to: Int, pkg: String, owner: String,
-        path: String, originKind: OriginKind, out: MutableList<ApiDeclaration>,
+        source: String,
+        masked: String,
+        from: Int,
+        to: Int,
+        pkg: String,
+        owner: String,
+        path: String,
+        originKind: OriginKind,
+        out: MutableList<ApiDeclaration>,
     ) {
         var i = from
         var annotations = ArrayList<ApiAnnotation>()
@@ -61,8 +70,7 @@ public object JavaSourceExtractor {
             "public" in modifiers -> Visibility.PUBLIC
             else -> Visibility.INTERNAL // package-private
         }
-        fun deprecation(): Deprecation? =
-            if (annotations.any { it.simpleName == "Deprecated" }) Deprecation() else null
+        fun deprecation(): Deprecation? = if (annotations.any { it.simpleName == "Deprecated" }) Deprecation() else null
 
         while (i < to) {
             val c = masked[i]
@@ -72,36 +80,94 @@ public object JavaSourceExtractor {
                     if (ann != null) {
                         // `@interface Foo` is an annotation type declaration.
                         if (ann.first.name == "interface") {
-                            i = parseType(source, masked, i, DeclKind.ANNOTATION_CLASS, pkg, owner, annotations, modifiers, visibility(), deprecation(), path, originKind, out, ann.second)
-                            annotations = ArrayList(); modifiers = LinkedHashSet()
-                        } else { annotations += ann.first; i = ann.second }
-                    } else i++
+                            i = parseType(
+                                source,
+                                masked,
+                                i,
+                                DeclKind.ANNOTATION_CLASS,
+                                pkg,
+                                owner,
+                                annotations,
+                                modifiers,
+                                visibility(),
+                                deprecation(),
+                                path,
+                                originKind,
+                                out,
+                                ann.second,
+                            )
+                            annotations = ArrayList()
+                            modifiers = LinkedHashSet()
+                        } else {
+                            annotations += ann.first
+                            i = ann.second
+                        }
+                    } else {
+                        i++
+                    }
                 }
                 c.isLetter() || c == '_' || c == '$' -> {
                     val wordEnd = readIdent(masked, i)
                     val word = masked.substring(i, wordEnd)
                     when {
-                        word in MODIFIERS -> { modifiers += word; i = wordEnd }
+                        word in MODIFIERS -> {
+                            modifiers += word
+                            i = wordEnd
+                        }
                         word in TYPE_KEYWORDS -> {
-                            i = parseType(source, masked, i, TYPE_KEYWORDS.getValue(word), pkg, owner, annotations, modifiers, visibility(), deprecation(), path, originKind, out, wordEnd)
-                            annotations = ArrayList(); modifiers = LinkedHashSet()
+                            i = parseType(
+                                source,
+                                masked,
+                                i,
+                                TYPE_KEYWORDS.getValue(word),
+                                pkg,
+                                owner,
+                                annotations,
+                                modifiers,
+                                visibility(),
+                                deprecation(),
+                                path,
+                                originKind,
+                                out,
+                                wordEnd,
+                            )
+                            annotations = ArrayList()
+                            modifiers = LinkedHashSet()
                         }
                         owner.isNotEmpty() -> {
-                            val member = parseMember(source, masked, i, to, owner, annotations, modifiers, visibility(), deprecation(), ::origin)
+                            val member = parseMember(
+                                source,
+                                masked,
+                                i,
+                                to,
+                                owner,
+                                annotations,
+                                modifiers,
+                                visibility(),
+                                deprecation(),
+                                ::origin,
+                            )
                             if (member != null) {
-                                out += member.first; i = member.second
+                                out += member.first
+                                i = member.second
                             } else {
                                 i = skipStatement(masked, i, to)
                             }
-                            annotations = ArrayList(); modifiers = LinkedHashSet()
+                            annotations = ArrayList()
+                            modifiers = LinkedHashSet()
                         }
-                        else -> { i = skipStatement(masked, i, to); annotations = ArrayList(); modifiers = LinkedHashSet() }
+                        else -> {
+                            i = skipStatement(masked, i, to)
+                            annotations = ArrayList()
+                            modifiers = LinkedHashSet()
+                        }
                     }
                 }
                 c == '{' -> { // initializer block etc.: skip whole
                     val close = matchingBracket(masked, i)
                     i = if (close in i until to) close + 1 else to
-                    annotations = ArrayList(); modifiers = LinkedHashSet()
+                    annotations = ArrayList()
+                    modifiers = LinkedHashSet()
                 }
                 else -> i++
             }
@@ -109,10 +175,20 @@ public object JavaSourceExtractor {
     }
 
     private fun parseType(
-        source: String, masked: String, at: Int, kind: DeclKind, pkg: String, owner: String,
-        annotations: List<ApiAnnotation>, modifiers: Set<String>, visibility: Visibility,
-        deprecation: Deprecation?, path: String, originKind: OriginKind,
-        out: MutableList<ApiDeclaration>, afterKeyword: Int,
+        source: String,
+        masked: String,
+        at: Int,
+        kind: DeclKind,
+        pkg: String,
+        owner: String,
+        annotations: List<ApiAnnotation>,
+        modifiers: Set<String>,
+        visibility: Visibility,
+        deprecation: Deprecation?,
+        path: String,
+        originKind: OriginKind,
+        out: MutableList<ApiDeclaration>,
+        afterKeyword: Int,
     ): Int {
         var i = skipWs(masked, afterKeyword)
         val nameEnd = readIdent(masked, i)
@@ -121,13 +197,19 @@ public object JavaSourceExtractor {
         i = nameEnd
         var typeParams: List<String> = emptyList()
         val tp = readTypeParams(masked, i)
-        if (tp != null) { typeParams = tp.first; i = tp.second }
+        if (tp != null) {
+            typeParams = tp.first
+            i = tp.second
+        }
         // Record components are constructor params.
         var ctorParams: List<ApiParam> = emptyList()
         var probe = skipWs(masked, i)
         if (probe < masked.length && masked[probe] == '(') {
             val params = readParams(source, masked, probe)
-            if (params != null) { ctorParams = params.first; i = params.second }
+            if (params != null) {
+                ctorParams = params.first
+                i = params.second
+            }
         }
         // Header until body brace: extends / implements / permits lists.
         val brace = findBodyBrace(masked, i)
@@ -161,33 +243,48 @@ public object JavaSourceExtractor {
     }
 
     private fun parseEnumConstants(
-        source: String, masked: String, from: Int, to: Int, enumDecl: ApiDeclaration,
-        path: String, originKind: OriginKind, out: MutableList<ApiDeclaration>,
+        source: String,
+        masked: String,
+        from: Int,
+        to: Int,
+        enumDecl: ApiDeclaration,
+        path: String,
+        originKind: OriginKind,
+        out: MutableList<ApiDeclaration>,
     ): Int {
         var i = from
         while (i < to) {
             i = skipWs(masked, i)
             if (i >= to || masked[i] == ';') return minOf(i + 1, to)
             if (masked[i] == '@') {
-                val ann = readAnnotation(source, masked, i); i = ann?.second ?: i + 1; continue
+                val ann = readAnnotation(source, masked, i)
+                i = ann?.second ?: i + 1
+                continue
             }
             val nameEnd = readIdent(masked, i)
             val name = masked.substring(i, nameEnd)
             if (name.isEmpty() || name in MODIFIERS || name in TYPE_KEYWORDS) return i
             out += ApiDeclaration(
-                kind = DeclKind.ENUM_ENTRY, name = name, owner = enumDecl.qualifiedName,
+                kind = DeclKind.ENUM_ENTRY,
+                name = name,
+                owner = enumDecl.qualifiedName,
                 origin = Origin(originKind, path, lineOf(source, i)),
             )
             i = skipWs(masked, nameEnd)
             if (i < to && masked[i] == '(') {
-                val close = matchingBracket(masked, i); if (close > i) i = close + 1
+                val close = matchingBracket(masked, i)
+                if (close > i) i = close + 1
             }
             i = skipWs(masked, i)
             if (i < to && masked[i] == '{') {
-                val close = matchingBracket(masked, i); if (close > i) i = close + 1
+                val close = matchingBracket(masked, i)
+                if (close > i) i = close + 1
             }
             i = skipWs(masked, i)
-            if (i < to && masked[i] == ',') { i++; continue }
+            if (i < to && masked[i] == ',') {
+                i++
+                continue
+            }
             if (i < to && masked[i] == ';') return i + 1
             return i
         }
@@ -200,24 +297,37 @@ public object JavaSourceExtractor {
      * not parse as a member (caller skips the statement).
      */
     private fun parseMember(
-        source: String, masked: String, at: Int, to: Int, owner: String,
-        annotations: List<ApiAnnotation>, modifiers: Set<String>, visibility: Visibility,
-        deprecation: Deprecation?, origin: (Int) -> Origin,
+        source: String,
+        masked: String,
+        at: Int,
+        to: Int,
+        owner: String,
+        annotations: List<ApiAnnotation>,
+        modifiers: Set<String>,
+        visibility: Visibility,
+        deprecation: Deprecation?,
+        origin: (Int) -> Origin,
     ): Pair<ApiDeclaration, Int>? {
         // Generic method type parameters <T> before the return type.
         var i = at
         var typeParams: List<String> = emptyList()
         if (masked[i] == '<') {
             val tp = readTypeParams(masked, i) ?: return null
-            typeParams = tp.first; i = skipWs(masked, tp.second)
+            typeParams = tp.first
+            i = skipWs(masked, tp.second)
         }
         // Header tokens until '(' (callable), ';'/'=' (field) or '{'.
-        var depth = 0; var j = i; var terminator = ' '
+        var depth = 0
+        var j = i
+        var terminator = ' '
         while (j < to) {
             when (masked[j]) {
                 '<', '[' -> depth++
                 '>', ']' -> if (depth > 0) depth--
-                '(', ';', '=', '{' -> if (depth == 0) { terminator = masked[j]; break }
+                '(', ';', '=', '{' -> if (depth == 0) {
+                    terminator = masked[j]
+                    break
+                }
                 '}' -> return null
             }
             j++
@@ -276,7 +386,8 @@ public object JavaSourceExtractor {
     }
 
     private fun skipStatement(masked: String, from: Int, to: Int): Int {
-        var i = from; var depth = 0
+        var i = from
+        var depth = 0
         while (i < to) {
             when (masked[i]) {
                 '(', '[', '<' -> depth++
@@ -294,7 +405,8 @@ public object JavaSourceExtractor {
     }
 
     private fun findBodyBrace(masked: String, from: Int): Int {
-        var depth = 0; var i = from
+        var depth = 0
+        var i = from
         while (i < masked.length) {
             when (masked[i]) {
                 '<', '(', '[' -> depth++
@@ -314,7 +426,9 @@ public object JavaSourceExtractor {
     }
 
     private fun skipWs(text: String, from: Int): Int {
-        var i = from; while (i < text.length && text[i].isWhitespace()) i++; return i
+        var i = from
+        while (i < text.length && text[i].isWhitespace()) i++
+        return i
     }
 
     private fun readAnnotation(source: String, masked: String, at: Int): Pair<ApiAnnotation, Int>? {
@@ -332,7 +446,10 @@ public object JavaSourceExtractor {
         val paren = skipWs(masked, i)
         if (paren < masked.length && masked[paren] == '(') {
             val close = matchingBracket(masked, paren)
-            if (close > paren) { args = source.substring(paren + 1, close).trim(); i = close + 1 }
+            if (close > paren) {
+                args = source.substring(paren + 1, close).trim()
+                i = close + 1
+            }
         }
         return ApiAnnotation(name, args) to i
     }
@@ -358,7 +475,8 @@ public object JavaSourceExtractor {
             val annotations = ArrayList<ApiAnnotation>()
             while (raw.startsWith("@")) {
                 val ann = readAnnotation(raw, maskSource(raw), 0) ?: break
-                annotations += ann.first; raw = raw.substring(ann.second).trim()
+                annotations += ann.first
+                raw = raw.substring(ann.second).trim()
             }
             raw = raw.removePrefix("final ").trim()
             if (raw.isEmpty()) return@mapNotNull null

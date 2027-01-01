@@ -9,7 +9,7 @@ import java.io.File
 import java.nio.file.Files
 import java.nio.file.StandardCopyOption
 
-/**
+/*
  * Content-addressed cache (9A): a render is keyed by the hash of
  * everything that determines it — source text plus full render config —
  * never by file name or timestamp. Same key therefore always means same
@@ -33,8 +33,7 @@ public value class ContentAddress(public val hex: String) {
     override fun toString(): String = hex.take(12)
 
     public companion object {
-        public fun of(bytes: ByteArray): ContentAddress =
-            ContentAddress(SubtreeHash.sha256(bytes).hex)
+        public fun of(bytes: ByteArray): ContentAddress = ContentAddress(SubtreeHash.sha256(bytes).hex)
 
         public fun of(text: String): ContentAddress = of(text.toByteArray(Charsets.UTF_8))
     }
@@ -106,9 +105,8 @@ public class CasStats(
     public val hitRate: Double
         get() = if (hits + misses == 0L) 0.0 else hits.toDouble() / (hits + misses)
 
-    override fun toString(): String =
-        "cas hits=$hits misses=$misses hitRate=${"%.3f".format(hitRate)} " +
-            "puts=$puts evictions=$evictions entries=$entries weight=$totalWeight"
+    override fun toString(): String = "cas hits=$hits misses=$misses hitRate=${"%.3f".format(hitRate)} " +
+        "puts=$puts evictions=$evictions entries=$entries weight=$totalWeight"
 }
 
 /**
@@ -152,8 +150,7 @@ public class CasCache<V>(
 
     /** Lookup without touching stats or recency; for diagnostics/tests. */
     @Synchronized
-    public fun peek(address: ContentAddress): V? =
-        map.entries.firstOrNull { it.key == address }?.value?.value
+    public fun peek(address: ContentAddress): V? = map.entries.firstOrNull { it.key == address }?.value?.value
 
     @Synchronized
     public fun put(address: ContentAddress, value: V) {
@@ -191,8 +188,7 @@ public class CasCache<V>(
     }
 
     @Synchronized
-    public fun stats(): CasStats =
-        CasStats(hits, misses, puts, evictions, map.size, totalWeight)
+    public fun stats(): CasStats = CasStats(hits, misses, puts, evictions, map.size, totalWeight)
 
     private fun evictUntilWithinBounds(protect: ContentAddress) {
         val iterator = map.entries.iterator()
@@ -219,8 +215,7 @@ public class BlobCas(public val directory: File) {
         require(directory.isDirectory) { "BlobCas directory not usable: $directory" }
     }
 
-    private fun fileFor(address: ContentAddress): File =
-        File(File(directory, address.hex.take(2)), address.hex)
+    private fun fileFor(address: ContentAddress): File = File(File(directory, address.hex.take(2)), address.hex)
 
     /** Stores [bytes] under their own address; returns that address. */
     public fun put(bytes: ByteArray): ContentAddress {
@@ -271,6 +266,5 @@ public class BlobCas(public val directory: File) {
     public fun remove(address: ContentAddress): Boolean = fileFor(address).delete()
 
     /** Number of stored blobs (temp files excluded). */
-    public fun size(): Int =
-        directory.walkTopDown().count { it.isFile && it.name.length == 64 }
+    public fun size(): Int = directory.walkTopDown().count { it.isFile && it.name.length == 64 }
 }

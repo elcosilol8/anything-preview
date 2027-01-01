@@ -36,7 +36,8 @@ public object CssHtmlExtractor {
             val body = match.groupValues[2]
             val initial = Regex("""initial-value\s*:\s*([^;]+);""").find(body)?.groupValues?.get(1)?.trim()
             attributes[name] = ApiAttribute(
-                name = name, namespace = "css",
+                name = name,
+                namespace = "css",
                 formats = setOf(inferFormat(initial ?: "")),
                 defaultValue = initial,
                 origin = Origin(OriginKind.SPEC_TEXT, path, lineOf(css, match.range.first)),
@@ -48,7 +49,8 @@ public object CssHtmlExtractor {
             val value = css.substring(match.range).substringAfter(':').removeSuffix(";").trim()
             val existing = attributes[name]
             attributes[name] = ApiAttribute(
-                name = name, namespace = "css",
+                name = name,
+                namespace = "css",
                 formats = (existing?.formats ?: emptySet()) + inferFormat(value),
                 defaultValue = existing?.defaultValue
                     ?: if (name.startsWith("--")) value else null,
@@ -66,7 +68,9 @@ public object CssHtmlExtractor {
             val tag = match.groupValues[1].lowercase()
             elements.getOrPut(tag) {
                 ApiDeclaration(
-                    kind = DeclKind.ELEMENT, name = tag, namespace = "html",
+                    kind = DeclKind.ELEMENT,
+                    name = tag,
+                    namespace = "html",
                     origin = Origin(OriginKind.SPEC_TEXT, path, lineOf(html, match.range.first)),
                 )
             }
@@ -74,7 +78,8 @@ public object CssHtmlExtractor {
                 val name = attr.groupValues[1].lowercase()
                 val existing = attributes[name]
                 attributes[name] = ApiAttribute(
-                    name = name, namespace = "html",
+                    name = name,
+                    namespace = "html",
                     formats = setOf(AttrFormat.STRING),
                     owners = (existing?.owners ?: emptySet()) + tag,
                     origin = existing?.origin

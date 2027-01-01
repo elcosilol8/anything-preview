@@ -1,6 +1,6 @@
 package dev.rotalexdev.anything.preview.apisurface
 
-/**
+/*
  * The extracted API surface of one artifact: the single source of truth from
  * which support registries, coverage denominators and diagnostics are
  * DERIVED (see [dev.rotalexdev.anything.preview.apisurface.derive]).
@@ -22,8 +22,18 @@ package dev.rotalexdev.anything.preview.apisurface
 
 /** What kind of declaration was extracted. [UNKNOWN] is the degrade path. */
 public enum class DeclKind {
-    CLASS, INTERFACE, OBJECT, ENUM, ANNOTATION_CLASS, TYPEALIAS,
-    FUNCTION, CONSTRUCTOR, PROPERTY, FIELD, ENUM_ENTRY,
+    CLASS,
+    INTERFACE,
+    OBJECT,
+    ENUM,
+    ANNOTATION_CLASS,
+    TYPEALIAS,
+    FUNCTION,
+    CONSTRUCTOR,
+    PROPERTY,
+    FIELD,
+    ENUM_ENTRY,
+
     /** A UI element that is not a code declaration (HTML element, XML tag). */
     ELEMENT,
     UNKNOWN,
@@ -63,10 +73,21 @@ public data class ApiType(public val raw: String) {
     /** Top-level type arguments, e.g. `Map<String, List<Int>>` -> [String, List<Int>]. */
     public val typeArguments: List<ApiType>
         get() {
-            val start = raw.indexOf('<'); if (start < 0) return emptyList()
-            var depth = 0; var end = -1
+            val start = raw.indexOf('<')
+            if (start < 0) return emptyList()
+            var depth = 0
+            var end = -1
             for (i in start until raw.length) {
-                when (raw[i]) { '<' -> depth++; '>' -> { depth--; if (depth == 0) { end = i; break } } }
+                when (raw[i]) {
+                    '<' -> depth++;
+                    '>' -> {
+                        depth--
+                        if (depth == 0) {
+                            end = i
+                            break
+                        }
+                    }
+                }
             }
             if (end < 0) return emptyList()
             return splitTopLevel(raw.substring(start + 1, end)).map { ApiType(it.trim()) }
@@ -82,12 +103,17 @@ public data class ApiType(public val raw: String) {
 
 /** Splits on commas that are not nested in <>, (), [] or {}. */
 public fun splitTopLevel(text: String, separator: Char = ','): List<String> {
-    val out = ArrayList<String>(); var depth = 0; var start = 0
+    val out = ArrayList<String>()
+    var depth = 0
+    var start = 0
     for (i in text.indices) {
         when (text[i]) {
             '<', '(', '[', '{' -> depth++
             '>', ')', ']', '}' -> if (depth > 0) depth--
-            separator -> if (depth == 0) { out += text.substring(start, i); start = i + 1 }
+            separator -> if (depth == 0) {
+                out += text.substring(start, i)
+                start = i + 1
+            }
         }
     }
     if (start < text.length) out += text.substring(start)
@@ -121,6 +147,7 @@ public data class ApiParam(
     public val isProperty: Boolean = false,
 ) {
     public val hasDefault: Boolean get() = defaultValue != null
+
     /** A trailing lambda slot: the content slot of a composable/container. */
     public val isContentSlot: Boolean get() = type.isFunctionType
 }
@@ -169,8 +196,7 @@ public data class ApiDeclaration(
             else -> qualifiedName
         }
 
-    public fun hasAnnotation(simpleName: String): Boolean =
-        annotations.any { it.simpleName == simpleName }
+    public fun hasAnnotation(simpleName: String): Boolean = annotations.any { it.simpleName == simpleName }
 
     public val isDeprecated: Boolean get() = deprecation != null
     public val isPublicApi: Boolean
@@ -178,7 +204,20 @@ public data class ApiDeclaration(
 }
 
 /** Value formats an attribute can take (Android `format=` vocabulary + CSS). */
-public enum class AttrFormat { BOOLEAN, COLOR, DIMENSION, FLOAT, INTEGER, STRING, REFERENCE, ENUM, FLAGS, FRACTION, PERCENTAGE, UNKNOWN }
+public enum class AttrFormat {
+    BOOLEAN,
+    COLOR,
+    DIMENSION,
+    FLOAT,
+    INTEGER,
+    STRING,
+    REFERENCE,
+    ENUM,
+    FLAGS,
+    FRACTION,
+    PERCENTAGE,
+    UNKNOWN,
+}
 
 /**
  * One extracted attribute/property: an Android XML attribute (from
@@ -209,11 +248,7 @@ public data class ArtifactRef(
 )
 
 /** A non-fatal extraction problem: extraction degrades, it does not throw. */
-public data class ExtractionIssue(
-    public val code: String,
-    public val message: String,
-    public val path: String = "",
-)
+public data class ExtractionIssue(public val code: String, public val message: String, public val path: String = "")
 
 /**
  * The full extracted surface of one artifact. Immutable; [merge] combines
@@ -285,7 +320,9 @@ public fun ApiSurface.diffTo(newer: ApiSurface): SurfaceDiff {
         val new = newById[id] ?: continue
         if (old.params != new.params || old.deprecation != new.deprecation ||
             old.annotations != new.annotations || old.returnType != new.returnType
-        ) changed += old to new
+        ) {
+            changed += old to new
+        }
     }
     val oldAttrs = attributes.map { it.id }.toSet()
     val newAttrs = newer.attributes.map { it.id }.toSet()
