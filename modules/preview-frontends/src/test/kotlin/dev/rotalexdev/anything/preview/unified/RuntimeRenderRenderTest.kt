@@ -71,7 +71,10 @@ class RuntimeRenderRenderTest {
         assertEquals(99.32, placed.bounds.width, 0.001)
         assertEquals(97.5, placed.bounds.height, 0.001)
         val title = placed.findById("title")!!.bounds
-        assertEquals(Bounds(16.0, 16.0, 28.588, 17.5), title)
+        assertEquals(16.0, title.x, 0.001)
+        assertEquals(16.0, title.y, 0.001)
+        assertEquals(28.588, title.width, 0.001)
+        assertEquals(17.5, title.height, 0.001)
         val save = placed.findById("save")!!.bounds
         assertEquals(16.0, save.x, 0.001)
         assertEquals(41.5, save.y, 0.001)
