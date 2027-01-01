@@ -229,8 +229,9 @@ public class LayoutEngine(public val density: Density = Density.MDPI) {
                     node.style,
                     innerWidth,
                 )
-                // Buttons carry their own internal padding in every theme.
-                Size(text.width + 32f + if (node.icon != null) 28f else 0f, max(text.height + 16f, 48f))
+                // Buttons carry their own internal padding in every theme;
+                // 24dp total matches the LayoutInflater oracle measurement.
+                Size(text.width + 24f + if (node.icon != null) 28f else 0f, max(text.height + 16f, 48f))
             }
             is EditTextNode -> {
                 val text = textSize(node.text.ifEmpty { node.hint ?: "" }, node.style, innerWidth)
