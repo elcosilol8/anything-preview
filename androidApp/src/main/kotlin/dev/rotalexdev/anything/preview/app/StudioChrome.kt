@@ -133,45 +133,57 @@ public fun StudioTopBar(
                     Icon(Icons.Filled.Refresh, contentDescription = "Reiniciar")
                 }
             }
-            // Settings / About / Licenses live in the overflow menu
-            // (Jessica 2027-01-01): no loose settings button in the bar.
-            var menuOpen by remember { mutableStateOf(false) }
-            Box {
-                IconButton(onClick = { menuOpen = true }) {
-                    Icon(Icons.Filled.MoreVert, contentDescription = "Más opciones")
-                }
-                DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
-                    DropdownMenuItem(
-                        text = { Text("Configuración") },
-                        leadingIcon = { Icon(Icons.Filled.Settings, contentDescription = null) },
-                        onClick = {
-                            menuOpen = false
-                            onOpenSettings()
-                        },
-                    )
-                    DropdownMenuItem(
-                        text = { Text("Acerca de") },
-                        leadingIcon = { Icon(Icons.Filled.Info, contentDescription = null) },
-                        onClick = {
-                            menuOpen = false
-                            onOpenAbout()
-                        },
-                    )
-                    DropdownMenuItem(
-                        text = { Text("Licencias") },
-                        leadingIcon = {
-                            Icon(Icons.AutoMirrored.Filled.List, contentDescription = null)
-                        },
-                        onClick = {
-                            menuOpen = false
-                            onOpenLicenses()
-                        },
-                    )
-                }
-            }
+            StudioOverflowMenu(onOpenSettings, onOpenAbout, onOpenLicenses)
             Spacer(Modifier.width(4.dp))
         },
     )
+}
+
+
+/**
+ * Overflow menu (Jessica 2027-01-01): Configuración, Acerca de and
+ * Licencias live behind MoreVert; no loose settings button in the bar.
+ */
+@Composable
+private fun StudioOverflowMenu(
+    onOpenSettings: () -> Unit,
+    onOpenAbout: () -> Unit,
+    onOpenLicenses: () -> Unit,
+) {
+    var menuOpen by remember { mutableStateOf(false) }
+    Box {
+        IconButton(onClick = { menuOpen = true }) {
+            Icon(Icons.Filled.MoreVert, contentDescription = "Más opciones")
+        }
+        DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
+            DropdownMenuItem(
+                text = { Text("Configuración") },
+                leadingIcon = { Icon(Icons.Filled.Settings, contentDescription = null) },
+                onClick = {
+                    menuOpen = false
+                    onOpenSettings()
+                },
+            )
+            DropdownMenuItem(
+                text = { Text("Acerca de") },
+                leadingIcon = { Icon(Icons.Filled.Info, contentDescription = null) },
+                onClick = {
+                    menuOpen = false
+                    onOpenAbout()
+                },
+            )
+            DropdownMenuItem(
+                text = { Text("Licencias") },
+                leadingIcon = {
+                    Icon(Icons.AutoMirrored.Filled.List, contentDescription = null)
+                },
+                onClick = {
+                    menuOpen = false
+                    onOpenLicenses()
+                },
+            )
+        }
+    }
 }
 
 /** Top bar for secondary destinations (Settings, About, Licenses). */
