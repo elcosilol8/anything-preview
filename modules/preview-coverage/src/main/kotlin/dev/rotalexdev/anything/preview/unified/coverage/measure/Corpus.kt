@@ -420,7 +420,8 @@ public object BuiltinCorpus {
         }
     }
 
-    private val TEXT: String = ("""
+    private val TEXT: String =
+        ("""
         anything-corpus 1
         corpus: builtin version=$VERSION
 
@@ -519,5 +520,6 @@ public object BuiltinCorpus {
               floatingActionButton = { FloatingActionButton(onClick = {}) { } },
           ) { padding -> Column(Modifier.padding(padding)) { Text("Body") } }
         end
-    """).trimIndent()
+    """
+        ).trimIndent()
 }

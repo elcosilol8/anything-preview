@@ -117,10 +117,10 @@ private fun linkedApp(): LinkResult = ResourceLinker.linkTrees(
                 "res/drawable-xxhdpi/ic_logo.png" to null,
                 "res/layout/main.xml" to
                     """<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android" """ +
-                        """android:layout_width="match_parent" android:layout_height="match_parent" />""",
+                    """android:layout_width="match_parent" android:layout_height="match_parent" />""",
                 "res/layout-land/main.xml" to
                     """<FrameLayout xmlns:android="http://schemas.android.com/apk/res/android" """ +
-                        """android:layout_width="match_parent" android:layout_height="match_parent" />""",
+                    """android:layout_width="match_parent" android:layout_height="match_parent" />""",
                 "res/color/text_color.xml" to """
                     <selector xmlns:android="http://schemas.android.com/apk/res/android">
                         <item android:state_enabled="false" android:color="#FF999999" />
@@ -135,7 +135,7 @@ private fun linkedApp(): LinkResult = ResourceLinker.linkTrees(
             mapOf(
                 "res/values/strings.xml" to
                     """<resources><string name="title">Lib title</string>""" +
-                        """<string name="lib_only">Lib</string></resources>""",
+                    """<string name="lib_only">Lib</string></resources>""",
             ),
         ),
     ),
@@ -341,9 +341,9 @@ private fun drawableTests(linked: LinkResult) {
                 mapOf(
                     "res/drawable/ic.xml" to
                         """<vector xmlns:android="http://schemas.android.com/apk/res/android" """ +
-                            """android:width="24dp" android:height="24dp" android:viewportWidth="24" """ +
-                            """android:viewportHeight="24"><path android:pathData="M0,0h24v24H0z" """ +
-                            """android:fillColor="#FF000000" /></vector>""",
+                        """android:width="24dp" android:height="24dp" android:viewportWidth="24" """ +
+                        """android:viewportHeight="24"><path android:pathData="M0,0h24v24H0z" """ +
+                        """android:fillColor="#FF000000" /></vector>""",
                     "res/drawable/weird.xml" to
                         """<frobnicate xmlns:android="http://schemas.android.com/apk/res/android" />""",
                 ),
@@ -379,7 +379,8 @@ private fun degradationTests() {
 }
 
 private fun ideTests(linked: LinkResult) {
-    val layout = ("""
+    val layout =
+        ("""
         <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
             android:layout_width="match_parent" android:layout_height="match_parent">
             <TextVeiw android:text="@string/titel" />
@@ -389,7 +390,8 @@ private fun ideTests(linked: LinkResult) {
             <View android:background="?attr/missingAttr" android:layout_width="wrap_content" """ +
         """android:layout_height="wrap_content" />
         </LinearLayout>
-    """).trimIndent()
+    """
+        ).trimIndent()
     val values = "<resources>\n</resources>\n"
     val checks = XmlIdeChecks(
         table = linked.table,
