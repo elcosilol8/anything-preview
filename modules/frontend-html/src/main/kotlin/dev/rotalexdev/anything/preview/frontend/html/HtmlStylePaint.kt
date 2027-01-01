@@ -90,32 +90,14 @@ internal fun HtmlConverter.applyTextStyle(
     take: (String) -> String?,
     invalid: (String, String, String) -> Unit,
 ): InheritedStyle {
-    var color = inherited.color
-    take("color")?.let { value ->
-        val parsed = parseCssColor(value)
-        if (parsed == null) invalid("color", value, "a color") else color = parsed
-    }
-    var fontSize = inherited.fontSizeDp
-    var declaredFontSize: Double? = null
-    take("font-size")?.let { value ->
-        val parsed = fontSizeDp(value, inherited.fontSizeDp ?: BASE_FONT_DP)
-        if (parsed == null || parsed <= 0.0) {
-            invalid("font-size", value, "a length, percentage or size keyword")
-        } else {
-            fontSize = parsed
-            declaredFontSize = parsed
-            draft.fontSizeDp = parsed
-        }
-    }
+    val color = declaredColor(inherited, take, invalid)
+    val declaredFontSize = declaredFontSize(draft, inherited, take, invalid)
+    val fontSize = declaredFontSize ?: inherited.fontSizeDp
     var fontFamily = inherited.fontFamily
     take("font-family")?.let { value ->
         fontFamily = value.split(',').first().trim().trim('"', '\'').ifEmpty { null }
     }
-    var fontWeight = inherited.fontWeight
-    take("font-weight")?.let { value ->
-        val parsed = parseFontWeight(value)
-        if (parsed == null) invalid("font-weight", value, "a weight keyword or 1-1000") else fontWeight = parsed
-    }
+    val fontWeight = declaredFontWeight(inherited, take, invalid)
     var fontStyle = inherited.fontStyle
     take("font-style")?.let { fontStyle = it.trim().lowercase() }
     var textAlign = inherited.textAlign
@@ -124,19 +106,8 @@ internal fun HtmlConverter.applyTextStyle(
         textAlign = it.trim().lowercase()
         declaredTextAlign = textAlign
     }
-    var lineHeight = inherited.lineHeight
-    var declaredLineHeight: Double? = null
-    take("line-height")?.let { value ->
-        val parsed = parseCssNumber(value)
-            ?: cssLengthDp(value, viewport, percentBaseDp = fontSize ?: BASE_FONT_DP)
-                ?.div(fontSize ?: BASE_FONT_DP)
-        if (parsed == null || parsed <= 0.0) {
-            invalid("line-height", value, "a number or length")
-        } else {
-            lineHeight = parsed
-            declaredLineHeight = parsed
-        }
-    }
+    val declaredLineHeight = declaredLineHeight(fontSize, take, invalid)
+    val lineHeight = declaredLineHeight ?: inherited.lineHeight
     applyLetterSpacing(draft, take, invalid)
     val resolved = InheritedStyle(
         customProperties = declarations.filterKeys { it.startsWith("--") },
@@ -149,14 +120,7 @@ internal fun HtmlConverter.applyTextStyle(
         lineHeight = lineHeight,
     )
     applyTextProps(draft, resolved)
-    // Declared text metrics also land on containers: the inline-flow
-    // strut and line alignment read them from the container itself,
-    // not only from the text-bearing descendants that inherit them.
-    declaredFontSize?.let { draft.props["fontSize"] = PropValue.Dim(it, DimUnit.SP) }
-    declaredTextAlign?.let { draft.props["textAlign"] = PropValue.Str(it) }
-    declaredLineHeight?.let { multiplier ->
-        draft.props["lineHeight"] = PropValue.Num(multiplier * (fontSize ?: BASE_FONT_DP))
-    }
+    applyDeclaredTextProps(draft, declaredFontSize, declaredTextAlign, declaredLineHeight, fontSize)
     return resolved
 }
 

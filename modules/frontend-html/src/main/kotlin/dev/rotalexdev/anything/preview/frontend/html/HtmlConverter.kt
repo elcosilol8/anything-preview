@@ -66,7 +66,7 @@ internal class HtmlConversion(
  * and discarded: nothing is executed or fetched, ever.
  */
 internal class HtmlConverter(
-    private val inputs: Map<String, PropValue>,
+    internal val inputs: Map<String, PropValue>,
     private val state: HtmlSessionState,
     private val budget: StepBudget,
     internal val sink: DiagnosticSink,
@@ -227,51 +227,6 @@ internal class HtmlConverter(
 
     private fun nodeKey(element: HtmlElement, path: String): String =
         element.attrValue("id")?.trim()?.takeIf { it.isNotEmpty() } ?: path
-
-    /**
-     * The small UA-default layer: heading size/weight, bold `strong`/`th`,
-     * italic `em`, monospace `code`, link color/underline. Author CSS and
-     * inheritance override all of it; there is no other UA stylesheet.
-     */
-    private fun seedDefaults(draft: NodeDraft, inherited: InheritedStyle): InheritedStyle {
-        val tag = draft.element.tag
-        var seeded = inherited
-        HEADING_FONT_SIZES[tag]?.let { size ->
-            seeded = seeded.copy(fontSizeDp = size, fontWeight = 700)
-            draft.fontSizeDp = size
-        }
-        when (tag) {
-            "strong", "b", "th" -> seeded = seeded.copy(fontWeight = 700)
-            "em", "i", "cite", "dfn", "var" -> seeded = seeded.copy(fontStyle = "italic")
-            "code", "kbd", "samp", "pre" -> seeded = seeded.copy(fontFamily = "monospace")
-            "small" -> seeded = seeded.copy(
-                fontSizeDp = (inherited.fontSizeDp ?: BASE_FONT_DP) * SMALL_FACTOR,
-            )
-            "a" -> if (draft.element.hasAttribute("href")) {
-                if (seeded.color == null) seeded = seeded.copy(color = LINK_COLOR)
-                draft.props.putIfAbsent("textDecoration", PropValue.Str("underline"))
-            }
-        }
-        if (tag in setOf("u", "ins")) draft.props.putIfAbsent("textDecoration", PropValue.Str("underline"))
-        // UA display default as data for the inline-flow strategy: author
-        // `display` in applyCss overrides it. Unknown/custom elements are
-        // inline by default in browsers, like the inline tags.
-        val customElement = tag !in ELEMENT_KINDS && draft.kind.id == "html.$tag"
-        if (tag in INLINE_LEVEL_TAGS || customElement) {
-            draft.props.putIfAbsent("inline", PropValue.Bool(true))
-            draft.props.putIfAbsent("alignSelf", PropValue.Str("start"))
-        }
-        if (tag == "br") draft.props.putIfAbsent("lineBreak", PropValue.Bool(true))
-        when (tag) {
-            "sub" -> draft.props.putIfAbsent("verticalAlign", PropValue.Str("sub"))
-            "sup" -> draft.props.putIfAbsent("verticalAlign", PropValue.Str("super"))
-        }
-        if (tag == "html" || tag == "body" || tag == "#fragment") {
-            if (draft.width == null) draft.width = SizeSpec.Fill
-        }
-        if (tag in setOf("s", "del")) draft.props.putIfAbsent("textDecoration", PropValue.Str("line-through"))
-        return seeded
-    }
 
     private fun applySessionOverrides(draft: NodeDraft) {
         if (draft.kind in TOGGLE_KINDS || draft.roleOverride == Role.SWITCH) {
@@ -616,50 +571,9 @@ internal class HtmlConverter(
         }
     }
 
-    /**
-     * `{{path}}` template interpolation in text and attribute values,
-     * resolved from the request inputs (dotted paths walk nested maps).
-     * This is a declared preview convention, not a framework: unresolved
-     * expressions stay literal and are recorded in the node's `bindings`.
-     */
-    internal fun interpolate(draft: NodeDraft, text: String): String {
-        if ("{{" !in text) return text
-        return BINDING_PATTERN.replace(text) { match ->
-            val path = match.groupValues[1]
-            val resolved = resolveInput(path)
-            draft.bindings[path] = PropValue.MapVal(
-                mapOf(
-                    "path" to PropValue.Str(path),
-                    "resolved" to PropValue.Bool(resolved != null),
-                ),
-            )
-            if (resolved == null) match.value else scalarText(resolved)
-        }
-    }
-
-    internal fun resolveInput(path: String): PropValue? {
-        if (path.isEmpty()) return null
-        inputs[path]?.let { return it }
-        var current: PropValue = inputs[path.substringBefore('.')] ?: return null
-        for (segment in path.split('.').drop(1)) {
-            current = (current as? PropValue.MapVal)?.entries?.get(segment) ?: return null
-        }
-        return current
-    }
-
-    internal fun scalarText(value: PropValue): String = when (value) {
-        is PropValue.Str -> value.value
-        is PropValue.Num -> value.render()
-        is PropValue.Bool -> value.value.toString()
-        else -> value.render()
-    }
-
     private companion object {
         const val CONVERT_COST: Long = 2L
-        const val SMALL_FACTOR: Double = 0.83
-        val LINK_COLOR: PropValue.Color = PropValue.Color(0xFF0000EEL)
         val WHITESPACE: Regex = Regex("\\s+")
-        val BINDING_PATTERN: Regex = Regex("""\{\{\s*([A-Za-z_$][\w$]*(?:\.[\w$]+)*)\s*}}""")
 
         /** Elements whose children are never converted (declared or replaced by props). */
         val LEAF_TAGS: Set<String> = setOf(
