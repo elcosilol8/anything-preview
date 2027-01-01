@@ -49,6 +49,9 @@ jobs:
       # suites via verifyMainRunners), so no module can silently drop
       # out of CI; :core:test also aggregates the module tasks.
       # androidApp runs only its debug unit tests (no release duplicate).
+      # Roborazzi record mode: screenshot tests render the real studio
+      # and Compose ground truth; PNGs are uploaded below for visual
+      # review (oracle evidence, docs/oracle-bridges.md).
       - name: Unit tests (all JVM modules + androidApp debug)
         run: >
           ./gradlew
@@ -72,7 +75,7 @@ jobs:
           :modules:tasks:test
           :modules:project-dsl:test
           :androidApp:testDebugUnitTest
-          --no-daemon --continue
+          --no-daemon --continue -Proborazzi.test.record=true
 
       - name: Compile desktop app (shared adaptive UI)
         run: ./gradlew :desktopApp:compileKotlin --no-daemon
@@ -86,6 +89,15 @@ jobs:
           name: anything-preview-debug-apk-${{ github.sha }}
           path: androidApp/build/outputs/apk/debug/*.apk
           if-no-files-found: error
+          retention-days: 30
+
+      - name: Upload Roborazzi screenshots
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: anything-preview-screenshots-${{ github.sha }}
+          path: androidApp/build/outputs/roborazzi/
+          if-no-files-found: ignore
           retention-days: 30
 
       - name: Upload test reports on failure

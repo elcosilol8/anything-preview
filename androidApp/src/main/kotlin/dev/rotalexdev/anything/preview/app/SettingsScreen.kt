@@ -18,7 +18,10 @@ import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.FilterChip
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.SegmentedButton
+import androidx.compose.material3.SegmentedButtonDefaults
+import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.ListItem
@@ -192,6 +195,7 @@ private fun CodeFontSizeRow(settings: AppSettings, onUpdate: ((AppSettings) -> A
     )
 }
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun StudioSettingsSection(settings: AppSettings, onUpdate: ((AppSettings) -> AppSettings) -> Unit) {
     SettingsSection("Studio") {
@@ -200,12 +204,17 @@ private fun StudioSettingsSection(settings: AppSettings, onUpdate: ((AppSettings
             supportingContent = {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Text("El frontend con el que abre el studio.")
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        StudioFrontend.entries.filter { it.available }.forEach { frontend ->
-                            FilterChip(
+                    SingleChoiceSegmentedButtonRow {
+                        val available = StudioFrontend.entries.filter { it.available }
+                        available.forEachIndexed { index, frontend ->
+                            SegmentedButton(
                                 selected = settings.defaultFrontend == frontend,
                                 onClick = { onUpdate { it.copy(defaultFrontend = frontend) } },
-                                label = { Text(frontend.title) },
+                                shape = SegmentedButtonDefaults.itemShape(
+                                    index = index,
+                                    count = available.size,
+                                ),
+                                label = { Text(frontend.title, maxLines = 1) },
                             )
                         }
                     }

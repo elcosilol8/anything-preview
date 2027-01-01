@@ -11,6 +11,10 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.PlayArrow
+import androidx.compose.material3.ExtendedFloatingActionButton
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
@@ -171,12 +175,12 @@ private fun StudioScreen(
                     onOpenAbout = onOpenAbout,
                 )
             },
-            bottomBar = {
+            floatingActionButton = {
                 if (mode == StudioLayoutMode.Compact) {
-                    StudioBottomBar(
-                        section = controller.section,
-                        diagnosticsCount = controller.diagnostics.size,
-                        onSection = { controller.section = it },
+                    ExtendedFloatingActionButton(
+                        onClick = { controller.runCurrent(reset = false) },
+                        icon = { Icon(Icons.Filled.PlayArrow, contentDescription = null) },
+                        text = { Text("Ejecutar") },
                     )
                 }
             },
@@ -294,35 +298,52 @@ private fun ControllerLogsPane(controller: StudioController, modifier: Modifier 
 
 @Composable
 private fun CompactStudio(controller: StudioController, codeFontSize: Int) {
-    Column(
-        Modifier.fillMaxSize().padding(12.dp),
-        verticalArrangement = Arrangement.spacedBy(12.dp),
-    ) {
-        FrontendChips(controller.frontend) { controller.frontend = it }
-        when (controller.section) {
-            StudioSection.Preview -> ControllerPreviewPane(controller, Modifier.fillMaxSize())
-            StudioSection.Code -> ControllerCodePane(controller, codeFontSize, Modifier.fillMaxSize())
-            StudioSection.Logs -> ControllerLogsPane(controller, Modifier.fillMaxSize())
+    Column(Modifier.fillMaxSize()) {
+        StudioSectionTabs(
+            section = controller.section,
+            diagnosticsCount = controller.diagnostics.size,
+            onSection = { controller.section = it },
+        )
+        Column(
+            Modifier.fillMaxSize().padding(12.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            FrontendSelector(controller.frontend) { controller.frontend = it }
+            when (controller.section) {
+                StudioSection.Preview -> ControllerPreviewPane(controller, Modifier.fillMaxSize())
+                StudioSection.Code -> ControllerCodePane(controller, codeFontSize, Modifier.fillMaxSize())
+                StudioSection.Logs -> ControllerLogsPane(controller, Modifier.fillMaxSize())
+            }
         }
     }
 }
 
 @Composable
 private fun MediumStudio(controller: StudioController, codeFontSize: Int) {
-    Column(
-        Modifier.fillMaxSize().padding(16.dp),
-        verticalArrangement = Arrangement.spacedBy(12.dp),
-    ) {
-        FrontendChips(controller.frontend) { controller.frontend = it }
-        Row(
-            Modifier.fillMaxWidth().weight(1f),
-            horizontalArrangement = Arrangement.spacedBy(12.dp),
+    Row(Modifier.fillMaxSize()) {
+        StudioSectionRail(
+            section = if (controller.logsOpen) StudioSection.Logs else controller.section,
+            diagnosticsCount = controller.diagnostics.size,
+            onSection = { entry ->
+                controller.section = entry
+                controller.logsOpen = entry == StudioSection.Logs
+            },
+        )
+        Column(
+            Modifier.weight(1f).fillMaxHeight().padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            ControllerPreviewPane(controller, Modifier.weight(1f).fillMaxHeight())
-            ControllerCodePane(controller, codeFontSize, Modifier.weight(1f).fillMaxHeight())
-        }
-        if (controller.logsOpen) {
-            ControllerLogsPane(controller, Modifier.fillMaxWidth().height(220.dp))
+            FrontendSelector(controller.frontend) { controller.frontend = it }
+            Row(
+                Modifier.fillMaxWidth().weight(1f),
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                ControllerPreviewPane(controller, Modifier.weight(1f).fillMaxHeight())
+                ControllerCodePane(controller, codeFontSize, Modifier.weight(1f).fillMaxHeight())
+            }
+            if (controller.logsOpen) {
+                ControllerLogsPane(controller, Modifier.fillMaxWidth().height(220.dp))
+            }
         }
     }
 }

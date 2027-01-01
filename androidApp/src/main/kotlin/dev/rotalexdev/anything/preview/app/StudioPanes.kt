@@ -17,7 +17,16 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.FilterChip
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.NavigationDrawerItem
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.PrimaryTabRow
+import androidx.compose.material3.SegmentedButton
+import androidx.compose.material3.SegmentedButtonDefaults
+import androidx.compose.material3.SingleChoiceSegmentedButtonRow
+import androidx.compose.material3.Tab
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
@@ -26,6 +35,10 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontFamily
@@ -91,6 +104,7 @@ public fun StatusPill(text: String, ok: Boolean, warn: Boolean = false) {
  * renderer (XAML) keep the Legacy chip visible but disabled, so the
  * reason the IR surface is showing is never a mystery.
  */
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 public fun PreviewPane(
     stats: String,
@@ -124,13 +138,19 @@ public fun PreviewPane(
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                PreviewMode.entries.forEach { mode ->
-                    FilterChip(
-                        selected = previewMode == mode,
-                        onClick = { onPreviewMode(mode) },
-                        enabled = mode == PreviewMode.Ir || legacyAvailable,
-                        label = { Text(mode.title) },
-                    )
+                SingleChoiceSegmentedButtonRow {
+                    PreviewMode.entries.forEachIndexed { index, mode ->
+                        SegmentedButton(
+                            selected = previewMode == mode,
+                            onClick = { onPreviewMode(mode) },
+                            enabled = mode == PreviewMode.Ir || legacyAvailable,
+                            shape = SegmentedButtonDefaults.itemShape(
+                                index = index,
+                                count = PreviewMode.entries.size,
+                            ),
+                            label = { Text(mode.title, maxLines = 1) },
+                        )
+                    }
                 }
                 if (!legacyAvailable) {
                     Text(
@@ -176,7 +196,7 @@ public fun CodePane(
     ) {
         Column(Modifier.fillMaxSize().padding(12.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             if (showSamples) {
-                SampleChips(samples = samples, source = source, onSample = onSample)
+                SamplePicker(samples = samples, source = source, onSample = onSample)
             }
             OutlinedTextField(
                 value = source,
@@ -209,23 +229,31 @@ public fun CodePane(
     }
 }
 
+/** Sample picker: M3 outlined button + dropdown menu (no chip row). */
 @Composable
-public fun SampleChips(samples: List<Sample>, source: String, onSample: (Sample) -> Unit) {
-    Row(
-        Modifier.horizontalScroll(rememberScrollState()),
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
-    ) {
-        samples.forEach { sample ->
-            FilterChip(
-                selected = source == sample.source,
-                onClick = { onSample(sample) },
-                label = { Text(sample.title) },
-            )
+public fun SamplePicker(samples: List<Sample>, source: String, onSample: (Sample) -> Unit) {
+    var expanded by remember { mutableStateOf(false) }
+    val current = samples.firstOrNull { it.source == source }
+    Box {
+        OutlinedButton(onClick = { expanded = true }) {
+            Text("Ejemplo: ${current?.title ?: "personalizado"}", maxLines = 1)
+        }
+        DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
+            samples.forEach { sample ->
+                DropdownMenuItem(
+                    text = { Text(sample.title) },
+                    onClick = {
+                        expanded = false
+                        onSample(sample)
+                    },
+                )
+            }
         }
     }
 }
 
 /** Logs section: run log, diagnostics and dump behind small tabs. */
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 public fun LogsPane(
     entries: List<LogEntry>,
@@ -247,15 +275,12 @@ public fun LogsPane(
         },
     ) {
         Column(Modifier.fillMaxSize().padding(12.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            Row(
-                Modifier.horizontalScroll(rememberScrollState()),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
+            PrimaryTabRow(selectedTabIndex = view.ordinal) {
                 LogView.entries.forEach { entry ->
-                    FilterChip(
+                    Tab(
                         selected = view == entry,
                         onClick = { onViewChange(entry) },
-                        label = { Text(entry.title) },
+                        text = { Text(entry.title, maxLines = 1) },
                     )
                 }
             }
@@ -268,23 +293,18 @@ public fun LogsPane(
     }
 }
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun LogEntries(entries: List<LogEntry>, levelFilter: LogLevel?, onLevelFilterChange: (LogLevel?) -> Unit) {
     Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        Row(
-            Modifier.horizontalScroll(rememberScrollState()),
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-        ) {
-            FilterChip(
-                selected = levelFilter == null,
-                onClick = { onLevelFilterChange(null) },
-                label = { Text("Todos") },
-            )
-            LogLevel.entries.forEach { level ->
-                FilterChip(
+        SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
+            val options: List<LogLevel?> = listOf(null) + LogLevel.entries
+            options.forEachIndexed { index, level ->
+                SegmentedButton(
                     selected = levelFilter == level,
                     onClick = { onLevelFilterChange(level) },
-                    label = { Text(level.title) },
+                    shape = SegmentedButtonDefaults.itemShape(index = index, count = options.size),
+                    label = { Text(level?.title ?: "Todos", maxLines = 1) },
                 )
             }
         }
@@ -392,10 +412,10 @@ public fun SampleList(
             fontWeight = FontWeight.SemiBold,
         )
         samples.forEach { sample ->
-            FilterChip(
+            NavigationDrawerItem(
+                label = { Text(sample.title, maxLines = 1) },
                 selected = source == sample.source,
                 onClick = { onSample(sample) },
-                label = { Text(sample.title) },
                 modifier = Modifier.fillMaxWidth(),
             )
         }

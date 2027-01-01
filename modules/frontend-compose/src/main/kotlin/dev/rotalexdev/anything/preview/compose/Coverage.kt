@@ -378,6 +378,50 @@ public object ComposeCoverage {
             "SecondaryScrollableTabRow",
             """SecondaryScrollableTabRow(selectedTabIndex = 0) { Text("a") }""",
         ),
+        // Material 3 adaptive / expressive set (denominator expansion
+        // 2027-01-01: these were outside the curated set, not measured).
+        component(
+            "NavigationSuiteScaffold",
+            """NavigationSuiteScaffold(navigationSuiteItems = { }) { Text("body") }""",
+        ),
+        component(
+            "HorizontalMultiBrowseCarousel",
+            """HorizontalMultiBrowseCarousel(state = rememberCarouselState { 3 }) { Text("p") }""",
+        ),
+        component(
+            "HorizontalCenteredHeroCarousel",
+            """HorizontalCenteredHeroCarousel(state = rememberCarouselState { 3 }) { Text("p") }""",
+        ),
+        component(
+            "HorizontalUncontainedCarousel",
+            """HorizontalUncontainedCarousel(state = rememberCarouselState { 3 }) { Text("p") }""",
+        ),
+        component("LoadingIndicator", "LoadingIndicator()"),
+        component("ContainedLoadingIndicator", "ContainedLoadingIndicator()"),
+        component(
+            "ToggleButton",
+            """ToggleButton(checked = true, onCheckedChange = {}) { Text("t") }""",
+        ),
+        component(
+            "FilledToggleButton",
+            """FilledToggleButton(checked = false, onCheckedChange = {}) { Text("t") }""",
+        ),
+        component(
+            "SplitButtonLayout",
+            """SplitButtonLayout(leadingButton = { Text("go") }, trailingButton = { Text("v") })""",
+        ),
+        component(
+            "ButtonGroup",
+            """ButtonGroup { Button(onClick = {}) { Text("a") } }""",
+        ),
+        component(
+            "WideNavigationRail",
+            """WideNavigationRail { Text("rail") }""",
+        ),
+        component(
+            "VerticalDragHandle",
+            "VerticalDragHandle()",
+        ),
     )
 
     /** Modifier chain entries of everyday use. */

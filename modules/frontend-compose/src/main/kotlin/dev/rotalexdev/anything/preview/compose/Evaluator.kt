@@ -3202,6 +3202,12 @@ internal class Evaluator(
             "FilledTonalIconToggleButton", "OutlinedIconToggleButton",
             "LeadingIconTab", "SwipeToDismissBox",
             "SecureTextField", "OutlinedSecureTextField",
+            // Material 3 adaptive / expressive (generic slot nodes, L0)
+            "NavigationSuiteScaffold", "HorizontalMultiBrowseCarousel",
+            "HorizontalCenteredHeroCarousel", "HorizontalUncontainedCarousel",
+            "LoadingIndicator", "ContainedLoadingIndicator", "ToggleButton",
+            "FilledToggleButton", "SplitButtonLayout", "ButtonGroup",
+            "WideNavigationRail", "VerticalDragHandle",
         )
     }
 }

@@ -1,5 +1,35 @@
 # Oracle bridges — Paparazzi / Roborazzi (Lane B, decisión 1A)
 
+## Actualización 2027-01-01: verificación + cableado Roborazzi
+
+Verificado contra fuentes primarias (repo oficial + POM de Maven
+Central / Google Maven), 2027-01-01:
+
+| Librería | Versión | Licencia | Estado |
+|---|---|---|---|
+| Roborazzi (`io.github.takahirom.roborazzi:roborazzi` + `:roborazzi-compose` + plugin Gradle) | **1.85.0** (2026-12-30) | Apache-2.0 | **Cableada** test-only en `:androidApp` |
+| Robolectric (`org.robolectric:robolectric`, dependencia de Roborazzi) | **4.18.1** | MIT | Cableada test-only |
+| Paparazzi (`app.cash.paparazzi`, Cash App) | 2.0.0-alpha06 (2026-12-18) | Apache-2.0 | **No pinneada**: es alpha, no estable; no entra a CI hasta release estable o decisión explícita |
+| AndroidX Test ext.junit | 1.3.0 estable | Apache-2.0 | Cableada test-only |
+
+API usada según README oficial de Roborazzi: plugin
+`io.github.takahirom.roborazzi`, `@GraphicsMode(NATIVE)`,
+`captureRoboImage()` sobre el nodo raíz Compose, modo record con
+`-Proborazzi.test.record=true`. Test:
+`androidApp/src/test/.../StudioScreenshotTest.kt` captura (1) el
+studio fresh-start en tamaño teléfono y (2) ground truth Compose
+real (Button/Text). CI sube los PNG como artefacto
+`anything-preview-screenshots-<sha>` para revisión visual.
+
+Límites honestos de esta corrida: sin golden committeado todavía, el
+test prueba render y produce evidencia visual; **ninguna entrada sube
+de L0** hasta que una corrida diferencial compare sujeto vs oráculo
+con bounds/píxeles y acuñe evidencia L1/L2 en el harness. SSIM ahora
+es **por ventanas** (11×11 gaussiano, sigma 1.5) en `FrameDiff`;
+el global queda solo para comparabilidad.
+
+---
+
 Estado: **SPI propio + carga opcional implementados y testeados con fake.
 Ninguna librería externa está agregada todavía.** Sin oráculo real cableado,
 ninguna entrada puede subir de L0 por esta vía: el pipeline reporta

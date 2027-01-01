@@ -61,6 +61,14 @@ public data class PixelDiffMetrics(
      * quoted as windowed SSIM. See docs/oracle-bridges.md.
      */
     public val globalSsim: Double,
+    /**
+     * Mean windowed SSIM over luminance: 11x11 Gaussian window
+     * (sigma 1.5, the Wang et al. reference form image libraries
+     * report), evaluated at every pixel with edge replication.
+     * This is the value fed to the L2 harness; [globalSsim] is kept
+     * only for comparability with earlier runs.
+     */
+    public val windowedSsim: Double = globalSsim,
 ) {
     public val differingRatio: Double get() = differingPixels.toDouble() / (width.toLong() * height)
 
@@ -69,7 +77,7 @@ public data class PixelDiffMetrics(
         width = width,
         height = height,
         differingPixels = differingPixels,
-        ssim = globalSsim.coerceIn(-1.0, 1.0),
+        ssim = windowedSsim.coerceIn(-1.0, 1.0),
     )
 }
 
@@ -156,6 +164,7 @@ public object PixelDiff {
                 mse = mse,
                 psnrDb = psnr,
                 globalSsim = globalSsim(count, sumX, sumY, sumXX, sumYY, sumXY),
+                windowedSsim = windowedSsim(subject, oracle),
             ),
         )
     }
@@ -187,6 +196,92 @@ public object PixelDiff {
         val numerator = (2.0 * meanX * meanY + c1) * (2.0 * cov + c2)
         val denominator = (meanX * meanX + meanY * meanY + c1) * (varX + varY + c2)
         return if (denominator == 0.0) 1.0 else numerator / denominator
+    }
+
+    /**
+     * Mean SSIM with an 11x11 Gaussian window (sigma 1.5) over
+     * luminance, separable convolution, edge replication. Frames
+     * smaller than the window fall back to the same formula over the
+     * whole frame (declared, not silently resized).
+     */
+    private fun windowedSsim(subject: ArgbFrame, oracle: ArgbFrame): Double {
+        val w = subject.width
+        val h = subject.height
+        val x = DoubleArray(w * h) { luminance(subject.argb[it]) }
+        val y = DoubleArray(w * h) { luminance(oracle.argb[it]) }
+        if (w < 11 || h < 11) {
+            var sx = 0.0
+            var sy = 0.0
+            var sxx = 0.0
+            var syy = 0.0
+            var sxy = 0.0
+            for (i in x.indices) {
+                sx += x[i]
+                sy += y[i]
+                sxx += x[i] * x[i]
+                syy += y[i] * y[i]
+                sxy += x[i] * y[i]
+            }
+            return globalSsim(x.size, sx, sy, sxx, syy, sxy)
+        }
+        val kernel = gaussianKernel11()
+        val muX = blur(x, w, h, kernel)
+        val muY = blur(y, w, h, kernel)
+        val x2 = DoubleArray(x.size) { x[it] * x[it] }
+        val y2 = DoubleArray(y.size) { y[it] * y[it] }
+        val xy = DoubleArray(x.size) { x[it] * y[it] }
+        val muX2 = blur(x2, w, h, kernel)
+        val muY2 = blur(y2, w, h, kernel)
+        val muXY = blur(xy, w, h, kernel)
+        val c1 = 0.01 * 255.0 * (0.01 * 255.0)
+        val c2 = 0.03 * 255.0 * (0.03 * 255.0)
+        var total = 0.0
+        for (i in x.indices) {
+            val varX = max(0.0, muX2[i] - muX[i] * muX[i])
+            val varY = max(0.0, muY2[i] - muY[i] * muY[i])
+            val cov = muXY[i] - muX[i] * muY[i]
+            val numerator = (2.0 * muX[i] * muY[i] + c1) * (2.0 * cov + c2)
+            val denominator = (muX[i] * muX[i] + muY[i] * muY[i] + c1) * (varX + varY + c2)
+            total += if (denominator == 0.0) 1.0 else numerator / denominator
+        }
+        return total / x.size
+    }
+
+    private fun gaussianKernel11(): DoubleArray {
+        val sigma = 1.5
+        val raw = DoubleArray(11) { i ->
+            val d = i - 5.0
+            kotlin.math.exp(-(d * d) / (2.0 * sigma * sigma))
+        }
+        val sum = raw.sum()
+        return DoubleArray(11) { raw[it] / sum }
+    }
+
+    /** Separable blur with edge replication. */
+    private fun blur(src: DoubleArray, w: Int, h: Int, kernel: DoubleArray): DoubleArray {
+        val tmp = DoubleArray(src.size)
+        val out = DoubleArray(src.size)
+        for (row in 0 until h) {
+            for (col in 0 until w) {
+                var acc = 0.0
+                for (k in -5..5) {
+                    val c = (col + k).coerceIn(0, w - 1)
+                    acc += kernel[k + 5] * src[row * w + c]
+                }
+                tmp[row * w + col] = acc
+            }
+        }
+        for (row in 0 until h) {
+            for (col in 0 until w) {
+                var acc = 0.0
+                for (k in -5..5) {
+                    val r = (row + k).coerceIn(0, h - 1)
+                    acc += kernel[k + 5] * tmp[r * w + col]
+                }
+                out[row * w + col] = acc
+            }
+        }
+        return out
     }
 }
 

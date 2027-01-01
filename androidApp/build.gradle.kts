@@ -11,6 +11,7 @@ plugins {
     alias(libs.plugins.kotlin.serialization)
     alias(libs.plugins.wire)
     alias(libs.plugins.aboutlibraries)
+    alias(libs.plugins.roborazzi)
 }
 
 android {
@@ -109,4 +110,16 @@ dependencies {
     implementation(libs.wire.runtime)
     testImplementation(libs.junit.jupiter)
     testRuntimeOnly(libs.junit.platform.launcher)
+    // Oracle + screenshot verification (test-only, never in the APK):
+    // Roborazzi/Robolectric render the real studio and real Compose
+    // ground truth on the JVM; see StudioScreenshotTest and
+    // docs/oracle-bridges.md. Vintage engine runs the JUnit4
+    // Robolectric runner on the JUnit Platform alongside Jupiter.
+    testImplementation(platform(libs.androidx.compose.bom))
+    testImplementation(libs.roborazzi)
+    testImplementation(libs.roborazzi.compose)
+    testImplementation(libs.robolectric)
+    testImplementation(libs.androidx.test.ext.junit)
+    testImplementation(libs.androidx.compose.ui.test.junit4)
+    testRuntimeOnly(libs.junit.vintage.engine)
 }

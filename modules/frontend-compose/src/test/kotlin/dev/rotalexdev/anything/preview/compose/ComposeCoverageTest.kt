@@ -25,7 +25,7 @@ class ComposeCoverageTest {
         assertEquals(emptyList<String>(), report.components.unsupported, "components")
         assertEquals(emptyList<String>(), report.modifiers.unsupported, "modifiers")
         assertEquals(emptyList<String>(), report.language.unsupported, "language")
-        assertEquals(124, report.components.total)
+        assertEquals(136, report.components.total)
         assertEquals(65, report.modifiers.total)
         assertEquals(52, report.language.total)
         assertEquals(100.0, report.percent, 0.001)
