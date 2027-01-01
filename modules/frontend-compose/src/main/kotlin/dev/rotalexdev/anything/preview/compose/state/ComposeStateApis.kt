@@ -251,7 +251,7 @@ public class ComposeHostBindings(
                 val dispose = pendingDispose
                 pendingDispose = null
                 val returned = result as? KValue.KLambda
-                {
+                return@disposableEffect {
                     dispose?.let { invokeLambda(it) }
                     returned?.let { invokeLambda(it) }
                     Unit
