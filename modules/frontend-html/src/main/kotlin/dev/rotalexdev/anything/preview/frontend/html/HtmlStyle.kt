@@ -1,10 +1,8 @@
 package dev.rotalexdev.anything.preview.frontend.html
 
-import dev.rotalexdev.anything.preview.unified.ir.DimUnit
 import dev.rotalexdev.anything.preview.unified.ir.Insets
 import dev.rotalexdev.anything.preview.unified.ir.NodeKinds
 import dev.rotalexdev.anything.preview.unified.ir.PropValue
-import dev.rotalexdev.anything.preview.unified.ir.SizeSpec
 
 /**
  * CSS values that inherit down the tree: custom properties plus the text
@@ -154,105 +152,6 @@ internal fun applyVisibility(draft: NodeDraft, visibility: String?) {
     val value = visibility.trim().lowercase()
     draft.props["visibility"] = PropValue.Str(value)
     if (value == "hidden" || value == "collapse") draft.props["visible"] = PropValue.Bool(false)
-}
-
-internal fun HtmlConverter.applySizes(
-    draft: NodeDraft,
-    declarations: Map<String, String>,
-    take: (String) -> String?,
-    invalid: (String, String, String) -> Unit,
-) {
-    for ((property, isWidth) in listOf("width" to true, "height" to false)) {
-        val value = take(property) ?: continue
-        when (val size = parseCssSize(value, viewport, draft.fontSizeDp)) {
-            is CssSize.Dp -> if (size.value < 0.0) {
-                invalid(property, value, "a length, percentage or sizing keyword")
-            } else {
-                // Provisional spec; applyBoxModel rewrites it with the
-                // box-sizing/min-max/aspect-ratio adjustment.
-                if (isWidth) {
-                    draft.width = SizeSpec.Fixed(size.value)
-                    draft.declaredWidthDp = size.value
-                    draft.widthAutoOrAbsent = false
-                } else {
-                    draft.height = SizeSpec.Fixed(size.value)
-                    draft.declaredHeightDp = size.value
-                    draft.heightAutoOrAbsent = false
-                }
-            }
-            is CssSize.Fraction -> if (size.value < 0.0) {
-                invalid(property, value, "a length, percentage or sizing keyword")
-            } else {
-                val spec = if (size.value >= 1.0) SizeSpec.Fill else SizeSpec.Fraction(size.value)
-                if (isWidth) {
-                    draft.width = spec
-                    draft.widthAutoOrAbsent = false
-                } else {
-                    draft.height = spec
-                    draft.heightAutoOrAbsent = false
-                }
-            }
-            CssSize.Auto -> if (isWidth) draft.width = SizeSpec.Wrap else draft.height = SizeSpec.Wrap
-            CssSize.Wrap -> {
-                if (isWidth) {
-                    draft.width = SizeSpec.Wrap
-                    draft.widthAutoOrAbsent = false
-                } else {
-                    draft.height = SizeSpec.Wrap
-                    draft.heightAutoOrAbsent = false
-                }
-            }
-            null -> invalid(property, value, "a length, percentage or sizing keyword")
-        }
-    }
-    for (property in listOf("min-width", "max-width", "min-height", "max-height")) {
-        val value = take(property) ?: continue
-        val keyword = value.trim().lowercase()
-        // The no-constraint keywords are valid and simply declare nothing.
-        if ((property.startsWith("max-") && keyword == "none") ||
-            (property.startsWith("min-") && keyword == "auto")
-        ) {
-            continue
-        }
-        // Percentages stay fractions of the containing block (shared
-        // minWidth/maxWidth/... prop vocabulary, DimUnit.FRACTION);
-        // resolving them against the viewport would invent a parent size.
-        // Absolute clamps also land on the draft so applyBoxModel can
-        // clamp a fixed spec the renderer would otherwise not clamp.
-        when (val size = parseCssSize(value, viewport, draft.fontSizeDp)) {
-            is CssSize.Dp -> if (size.value < 0.0) {
-                invalid(property, value, "a non-negative length or percentage")
-            } else {
-                draft.props[camelCase(property)] = PropValue.Dim(size.value, DimUnit.DP)
-                when (property) {
-                    "min-width" -> draft.minWidthDp = size.value
-                    "max-width" -> draft.maxWidthDp = size.value
-                    "min-height" -> draft.minHeightDp = size.value
-                    else -> draft.maxHeightDp = size.value
-                }
-            }
-            is CssSize.Fraction -> if (size.value < 0.0) {
-                invalid(property, value, "a non-negative length or percentage")
-            } else {
-                draft.props[camelCase(property)] = PropValue.Dim(size.value, DimUnit.FRACTION)
-            }
-            else -> invalid(property, value, "a non-negative length or percentage")
-        }
-    }
-    if ("width" !in declarations && draft.attrWidth != null) {
-        draft.width = draft.attrWidth
-        (draft.attrWidth as? SizeSpec.Fixed)?.let {
-            draft.declaredWidthDp = it.dp
-            draft.widthAutoOrAbsent = false
-        }
-    }
-    if ("height" !in declarations && draft.attrHeight != null) {
-        draft.height = draft.attrHeight
-        (draft.attrHeight as? SizeSpec.Fixed)?.let {
-            draft.declaredHeightDp = it.dp
-            draft.heightAutoOrAbsent = false
-        }
-    }
 }
 
 internal fun HtmlConverter.applyBox(
