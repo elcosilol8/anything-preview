@@ -59,7 +59,7 @@ internal fun inferPropValue(value: String): PropValue {
     return PropValue.Str(value)
 }
 
-internal val HANDLER_PATTERN: Regex = Regex("^\\s*(?:return\\s+)?([A-Za-z_$][\\w$]*)\\s*\\(")
+internal val HANDLER_PATTERN: Regex = Regex("""^\s*(?:return\s+)?([A-Za-z_$][\w$]*)\s*\(""")
 internal val WHITESPACE: Regex = Regex("\\s+")
 
 internal val URL_ATTRIBUTES: Set<String> = setOf(

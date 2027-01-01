@@ -153,7 +153,7 @@ internal val FONT_SIZE_KEYWORDS: Map<String, Double> = mapOf(
     "xx-large" to 32.0,
 )
 
-internal val REPEAT_PATTERN: Regex = Regex("repeat\\(\\s*(\\d+)\\s*,.*\\)", RegexOption.DOT_MATCHES_ALL)
+internal val REPEAT_PATTERN: Regex = Regex("""repeat\(\s*(\d+)\s*,.*\)""", RegexOption.DOT_MATCHES_ALL)
 
 /** `font-size` → `fontSize`, the IR prop spelling. */
 internal fun camelCase(name: String): String = name.split('-').filter { it.isNotEmpty() }

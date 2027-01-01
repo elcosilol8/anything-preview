@@ -573,7 +573,7 @@ internal class HtmlConverter(
         const val SMALL_FACTOR: Double = 0.83
         val LINK_COLOR: PropValue.Color = PropValue.Color(0xFF0000EEL)
         val WHITESPACE: Regex = Regex("\\s+")
-        val BINDING_PATTERN: Regex = Regex("\\{\\{\\s*([A-Za-z_$][\\w$]*(?:\\.[\\w$]+)*)\\s*}}")
+        val BINDING_PATTERN: Regex = Regex("""\{\{\s*([A-Za-z_$][\w$]*(?:\.[\w$]+)*)\s*}}""")
 
         /** Elements whose children are never converted (declared or replaced by props). */
         val LEAF_TAGS: Set<String> = setOf(

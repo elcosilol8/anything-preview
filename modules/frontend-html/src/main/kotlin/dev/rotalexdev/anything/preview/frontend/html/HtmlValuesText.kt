@@ -66,8 +66,8 @@ internal fun splitValueTokens(value: String): List<String> {
 /** Collapses whitespace runs (HTML text rendering) and trims; NBSP is preserved. */
 internal fun collapseWhitespace(text: String): String = text.replace(WHITESPACE_RUN, " ").trim()
 
-internal val WHITESPACE_RUN: Regex = Regex("[ \\t\\r\\n\\f]+")
-internal val LENGTH_PATTERN: Regex = Regex("([+-]?(?:\\d+(?:\\.\\d+)?|\\.\\d+)(?:e[+-]?\\d+)?)([a-z%]+)")
+internal val WHITESPACE_RUN: Regex = Regex("""[ \t\r\n\f]+""")
+internal val LENGTH_PATTERN: Regex = Regex("""([+-]?(?:\d+(?:\.\d+)?|\.\d+)(?:e[+-]?\d+)?)([a-z%]+)""")
 
 /** Base for `rem`/`em` and heading scale: the browser default font size in dp. */
 internal const val BASE_FONT_DP: Double = 16.0
