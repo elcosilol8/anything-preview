@@ -3,12 +3,9 @@ package dev.rotalexdev.anything.preview.frontend.html
 import dev.rotalexdev.anything.preview.unified.ir.DimUnit
 import dev.rotalexdev.anything.preview.unified.ir.PropValue
 
-/**
- * One declared text property at a time for
- * [HtmlConverter.applyTextStyle]: each helper consumes its declaration
- * through `take`, warns and leaves it raw when unreadable, and
- * returns the declared value (or the inherited one / null).
- */
+// One declared text property at a time for applyTextStyle: each helper
+// consumes its declaration through `take`, warns and leaves it raw when
+// unreadable, and returns the declared value (or the inherited one / null).
 
 /** Declared `color`, or the inherited one; an unreadable value warns and stays raw. */
 internal fun declaredColor(
