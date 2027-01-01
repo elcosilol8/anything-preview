@@ -40,7 +40,7 @@ class PreviewStudioTest {
     @Test
     fun `ir mode evaluates compose and xml through the registry`() {
         val studio = PreviewStudio()
-        assertEquals(listOf("xml", "compose", "xaml"), studio.irFrontendIds)
+        assertEquals(listOf("xml", "compose", "xaml", "html"), studio.irFrontendIds)
         val compose = studio.evaluateIr(StudioFrontend.Compose, Samples.compose[1].source)
         assertTrue(compose is IrOutcome.Success, compose.dump)
         compose as IrOutcome.Success

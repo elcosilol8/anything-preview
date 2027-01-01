@@ -93,7 +93,7 @@ class OracleDifferentialTest {
         composeRule.setContent {
             Box(Modifier.fillMaxSize()) {
                 Column(
-                    Modifier.padding(16.dp).testTag("oracle-root"),
+                    Modifier.testTag("oracle-root").padding(16.dp),
                     verticalArrangement = Arrangement.spacedBy(12.dp),
                 ) {
                     Box(
@@ -133,7 +133,7 @@ class OracleDifferentialTest {
             FrontendId.Compose,
             """
             Column(
-                Modifier.padding(16.dp).testTag("oracle-root"),
+                Modifier.testTag("oracle-root").padding(16.dp),
                 verticalArrangement = Arrangement.spacedBy(12.dp)
             ) {
                 Box(Modifier.size(120.dp, 48.dp).testTag("oracle-a"))
