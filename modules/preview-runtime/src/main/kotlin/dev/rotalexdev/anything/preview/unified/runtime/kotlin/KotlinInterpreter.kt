@@ -397,7 +397,7 @@ public class KotlinInterpreter(
                     ?: (computed?.members?.get("<set-$name>") as? KValue.KHostFunction)
                     ?: (computed?.members?.get("<set>") as? KValue.KHostFunction)
                 if (setter != null) {
-                    check(setter.body(this, listOf(value), emptyMap()) is KValue)
+                    check(setter.body(this, listOf(value), emptyMap()).typeName.isNotEmpty())
                 } else {
                     throw KEvalException(
                         "cannot assign '$name' on host ${receiver.hostType}",
