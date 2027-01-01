@@ -380,17 +380,18 @@ private fun degradationTests() {
 
 private fun ideTests(linked: LinkResult) {
     val layout =
-        ("""
-        <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
-            android:layout_width="match_parent" android:layout_height="match_parent">
-            <TextVeiw android:text="@string/titel" />
-            <TextView android:id="@+id/label" android:text="Welcome home" android:textSize="16" />
-            <TextView android:id="@+id/label" android:text="@string/title" />
-            <ImageView android:src="@drawable/ic_logo" />
-            <View android:background="?attr/missingAttr" android:layout_width="wrap_content" """ +
-        """android:layout_height="wrap_content" />
-        </LinearLayout>
-    """
+        (
+            """
+            <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+                android:layout_width="match_parent" android:layout_height="match_parent">
+                <TextVeiw android:text="@string/titel" />
+                <TextView android:id="@+id/label" android:text="Welcome home" android:textSize="16" />
+                <TextView android:id="@+id/label" android:text="@string/title" />
+                <ImageView android:src="@drawable/ic_logo" />
+                <View android:background="?attr/missingAttr" android:layout_width="wrap_content" """ +
+            """android:layout_height="wrap_content" />
+            </LinearLayout>
+            """
         ).trimIndent()
     val values = "<resources>\n</resources>\n"
     val checks = XmlIdeChecks(

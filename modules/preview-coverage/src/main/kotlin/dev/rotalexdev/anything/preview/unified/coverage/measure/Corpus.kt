@@ -421,105 +421,106 @@ public object BuiltinCorpus {
     }
 
     private val TEXT: String =
-        ("""
-        anything-corpus 1
-        corpus: builtin version=$VERSION
+        (
+            """
+            anything-corpus 1
+            corpus: builtin version=$VERSION
 
-        case: xml-login-form
-        frontend: xml
-        entries: tag:LinearLayout, tag:TextView, tag:EditText, tag:Button, attr:visibility, """ +
-        """value:visibility=gone, attr:LinearLayout/orientation, attr:TextView/textSize
-        weight: 2.0
-        source: |
-          <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
-              android:orientation="vertical" android:layout_width="match_parent"
-              android:layout_height="match_parent">
-            <TextView android:text="Welcome" android:textSize="24sp"
-                android:layout_width="wrap_content" android:layout_height="wrap_content" />
-            <EditText android:hint="Email" android:inputType="textEmailAddress"
-                android:layout_width="match_parent" android:layout_height="wrap_content" />
-            <Button android:text="Sign in" android:visibility="visible"
-                android:layout_width="match_parent" android:layout_height="wrap_content" />
-          </LinearLayout>
-        end
+            case: xml-login-form
+            frontend: xml
+            entries: tag:LinearLayout, tag:TextView, tag:EditText, tag:Button, attr:visibility, """ +
+            """value:visibility=gone, attr:LinearLayout/orientation, attr:TextView/textSize
+            weight: 2.0
+            source: |
+              <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+                  android:orientation="vertical" android:layout_width="match_parent"
+                  android:layout_height="match_parent">
+                <TextView android:text="Welcome" android:textSize="24sp"
+                    android:layout_width="wrap_content" android:layout_height="wrap_content" />
+                <EditText android:hint="Email" android:inputType="textEmailAddress"
+                    android:layout_width="match_parent" android:layout_height="wrap_content" />
+                <Button android:text="Sign in" android:visibility="visible"
+                    android:layout_width="match_parent" android:layout_height="wrap_content" />
+              </LinearLayout>
+            end
 
-        case: xml-list-item
-        frontend: xml
-        entries: tag:ConstraintLayout, tag:ImageView, tag:TextView, attr:ImageView/scaleType, """ +
-        """value:scaleType=centerCrop, attr:layout_constraintStart_toStartOf
-        weight: 2.0
-        source: |
-          <androidx.constraintlayout.widget.ConstraintLayout
-              xmlns:android="http://schemas.android.com/apk/res/android"
-              xmlns:app="http://schemas.android.com/apk/res-auto"
-              android:layout_width="match_parent" android:layout_height="wrap_content">
-            <ImageView android:id="@+id/avatar" android:scaleType="centerCrop"
-                android:layout_width="48dp" android:layout_height="48dp"
-                app:layout_constraintStart_toStartOf="parent"
-                app:layout_constraintTop_toTopOf="parent" />
-            <TextView android:text="Title" android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                app:layout_constraintStart_toEndOf="@id/avatar"
-                app:layout_constraintTop_toTopOf="parent" />
-          </androidx.constraintlayout.widget.ConstraintLayout>
-        end
+            case: xml-list-item
+            frontend: xml
+            entries: tag:ConstraintLayout, tag:ImageView, tag:TextView, attr:ImageView/scaleType, """ +
+            """value:scaleType=centerCrop, attr:layout_constraintStart_toStartOf
+            weight: 2.0
+            source: |
+              <androidx.constraintlayout.widget.ConstraintLayout
+                  xmlns:android="http://schemas.android.com/apk/res/android"
+                  xmlns:app="http://schemas.android.com/apk/res-auto"
+                  android:layout_width="match_parent" android:layout_height="wrap_content">
+                <ImageView android:id="@+id/avatar" android:scaleType="centerCrop"
+                    android:layout_width="48dp" android:layout_height="48dp"
+                    app:layout_constraintStart_toStartOf="parent"
+                    app:layout_constraintTop_toTopOf="parent" />
+                <TextView android:text="Title" android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    app:layout_constraintStart_toEndOf="@id/avatar"
+                    app:layout_constraintTop_toTopOf="parent" />
+              </androidx.constraintlayout.widget.ConstraintLayout>
+            end
 
-        case: xml-material-card
-        frontend: xml
-        entries: tag:MaterialCardView, tag:MaterialButton, tag:Chip, """ +
-        """attr:MaterialCardView/cardCornerRadius, attr:Chip/checkable
-        weight: 1.0
-        source: |
-          <com.google.android.material.card.MaterialCardView
-              xmlns:android="http://schemas.android.com/apk/res/android"
-              xmlns:app="http://schemas.android.com/apk/res-auto"
-              android:layout_width="match_parent" android:layout_height="wrap_content"
-              app:cardCornerRadius="12dp">
-            <com.google.android.material.button.MaterialButton
-                android:text="Open" android:layout_width="wrap_content"
-                android:layout_height="wrap_content" />
-          </com.google.android.material.card.MaterialCardView>
-        end
+            case: xml-material-card
+            frontend: xml
+            entries: tag:MaterialCardView, tag:MaterialButton, tag:Chip, """ +
+            """attr:MaterialCardView/cardCornerRadius, attr:Chip/checkable
+            weight: 1.0
+            source: |
+              <com.google.android.material.card.MaterialCardView
+                  xmlns:android="http://schemas.android.com/apk/res/android"
+                  xmlns:app="http://schemas.android.com/apk/res-auto"
+                  android:layout_width="match_parent" android:layout_height="wrap_content"
+                  app:cardCornerRadius="12dp">
+                <com.google.android.material.button.MaterialButton
+                    android:text="Open" android:layout_width="wrap_content"
+                    android:layout_height="wrap_content" />
+              </com.google.android.material.card.MaterialCardView>
+            end
 
-        case: compose-login-form
-        frontend: compose
-        entries: composable:Column, composable:Text, composable:TextField, composable:Button, """ +
-        """modifier:padding, modifier:fillMaxWidth, param:Button/enabled, param:TextField/value
-        weight: 2.0
-        source: |
-          Column(Modifier.padding(16.dp)) {
-              Text("Welcome")
-              TextField(value = email, onValueChange = { email = it })
-              Button(onClick = {}, enabled = true, modifier = Modifier.fillMaxWidth()) {
-                  Text("Sign in")
+            case: compose-login-form
+            frontend: compose
+            entries: composable:Column, composable:Text, composable:TextField, composable:Button, """ +
+            """modifier:padding, modifier:fillMaxWidth, param:Button/enabled, param:TextField/value
+            weight: 2.0
+            source: |
+              Column(Modifier.padding(16.dp)) {
+                  Text("Welcome")
+                  TextField(value = email, onValueChange = { email = it })
+                  Button(onClick = {}, enabled = true, modifier = Modifier.fillMaxWidth()) {
+                      Text("Sign in")
+                  }
               }
-          }
-        end
+            end
 
-        case: compose-list-item
-        frontend: compose
-        entries: composable:Row, composable:Icon, composable:Text, composable:ListItem, """ +
-        """modifier:size, modifier:clip, param:ListItem/headlineContent
-        weight: 2.0
-        source: |
-          ListItem(
-              headlineContent = { Text("Title") },
-              leadingContent = { Icon(Icons.Default.Person, contentDescription = null,
-                  modifier = Modifier.size(48.dp).clip(CircleShape)) },
-          )
-        end
+            case: compose-list-item
+            frontend: compose
+            entries: composable:Row, composable:Icon, composable:Text, composable:ListItem, """ +
+            """modifier:size, modifier:clip, param:ListItem/headlineContent
+            weight: 2.0
+            source: |
+              ListItem(
+                  headlineContent = { Text("Title") },
+                  leadingContent = { Icon(Icons.Default.Person, contentDescription = null,
+                      modifier = Modifier.size(48.dp).clip(CircleShape)) },
+              )
+            end
 
-        case: compose-scaffold
-        frontend: compose
-        entries: composable:Scaffold, composable:TopAppBar, composable:FloatingActionButton, """ +
-        """param:Scaffold/topBar, param:Scaffold/floatingActionButton
-        weight: 1.0
-        source: |
-          Scaffold(
-              topBar = { TopAppBar(title = { Text("Home") }) },
-              floatingActionButton = { FloatingActionButton(onClick = {}) { } },
-          ) { padding -> Column(Modifier.padding(padding)) { Text("Body") } }
-        end
-    """
+            case: compose-scaffold
+            frontend: compose
+            entries: composable:Scaffold, composable:TopAppBar, composable:FloatingActionButton, """ +
+            """param:Scaffold/topBar, param:Scaffold/floatingActionButton
+            weight: 1.0
+            source: |
+              Scaffold(
+                  topBar = { TopAppBar(title = { Text("Home") }) },
+                  floatingActionButton = { FloatingActionButton(onClick = {}) { } },
+              ) { padding -> Column(Modifier.padding(padding)) { Text("Body") } }
+            end
+            """
         ).trimIndent()
 }
