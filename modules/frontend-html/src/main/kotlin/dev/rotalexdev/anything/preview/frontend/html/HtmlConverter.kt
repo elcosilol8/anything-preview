@@ -506,7 +506,7 @@ internal class HtmlConverter(
      */
     private fun applyInlineFlow(draft: NodeDraft, children: List<UiNode>) {
         if ("layout" in draft.props || draft.kind == NodeKinds.Button || draft.kind == NodeKinds.Grid) return
-        if (containerDisplay in FLEX_GRID_DISPLAYS) return
+        if ((draft.props["display"] as? PropValue.Str)?.value in FLEX_GRID_DISPLAYS) return
         val hasInline = children.any { it.props.bool("inline") == true }
         if (!hasInline && draft.kind !in STACK_BLOCK_KINDS) return
         if (children.isEmpty()) return
