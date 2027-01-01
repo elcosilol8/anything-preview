@@ -1,0 +1,110 @@
+# Oracle bridges — Paparazzi / Roborazzi (Lane B, decisión 1A)
+
+Estado: **SPI propio + carga opcional implementados y testeados con fake.
+Ninguna librería externa está agregada todavía.** Sin oráculo real cableado,
+ninguna entrada puede subir de L0 por esta vía: el pipeline reporta
+`oracle unavailable`, no fabrica evidencia.
+
+## Verificación de versiones/licencias: NO realizada (bloqueo registrado)
+
+- La búsqueda web desde este entorno falló dos veces
+  (`browser_search failed`, error del worker, 2026-12-31) y la instrucción
+  del sistema prohibió repetirla. Por lo tanto **no hay evidencia
+  verificada en esta lane de la versión actual ni de la licencia de
+  Paparazzi (Cash App) ni de Roborazzi (takahirom)**.
+- El código preexistente (`measure/OracleAdapters.kt`) afirma
+  "License: Apache-2.0 (verify against the pinned version…)": es una
+  afirmación sin verificar en este árbol, no evidencia.
+- Consecuencia (regla librerías-primero + no inventar APIs): esta lane
+  **no** agregó dependencias, **no** escribió llamadas contra APIs
+  recordadas de Paparazzi/Roborazzi y **no** fijó números de versión.
+  Antes de cablear, quien lo haga debe verificar, contra la fuente
+  oficial de cada proyecto: última versión estable, licencia (debe ser
+  Apache-2.0 para cumplir la decisión del proyecto; si no lo es, parar y
+  escalar), coordenadas Maven/Gradle plugin, y compatibilidad con
+  Kotlin/JVM 21 y el AGP del repo. Recién ahí se pinnea.
+
+## Qué se implementó (solo `modules/preview-coverage/` + este doc)
+
+Paquete `…coverage.measure.bridge`, cero dependencias nuevas; la
+compilación conjunta no requiere Paparazzi ni Roborazzi:
+
+| Archivo | Qué hace |
+|---|---|
+| `bridge/OracleBridgeSpi.kt` | SPI propio `OracleBridgeProvider` + `OracleBridgeDescriptor` (librería, oracleId, **versión y licencia obligatorias no vacías**, flag fake), `ReflectiveOracleBridgeLoader` (ServiceLoader `META-INF/services` o FQCN por reflexión; ausencia/tipo incorrecto/fake = valores `Unavailable`/`Rejected`, nunca excepción ni evidencia fabricada), `asPaparazziBridge()` / `asRoborazziBridge()` hacia los adaptadores existentes. |
+| `bridge/FrameDiff.kt` | Diff/scoring puro compartido por ambos bridges: `ArgbFrame`, `PixelDiff` (píxeles diferentes con umbral por canal, MAE, MSE, PSNR, SSIM **global** de luminancia), `FrameDiff.bounds/semantics/score` (compartidos/faltantes/extras, delta máx/medio, ratio dentro de tolerancia, mismatches de semántica, diagnósticos por parte no medida). Produce `ExternalPixelSample`/`ExternalBoundsSample` que el harness existente ya consume; no emite veredictos. |
+| `src/test/…/bridge/OracleBridgesTest.kt` | 10 tests con fake: carga reflexiva, clase ausente, tipo incorrecto, fake rechazado como externo (solo con `allowFake=true`), ServiceLoader, descriptor sin versión/licencia rechazado, end-to-end bridge→adaptador→`DifferentialHarness` acuña L1/L2, diff de píxeles (idéntico/ruido/invertido/mismatch de tamaño), scoring bounds/semántica, diagnósticos. |
+| `src/test/resources/META-INF/services/…OracleBridgeProvider` | Registro ServiceLoader **solo de test** (dos providers fake, marcados como test doubles en el código; no se shippean). |
+| `measure/MeasureTestMain.kt` | Registro de los 10 tests nuevos en el runner standalone. |
+
+Verificación ejecutada: compilación conjunta
+`preview-ir + preview-spi + preview-coverage (main+test, sin el test JUnit
+preexistente que requiere jar de JUnit)` con kotlinc 2.1.0 / JDK 21 y
+runner standalone: **31/31 PASS** (21 previos + 10 nuevos). No se tocó
+`settings.gradle.kts` ni `ci.yml` (otra lane), no se hizo push.
+
+## Wiring exacto cuando se verifiquen versión/licencia
+
+1. Crear el módulo que posee la dependencia (fuera de esta lane, p. ej.
+   un módulo de test JVM/Android); `preview-coverage` sigue sin depender
+   de Paparazzi/Roborazzi. Agregar ahí la dependencia pinneada y
+   verificada, con su licencia registrada en el descriptor (paso 2).
+2. Implementar `OracleBridgeProvider` con constructor público sin
+   argumentos. El cuerpo usa la API real de la librería **según su
+   documentación oficial de la versión pinneada** (no copiar ejemplos de
+   memoria): renderizar `request.source` al tamaño/densidad pedidos y
+   devolver mediciones crudas en `OracleFrame`:
+   - `boundsByPath`: bounds por path de árbol (`/LinearLayout/TextView[0]`),
+     en px del espacio del oráculo;
+   - píxeles: convertir la captura a `ArgbFrame` y, si hay captura del
+     sujeto comparable, `PixelDiff.compare(...).metrics.toExternalPixelSample()`
+     como `pixelSample` (o dejar que el harness compare capturas);
+   - `semanticsByPath` (Roborazzi): etiqueta/rol por path, para L5;
+   - fallos de render → `OracleRenderResult.Failed(motivo)`, frontend no
+     soportado → `Unavailable(motivo)`. Nunca devolver frames inventados.
+3. Registrar el provider: archivo
+   `META-INF/services/dev.rotalexdev.anything.preview.unified.coverage.measure.bridge.OracleBridgeProvider`
+   con el FQCN de la implementación (o cargarlo por nombre con
+   `loadByClassName` donde services no sea viable, p. ej. APK de test).
+4. Consumir sin acoplar el pipeline a la librería:
+
+   ```kotlin
+   val loaded = ReflectiveOracleBridgeLoader.loadFromServices(
+       OracleBridgeLibrary.PAPARAZZI, expectedOracleId = "paparazzi-layoutlib",
+   )
+   val adapter = PaparazziOracleAdapter(
+       bridge = (loaded as? OracleBridgeLoadResult.Loaded)?.provider?.asPaparazziBridge(),
+   )
+   // loaded Unavailable/Rejected -> reportar el motivo; adapter sin bridge
+   // degrada a Unavailable y no acuña evidencia (comportamiento existente).
+   ```
+
+   Análogo con `ROBORAZZI` / `RoborazziOracleAdapter` /
+   `asRoborazziBridge()`. El `oracleId` del descriptor debe coincidir con
+   el del adaptador; si no, el loader rechaza.
+5. Primera corrida real: registrar `runId`, versión y licencia del
+   descriptor junto al reporte de cobertura; recién esa corrida puede
+   acuñar evidencia L1/L2 (y L5 vía Roborazzi) contable.
+
+## Límites honestos
+
+- **Sin oráculo real todavía**: todo lo probado acá es SPI, carga y
+  aritmética de diff contra fakes. Ningún número de cobertura sube por
+  esta lane.
+- El descriptor es **autodeclarado**: versión/licencia son afirmaciones
+  del módulo que cablea; este paquete exige que existan y las registra,
+  no puede verificarlas. La verificación es el paso previo obligatorio.
+- Un provider que se declare `PAPARAZZI` sin serlo derrota la
+  procedencia, igual que en `ExternalOracleHarness`: la defensa es la
+  revisión del módulo de wiring + `runId` auditable, no el loader. Los
+  fakes honestos (`FAKE`/`isFake`) sí son rechazados por defecto.
+- SSIM es **global** (una ventana, luminancia Rec. 601), no el SSIM por
+  ventanas de las librerías de imagen: comparable entre bridges y
+  determinista, pero no citarlo como SSIM por ventanas. El umbral L2
+  vigente (0.98) fue pensado para SSIM medido externamente; al cablear,
+  calibrar el umbral contra el SSIM global o medir SSIM por ventanas en
+  el bridge y declararlo.
+- `PixelDiff` compara RGB (ignora alfa) y exige igual tamaño: mismatch
+  de tamaño = L2 no medido con diagnóstico, nunca resize silencioso.
+- Editor pausado y sin catálogos a mano: esta lane no tocó editor ni
+  denominador; solo el lado oráculo de la medición (1A).

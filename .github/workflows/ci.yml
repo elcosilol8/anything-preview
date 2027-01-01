@@ -17,7 +17,7 @@ jobs:
   build:
     name: Build, test and assemble debug APK
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 45
     steps:
       - name: Checkout
         uses: actions/checkout@v7
@@ -45,8 +45,34 @@ jobs:
       - name: detekt
         run: ./gradlew detekt --no-daemon --continue
 
-      - name: Unit tests (core suite + androidApp)
-        run: ./gradlew :core:test :androidApp:testDebugUnitTest --no-daemon --continue
+      # Every JVM module's test task explicitly (JUnit + main-runner
+      # suites via verifyMainRunners), so no module can silently drop
+      # out of CI; :core:test also aggregates the module tasks.
+      # androidApp runs only its debug unit tests (no release duplicate).
+      - name: Unit tests (all JVM modules + androidApp debug)
+        run: >
+          ./gradlew
+          :core:test
+          :desktopApp:test
+          :modules:preview-ir:test
+          :modules:preview-spi:test
+          :modules:preview-dsl:test
+          :modules:preview-runtime:test
+          :modules:preview-render:test
+          :modules:preview-coverage:test
+          :modules:preview-frontends:test
+          :modules:preview-api-surface:test
+          :modules:frontend-xml:test
+          :modules:frontend-compose:test
+          :modules:frontend-xaml:test
+          :modules:engine:test
+          :modules:platform:test
+          :modules:analysis:test
+          :modules:vfs:test
+          :modules:tasks:test
+          :modules:project-dsl:test
+          :androidApp:testDebugUnitTest
+          --no-daemon --continue
 
       - name: Compile desktop app (shared adaptive UI)
         run: ./gradlew :desktopApp:compileKotlin --no-daemon
@@ -69,6 +95,7 @@ jobs:
           name: test-reports-${{ github.sha }}
           path: |
             core/build/reports/
+            desktopApp/build/reports/
             modules/*/build/reports/
             androidApp/build/reports/
           if-no-files-found: ignore

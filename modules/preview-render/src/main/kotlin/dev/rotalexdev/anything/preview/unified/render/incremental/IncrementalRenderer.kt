@@ -1,0 +1,320 @@
+package dev.rotalexdev.anything.preview.unified.render.incremental
+
+import dev.rotalexdev.anything.preview.unified.ir.Bounds
+import dev.rotalexdev.anything.preview.unified.ir.NodeKind
+import dev.rotalexdev.anything.preview.unified.ir.NodeKinds
+import dev.rotalexdev.anything.preview.unified.ir.UiNode
+import dev.rotalexdev.anything.preview.unified.ir.Viewport
+import dev.rotalexdev.anything.preview.unified.ir.diff.SubtreeHash
+import dev.rotalexdev.anything.preview.unified.ir.diff.SubtreeHasher
+import dev.rotalexdev.anything.preview.unified.render.Argb
+import dev.rotalexdev.anything.preview.unified.render.DisplayList
+import dev.rotalexdev.anything.preview.unified.render.DisplayListBuilder
+import dev.rotalexdev.anything.preview.unified.render.LayoutRegistry
+import dev.rotalexdev.anything.preview.unified.render.NodePainters
+import dev.rotalexdev.anything.preview.unified.render.PaintCommand
+import dev.rotalexdev.anything.preview.unified.render.PaintScope
+import dev.rotalexdev.anything.preview.unified.render.PlacedNode
+import dev.rotalexdev.anything.preview.unified.render.RenderResult
+import dev.rotalexdev.anything.preview.unified.render.RenderTheme
+import dev.rotalexdev.anything.preview.unified.render.Renderer
+import dev.rotalexdev.anything.preview.unified.render.Size
+import dev.rotalexdev.anything.preview.unified.render.Stroke
+import dev.rotalexdev.anything.preview.unified.render.TextAlign
+import dev.rotalexdev.anything.preview.unified.render.TextPaint
+import dev.rotalexdev.anything.preview.unified.render.propBool
+import dev.rotalexdev.anything.preview.unified.render.toArgb
+import dev.rotalexdev.anything.preview.unified.render.translated
+import kotlin.math.min
+
+/**
+ * Incremental renderer (9A + 4C): incremental layout plus a paint cache
+ * keyed by (subtree hash, absolute bounds, mode/theme fingerprint).
+ *
+ * Paint commands carry absolute bounds, so bounds are part of the key:
+ * an unchanged subtree that merely moved repaints (its commands really
+ * are different), an unchanged subtree at the same place reuses its
+ * whole command list without visiting descendants. Combined with the
+ * layout cache, a one-leaf edit measures and paints only the dirty
+ * path; everything else is hash lookups.
+ *
+ * In [RenderMode.FAITHFUL] the produced [DisplayList] equals the stock
+ * [Renderer]'s for the same tree/viewport/theme/painters (chrome,
+ * placeholder and clip rules mirrored from `Renderer`, equivalence
+ * tested). In [RenderMode.FAST] the declared approximations of
+ * [ModeRenderOptions] apply. This file lives in the preview-render
+ * module, so it may use the module-internal [PaintScope] constructor
+ * exactly as `Renderer` does.
+ */
+public class IncrementalRenderer(
+    public val theme: RenderTheme = RenderTheme.LIGHT,
+    public val registry: LayoutRegistry = LayoutRegistry.defaults(),
+    public val painters: NodePainters = NodePainters.defaults(),
+    public val paintViewportBackground: Boolean = true,
+    public val placeholderUnknown: Boolean = true,
+    public val paintersVersion: String = "defaults-1",
+    public val maxPaintCacheEntries: Int = 8_192,
+    /** Shared with the differ/layout so each subtree hashes once per pass. */
+    public val hasher: SubtreeHasher = SubtreeHasher(IncrementalLayoutEngine.RENDER_HASH_CONFIG),
+) {
+    init {
+        require(maxPaintCacheEntries > 0) { "maxPaintCacheEntries must be > 0" }
+    }
+
+    private data class PaintKey(
+        val subtree: SubtreeHash,
+        val bounds: Bounds,
+        val fingerprint: String,
+    )
+
+    private val paintCache = LinkedHashMap<PaintKey, List<PaintCommand>>(256, 0.75f, true)
+    private val layoutEngines = HashMap<RenderMode, IncrementalLayoutEngine>()
+
+    public var paintCacheHits: Long = 0L
+        private set
+    public var paintCacheMisses: Long = 0L
+        private set
+
+    /** Nodes whose chrome/painter actually ran, cumulative. */
+    public var paintedNodes: Long = 0L
+        private set
+
+    /** Nodes inside subtrees served from the paint cache, cumulative. */
+    public var reusedPaintNodes: Long = 0L
+        private set
+
+    public val paintCacheSize: Int get() = paintCache.size
+
+    /** Layout engine for [mode]; one per mode so measurers never mix. */
+    public fun layoutEngine(mode: RenderMode): IncrementalLayoutEngine =
+        layoutEngines.getOrPut(mode) {
+            IncrementalLayoutEngine(
+                registry = registry,
+                textMeasurer = ModeRenderOptions.of(mode).textMeasurer,
+                registryVersion = paintersVersion,
+                hasher = hasher,
+            )
+        }
+
+    public fun render(
+        root: UiNode,
+        viewport: Viewport,
+        mode: RenderMode = RenderMode.FAITHFUL,
+    ): RenderResult {
+        val options = ModeRenderOptions.of(mode)
+        val placed = layoutEngine(mode).layout(root, viewport)
+        val boundsById = placed.boundsById()
+        val builder = DisplayListBuilder()
+        if (paintViewportBackground) {
+            builder.rect(viewport.bounds, fill = theme.background)
+        }
+        builder.addAll(paintSubtree(placed, options))
+        val displayList = DisplayList(
+            builder.build(),
+            Size(viewport.widthDp, viewport.heightDp),
+            boundsById,
+        )
+        return RenderResult(displayList, placed)
+    }
+
+    public fun clearCaches() {
+        paintCache.clear()
+        layoutEngines.values.forEach { it.clearCache() }
+    }
+
+    public fun resetStats() {
+        paintCacheHits = 0L
+        paintCacheMisses = 0L
+        paintedNodes = 0L
+        reusedPaintNodes = 0L
+        layoutEngines.values.forEach { it.resetStats() }
+    }
+
+    public fun statsSummary(): String {
+        val layout = layoutEngines.entries.joinToString(" ") { (mode, engine) ->
+            "${mode.name.lowercase()}[${engine.statsSummary()}]"
+        }
+        return "paint hits=$paintCacheHits misses=$paintCacheMisses painted=$paintedNodes " +
+            "reused=$reusedPaintNodes entries=${paintCache.size} $layout"
+    }
+
+    private fun fingerprint(options: ModeRenderOptions): String =
+        "${options.fingerprint};theme=${theme.hashCode()};painters=$paintersVersion;" +
+            "placeholderUnknown=$placeholderUnknown"
+
+    private fun paintSubtree(placed: PlacedNode, options: ModeRenderOptions): List<PaintCommand> {
+        val key = PaintKey(hasher.hash(placed.node), placed.bounds, fingerprint(options))
+        paintCache[key]?.let { cached ->
+            paintCacheHits++
+            reusedPaintNodes += placed.node.nodeCount
+            return cached
+        }
+        paintCacheMisses++
+        paintedNodes++
+        val builder = DisplayListBuilder()
+        paintNode(builder, placed, options)
+        val commands = builder.build()
+        paintCache[key] = commands
+        while (paintCache.size > maxPaintCacheEntries) {
+            val eldest = paintCache.entries.iterator()
+            eldest.next()
+            eldest.remove()
+        }
+        return commands
+    }
+
+    /** Mirrors Renderer.paintNode / paintNodeContent, with cache + mode hooks. */
+    private fun paintNode(builder: DisplayListBuilder, placed: PlacedNode, options: ModeRenderOptions) {
+        val alpha = placed.node.style.alpha?.toDouble() ?: 1.0
+        if (alpha < 1.0) {
+            builder.group(alpha = alpha, nodeId = placed.node.id) {
+                paintNodeContent(this, placed, options)
+            }
+        } else {
+            paintNodeContent(builder, placed, options)
+        }
+    }
+
+    private fun paintNodeContent(
+        builder: DisplayListBuilder,
+        placed: PlacedNode,
+        options: ModeRenderOptions,
+    ) {
+        val node = placed.node
+        val bounds = placed.bounds
+        val corner = node.style.cornerRadius ?: defaultCorner(node)
+        val background = paintChrome(builder, node, bounds, corner, options)
+
+        val painter = painters.painterFor(node)
+        when {
+            painter != null -> {
+                val inner = DisplayListBuilder()
+                painter.paint(PaintScope(inner, node, bounds, theme, options.textMeasurer))
+                val painted = inner.build()
+                builder.addAll(
+                    if (options.placeholderImages) placeholderImages(painted) else painted,
+                )
+            }
+            placeholderUnknown && placed.children.isEmpty() && !isSilentKind(node) ->
+                paintPlaceholder(builder, node, bounds, options)
+            else -> Unit
+        }
+
+        val clipChildren = placed.children.isNotEmpty() &&
+            (node.propBool("clip") == true || (corner > 0.0 && background != null))
+        if (clipChildren) {
+            builder.clip(bounds, cornerRadius = corner, nodeId = node.id) {
+                for (child in placed.children) addAll(paintSubtree(child, options))
+            }
+        } else {
+            for (child in placed.children) builder.addAll(paintSubtree(child, options))
+        }
+    }
+
+    /** Fast mode: image commands become labeled placeholders, recursively. */
+    private fun placeholderImages(commands: List<PaintCommand>): List<PaintCommand> =
+        commands.flatMap { command ->
+            when (command) {
+                is PaintCommand.Image -> listOf(
+                    PaintCommand.RoundRect(
+                        bounds = command.bounds,
+                        cornerRadius = command.cornerRadius,
+                        fill = theme.track.multipliedAlpha(0.5),
+                        stroke = Stroke(theme.outline, 1.0),
+                        nodeId = command.nodeId,
+                    ),
+                    PaintCommand.Text(
+                        text = "image",
+                        bounds = command.bounds,
+                        paint = TextPaint(color = theme.muted, fontSize = 11.0, align = TextAlign.Center),
+                        nodeId = command.nodeId,
+                    ),
+                )
+                is PaintCommand.Clip -> listOf(command.copy(commands = placeholderImages(command.commands)))
+                is PaintCommand.Transform -> listOf(command.copy(commands = placeholderImages(command.commands)))
+                is PaintCommand.Group -> listOf(command.copy(commands = placeholderImages(command.commands)))
+                else -> listOf(command)
+            }
+        }
+
+    private fun paintChrome(
+        builder: DisplayListBuilder,
+        node: UiNode,
+        bounds: Bounds,
+        corner: Double,
+        options: ModeRenderOptions,
+    ): Argb? {
+        val elevation = node.style.elevation ?: 0.0
+        if (options.paintShadows && elevation > 0.0 && bounds.width > 0.0 && bounds.height > 0.0) {
+            builder.roundRect(
+                bounds = bounds.translated(0.0, elevation / 2),
+                radius = corner,
+                fill = Argb.BLACK.multipliedAlpha(min(0.35, 0.08 + elevation * 0.02)),
+                nodeId = node.id,
+            )
+        }
+        val background = node.style.background?.toArgb() ?: defaultBackground(node)
+        if (background != null) {
+            builder.roundRect(bounds, radius = corner, fill = background, nodeId = node.id)
+        }
+        node.style.border?.let { border ->
+            builder.roundRect(
+                bounds = bounds,
+                radius = border.cornerRadiusDp ?: corner,
+                stroke = Stroke(border.color.toArgb(), border.width),
+                nodeId = node.id,
+            )
+        }
+        return background
+    }
+
+    private fun paintPlaceholder(
+        builder: DisplayListBuilder,
+        node: UiNode,
+        bounds: Bounds,
+        options: ModeRenderOptions,
+    ) {
+        if (bounds.width <= 0.0 || bounds.height <= 0.0) return
+        builder.roundRect(
+            bounds,
+            radius = 4.0,
+            fill = theme.track.multipliedAlpha(0.5),
+            stroke = Stroke(theme.outline, 1.0),
+            nodeId = node.id,
+        )
+        if (options.labelUnknownPlaceholders) {
+            builder.text(
+                text = node.kind.id,
+                bounds = bounds,
+                paint = TextPaint(color = theme.muted, fontSize = 11.0, align = TextAlign.Center),
+                nodeId = node.id,
+            )
+        }
+    }
+
+    private fun isSilentKind(node: UiNode): Boolean = node.kind in SILENT_KINDS
+
+    private fun defaultCorner(node: UiNode): Double = when (node.kind) {
+        NodeKinds.Card, NodeKinds.Surface -> 12.0
+        NodeKinds.Dialog -> 28.0
+        NodeKinds.Button, NodeKinds.Chip -> min(20.0, 20.0)
+        NodeKinds.TextField -> 4.0
+        else -> 0.0
+    }
+
+    private fun defaultBackground(node: UiNode): Argb? = when (node.kind) {
+        NodeKinds.Card, NodeKinds.Surface, NodeKinds.Dialog,
+        NodeKinds.TopBar, NodeKinds.BottomBar,
+        -> theme.surface
+        else -> null
+    }
+
+    private companion object {
+        val SILENT_KINDS: Set<NodeKind> = setOf(
+            NodeKinds.Column, NodeKinds.Row, NodeKinds.Box, NodeKinds.Stack,
+            NodeKinds.Grid, NodeKinds.Scroll, NodeKinds.List, NodeKinds.Spacer,
+            NodeKinds.Scaffold, NodeKinds.Surface, NodeKinds.Card, NodeKinds.Dialog,
+            NodeKinds.TopBar, NodeKinds.BottomBar,
+        )
+    }
+}

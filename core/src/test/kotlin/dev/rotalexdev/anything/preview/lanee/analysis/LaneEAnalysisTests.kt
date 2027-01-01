@@ -1,4 +1,7 @@
-package dev.rotalexdev.anything.preview.lanee
+package dev.rotalexdev.anything.preview.lanee.analysis
+
+// Subpackage of lanee on purpose: LaneEVfsTests already declares the
+// top-level main() of package ...lanee; two in one package do not compile.
 
 import dev.rotalexdev.anything.preview.analysis.AnalysisFile
 import dev.rotalexdev.anything.preview.analysis.Diagnostic

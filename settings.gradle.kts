@@ -28,6 +28,9 @@ include(
     ":modules:preview-render",
     ":modules:preview-coverage",
     ":modules:preview-frontends",
+    // API-surface extraction/derivation (dev.rotalexdev.anything.preview.apisurface.*):
+    // zero project dependencies; :core re-exports it for the app/desktop hosts.
+    ":modules:preview-api-surface",
     // Legacy interpreters the unified frontends adapt
     ":modules:frontend-xml",
     ":modules:frontend-compose",
