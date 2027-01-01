@@ -85,7 +85,7 @@ internal fun parseCssColor(value: String): PropValue.Color? {
     }
 }
 
-private fun parseHexColor(hex: String): PropValue.Color? {
+internal fun parseHexColor(hex: String): PropValue.Color? {
     if (hex.isEmpty() || hex.any { it.digitToIntOrNull(16) == null }) return null
     fun nibble(index: Int): Int = hex[index].digitToInt(16) * 17
     fun byte(index: Int): Int = hex.substring(index, index + 2).toInt(16)
@@ -99,7 +99,7 @@ private fun parseHexColor(hex: String): PropValue.Color? {
 }
 
 /** Splits `rgb(1, 2, 3)`, `rgb(1 2 3 / 50%)` arguments into channels plus optional alpha. */
-private fun functionChannels(text: String): Pair<List<String>, String?>? {
+internal fun functionChannels(text: String): Pair<List<String>, String?>? {
     val open = text.indexOf('(')
     if (open < 0 || !text.endsWith(")")) return null
     val inner = text.substring(open + 1, text.length - 1)
@@ -115,7 +115,7 @@ private fun functionChannels(text: String): Pair<List<String>, String?>? {
     return rgb to alpha
 }
 
-private fun parseRgbFunction(text: String): PropValue.Color? {
+internal fun parseRgbFunction(text: String): PropValue.Color? {
     val (channels, alphaText) = functionChannels(text) ?: return null
     val rgb = channels.map { channel ->
         val parsed = if (channel.endsWith("%")) {
@@ -129,7 +129,7 @@ private fun parseRgbFunction(text: String): PropValue.Color? {
     return PropValue.Color.ofArgb(alpha, rgb[0], rgb[1], rgb[2])
 }
 
-private fun parseHslFunction(text: String): PropValue.Color? {
+internal fun parseHslFunction(text: String): PropValue.Color? {
     val (channels, alphaText) = functionChannels(text) ?: return null
     val hue = parseCssNumber(channels[0].removeSuffix("deg")) ?: return null
     val saturation = percentFraction(channels[1]) ?: return null
@@ -151,11 +151,11 @@ private fun parseHslFunction(text: String): PropValue.Color? {
     return PropValue.Color.ofArgb(alpha, channel(r), channel(g), channel(b))
 }
 
-private fun percentFraction(text: String): Double? =
+internal fun percentFraction(text: String): Double? =
     if (text.endsWith("%")) parseCssNumber(text.dropLast(1))?.let { (it / 100.0).coerceIn(0.0, 1.0) } else null
 
 /** Alpha as `0.5`, `50%` or absent (opaque), as a 0–255 channel. */
-private fun parseAlpha(text: String?): Int? {
+internal fun parseAlpha(text: String?): Int? {
     if (text == null) return 255
     val fraction = if (text.endsWith("%")) {
         parseCssNumber(text.dropLast(1))?.div(100.0)
@@ -166,117 +166,3 @@ private fun parseAlpha(text: String?): Int? {
 }
 
 /** Opacity: a 0–1 number or a percentage, clamped to the IR alpha range. */
-internal fun parseCssOpacity(value: String): Float? {
-    val text = value.trim()
-    val fraction = if (text.endsWith("%")) {
-        parseCssNumber(text.dropLast(1))?.div(100.0)
-    } else {
-        parseCssNumber(text)
-    } ?: return null
-    return fraction.coerceIn(0.0, 1.0).toFloat()
-}
-
-/** Font weight: `normal`/`bold`/`bolder`/`lighter` or a 1–1000 number. */
-internal fun parseFontWeight(value: String): Int? = when (value.trim().lowercase()) {
-    "normal" -> 400
-    "bold" -> 700
-    "bolder" -> 800
-    "lighter" -> 300
-    else -> parseCssNumber(value)?.takeIf { it in 1.0..1000.0 }?.roundToInt()
-}
-
-/** Expands a 1–4 value box shorthand to (top, right, bottom, left) raw tokens. */
-internal fun expandBoxShorthand(value: String): List<String>? {
-    val parts = splitValueTokens(value)
-    return when (parts.size) {
-        1 -> listOf(parts[0], parts[0], parts[0], parts[0])
-        2 -> listOf(parts[0], parts[1], parts[0], parts[1])
-        3 -> listOf(parts[0], parts[1], parts[2], parts[1])
-        4 -> parts
-        else -> null
-    }
-}
-
-/** Splits a declaration value on top-level whitespace, keeping `rgb(…)`-style functions whole. */
-internal fun splitValueTokens(value: String): List<String> {
-    val tokens = mutableListOf<String>()
-    var parenDepth = 0
-    var quote: Char? = null
-    var start = -1
-    for (index in value.indices) {
-        val char = value[index]
-        when {
-            quote != null -> if (char == quote) quote = null
-            char == '"' || char == '\'' -> {
-                quote = char
-                if (start < 0) start = index
-            }
-            char == '(' -> parenDepth++
-            char == ')' -> parenDepth--
-            char.isWhitespace() && parenDepth == 0 -> {
-                if (start >= 0) {
-                    tokens += value.substring(start, index)
-                    start = -1
-                }
-            }
-            else -> if (start < 0) start = index
-        }
-    }
-    if (start >= 0) tokens += value.substring(start)
-    return tokens
-}
-
-/** Collapses whitespace runs (HTML text rendering) and trims; NBSP is preserved. */
-internal fun collapseWhitespace(text: String): String = text.replace(WHITESPACE_RUN, " ").trim()
-
-private val WHITESPACE_RUN: Regex = Regex("[ \\t\\r\\n\\f]+")
-private val LENGTH_PATTERN: Regex = Regex("([+-]?(?:\\d+(?:\\.\\d+)?|\\.\\d+)(?:e[+-]?\\d+)?)([a-z%]+)")
-
-/** Base for `rem`/`em` and heading scale: the browser default font size in dp. */
-internal const val BASE_FONT_DP: Double = 16.0
-
-/** Common CSS named colors, packed ARGB. The full 148-name table is not hand-copied. */
-internal val NAMED_COLORS: Map<String, Long> = mapOf(
-    "transparent" to 0x00000000L,
-    "black" to 0xFF000000L,
-    "white" to 0xFFFFFFFFL,
-    "red" to 0xFFFF0000L,
-    "green" to 0xFF008000L,
-    "blue" to 0xFF0000FFL,
-    "yellow" to 0xFFFFFF00L,
-    "orange" to 0xFFFFA500L,
-    "purple" to 0xFF800080L,
-    "pink" to 0xFFFFC0CBL,
-    "brown" to 0xFFA52A2AL,
-    "gray" to 0xFF808080L,
-    "grey" to 0xFF808080L,
-    "lightgray" to 0xFFD3D3D3L,
-    "lightgrey" to 0xFFD3D3D3L,
-    "darkgray" to 0xFFA9A9A9L,
-    "darkgrey" to 0xFFA9A9A9L,
-    "silver" to 0xFFC0C0C0L,
-    "gold" to 0xFFFFD700L,
-    "cyan" to 0xFF00FFFFL,
-    "magenta" to 0xFFFF00FFL,
-    "lime" to 0xFF00FF00L,
-    "navy" to 0xFF000080L,
-    "teal" to 0xFF008080L,
-    "maroon" to 0xFF800000L,
-    "olive" to 0xFF808000L,
-    "aqua" to 0xFF00FFFFL,
-    "fuchsia" to 0xFFFF00FFL,
-    "coral" to 0xFFFF7F50L,
-    "crimson" to 0xFFDC143CL,
-    "indigo" to 0xFF4B0082L,
-    "ivory" to 0xFFFFFFF0L,
-    "khaki" to 0xFFF0E68CL,
-    "lavender" to 0xFFE6E6FAL,
-    "salmon" to 0xFFFA8072L,
-    "skyblue" to 0xFF87CEEBL,
-    "slategray" to 0xFF708090L,
-    "steelblue" to 0xFF4682B4L,
-    "tomato" to 0xFFFF6347L,
-    "turquoise" to 0xFF40E0D0L,
-    "violet" to 0xFFEE82EEL,
-    "rebeccapurple" to 0xFF663399L,
-)

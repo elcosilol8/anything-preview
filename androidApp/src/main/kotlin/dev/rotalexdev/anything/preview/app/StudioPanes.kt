@@ -120,7 +120,7 @@ public fun PreviewPane(
 
 /** Frontend popup menu: current framework as text, menu to change it. */
 @Composable
-private fun FrontendMenu(frontend: StudioFrontend, onFrontend: (StudioFrontend) -> Unit) {
+internal fun FrontendMenu(frontend: StudioFrontend, onFrontend: (StudioFrontend) -> Unit) {
     var expanded by remember { mutableStateOf(false) }
     Box {
         FilterChip(
@@ -273,7 +273,7 @@ public fun LogsPane(
 
 /** Level filter as a compact menu, not a second toolbar row. */
 @Composable
-private fun LevelMenu(levelFilter: LogLevel?, onLevelFilterChange: (LogLevel?) -> Unit) {
+internal fun LevelMenu(levelFilter: LogLevel?, onLevelFilterChange: (LogLevel?) -> Unit) {
     var expanded by remember { mutableStateOf(false) }
     Box {
         OutlinedButton(
@@ -307,7 +307,7 @@ private fun LevelMenu(levelFilter: LogLevel?, onLevelFilterChange: (LogLevel?) -
 }
 
 @Composable
-private fun LogEntries(entries: List<LogEntry>, levelFilter: LogLevel?) {
+internal fun LogEntries(entries: List<LogEntry>, levelFilter: LogLevel?) {
     val visible = entries.filter { levelFilter == null || it.level == levelFilter }
     if (visible.isEmpty()) {
         EmptyPaneText(
@@ -333,7 +333,7 @@ private fun LogEntries(entries: List<LogEntry>, levelFilter: LogLevel?) {
 }
 
 @Composable
-private fun LogEntryRow(entry: LogEntry) {
+internal fun LogEntryRow(entry: LogEntry) {
     val color = when (entry.level) {
         // Theme tokens, not fixed colours: the old fixed green/amber
         // failed contrast on one theme's surface each.
@@ -368,7 +368,7 @@ private fun LogEntryRow(entry: LogEntry) {
 }
 
 @Composable
-private fun DiagnosticsList(diagnostics: List<String>) {
+internal fun DiagnosticsList(diagnostics: List<String>) {
     if (diagnostics.isEmpty()) {
         EmptyPaneText("Sin diagnósticos. La última ejecución no reportó problemas.")
     } else {
@@ -392,7 +392,7 @@ private fun DiagnosticsList(diagnostics: List<String>) {
 }
 
 @Composable
-private fun MonoScrollText(text: String) {
+internal fun MonoScrollText(text: String) {
     Box(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
         SelectionContainer {
             Text(
@@ -430,18 +430,5 @@ public fun SampleList(
                 modifier = Modifier.fillMaxWidth(),
             )
         }
-    }
-}
-
-/** Centered empty state for the logs pane views. */
-@Composable
-private fun EmptyPaneText(text: String) {
-    Box(Modifier.fillMaxSize().padding(24.dp), contentAlignment = Alignment.Center) {
-        Text(
-            text,
-            style = MaterialTheme.typography.bodyMedium,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-            textAlign = TextAlign.Center,
-        )
     }
 }
