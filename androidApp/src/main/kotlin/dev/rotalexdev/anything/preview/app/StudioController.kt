@@ -200,9 +200,6 @@ public class StudioController(private val studio: PreviewStudio = PreviewStudio(
         logDiagnostics(frontend, outcome.diagnostics)
     }
 
-
-
-
     private fun runCompose(reset: Boolean) {
         composeOutcome = if (reset) {
             studio.resetCompose(composeSource)

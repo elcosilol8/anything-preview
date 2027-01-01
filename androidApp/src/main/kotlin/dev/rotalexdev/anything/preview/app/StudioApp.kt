@@ -255,11 +255,7 @@ private fun ControllerPreviewPane(controller: StudioController, modifier: Modifi
 }
 
 @Composable
-private fun ControllerCodePane(
-    controller: StudioController,
-    codeFontSize: Int,
-    modifier: Modifier = Modifier,
-) {
+private fun ControllerCodePane(controller: StudioController, codeFontSize: Int, modifier: Modifier = Modifier) {
     // CodePane (StudioPanes.kt) hardcodes a 13sp editor font and takes
     // no font-size parameter, so the setting is applied by scaling the
     // font scale of this pane only: 13sp * (codeFontSize / 13) lands
