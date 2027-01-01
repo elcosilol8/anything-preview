@@ -74,6 +74,7 @@ public class StudioController(private val studio: PreviewStudio = PreviewStudio(
         private set
     private var xamlSource by mutableStateOf(Samples.xaml.first().source)
     private var htmlSource by mutableStateOf(Samples.html.first().source)
+    private var qmlSource by mutableStateOf(Samples.qml.first().source)
 
     /** Last IR outcome per frontend; absent until that frontend runs in IR mode. */
     private val irOutcomes: MutableMap<StudioFrontend, IrOutcome> = mutableStateMapOf()
@@ -88,6 +89,7 @@ public class StudioController(private val studio: PreviewStudio = PreviewStudio(
             StudioFrontend.Xml -> Samples.xml
             StudioFrontend.Xaml -> Samples.xaml
             StudioFrontend.Html -> Samples.html
+            StudioFrontend.Qml -> Samples.qml
             else -> emptyList()
         }
 
@@ -96,6 +98,7 @@ public class StudioController(private val studio: PreviewStudio = PreviewStudio(
             StudioFrontend.Xml -> xmlSource
             StudioFrontend.Xaml -> xamlSource
             StudioFrontend.Html -> htmlSource
+            StudioFrontend.Qml -> qmlSource
             else -> composeSource
         }
 
@@ -138,6 +141,7 @@ public class StudioController(private val studio: PreviewStudio = PreviewStudio(
             StudioFrontend.Xml -> xmlSource = value
             StudioFrontend.Xaml -> xamlSource = value
             StudioFrontend.Html -> htmlSource = value
+            StudioFrontend.Qml -> qmlSource = value
             else -> composeSource = value
         }
     }
@@ -148,6 +152,7 @@ public class StudioController(private val studio: PreviewStudio = PreviewStudio(
             StudioFrontend.Xml -> xmlSource = sample.source
             StudioFrontend.Xaml -> xamlSource = sample.source
             StudioFrontend.Html -> htmlSource = sample.source
+            StudioFrontend.Qml -> qmlSource = sample.source
             else -> composeSource = sample.source
         }
         runCurrent(reset = true)

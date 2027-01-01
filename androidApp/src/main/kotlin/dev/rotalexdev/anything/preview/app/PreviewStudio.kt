@@ -4,6 +4,7 @@ import dev.rotalexdev.anything.preview.compose.ComposePreviewSession
 import dev.rotalexdev.anything.preview.compose.PreviewResult as ComposeResult
 import dev.rotalexdev.anything.preview.compose.UiNode as ComposeNode
 import dev.rotalexdev.anything.preview.frontend.html.HtmlFrontend
+import dev.rotalexdev.anything.preview.frontend.qml.QmlFrontend
 import dev.rotalexdev.anything.preview.frontend.xaml.XamlFrontend
 import dev.rotalexdev.anything.preview.unified.frontends.defaultFrontends
 import dev.rotalexdev.anything.preview.unified.ir.Bounds
@@ -101,16 +102,18 @@ public sealed interface IrOutcome {
  *
  * The IR mode goes through one [FrontendRegistry]: the built-in
  * frontends from [defaultFrontends] (Compose + XML adapters) plus the
- * XAML frontend (`dev.rotalexdev.anything.preview.frontend.xaml`,
- * id `xaml`, module `:modules:frontend-xaml`). Adding a frontend to
- * the studio is one registration line here plus its [StudioFrontend]
+ * XAML, HTML and QML frontends (`...frontend.xaml`/`html`/`qml`, ids
+ * `xaml`/`html`/`qml`, modules `:modules:frontend-xaml`/`-html`/`-qml`).
+ * Adding a frontend to the studio is one registration line here plus
+ * its [StudioFrontend]
  * entry; the Canvas painter only ever sees the unified [DisplayList].
  * Not thread-safe: drive it from the UI thread.
  */
 public class PreviewStudio {
     private var session = ComposePreviewSession()
 
-    private val registry: FrontendRegistry = FrontendRegistry(defaultFrontends().all + XamlFrontend() + HtmlFrontend())
+    private val registry: FrontendRegistry =
+        FrontendRegistry(defaultFrontends().all + XamlFrontend() + HtmlFrontend() + QmlFrontend())
 
     /** Registry ids the IR mode can evaluate, in registration order. */
     public val irFrontendIds: List<String> get() = registry.ids.map { it.value }

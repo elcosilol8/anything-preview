@@ -96,12 +96,14 @@ internal fun HtmlConverter.applyTextStyle(
         if (parsed == null) invalid("color", value, "a color") else color = parsed
     }
     var fontSize = inherited.fontSizeDp
+    var declaredFontSize: Double? = null
     take("font-size")?.let { value ->
         val parsed = fontSizeDp(value, inherited.fontSizeDp ?: BASE_FONT_DP)
         if (parsed == null || parsed <= 0.0) {
             invalid("font-size", value, "a length, percentage or size keyword")
         } else {
             fontSize = parsed
+            declaredFontSize = parsed
             draft.fontSizeDp = parsed
         }
     }
@@ -117,8 +119,13 @@ internal fun HtmlConverter.applyTextStyle(
     var fontStyle = inherited.fontStyle
     take("font-style")?.let { fontStyle = it.trim().lowercase() }
     var textAlign = inherited.textAlign
-    take("text-align")?.let { textAlign = it.trim().lowercase() }
+    var declaredTextAlign: String? = null
+    take("text-align")?.let {
+        textAlign = it.trim().lowercase()
+        declaredTextAlign = textAlign
+    }
     var lineHeight = inherited.lineHeight
+    var declaredLineHeight: Double? = null
     take("line-height")?.let { value ->
         val parsed = parseCssNumber(value)
             ?: cssLengthDp(value, viewport, percentBaseDp = fontSize ?: BASE_FONT_DP)
@@ -127,6 +134,7 @@ internal fun HtmlConverter.applyTextStyle(
             invalid("line-height", value, "a number or length")
         } else {
             lineHeight = parsed
+            declaredLineHeight = parsed
         }
     }
     applyLetterSpacing(draft, take, invalid)
@@ -141,6 +149,14 @@ internal fun HtmlConverter.applyTextStyle(
         lineHeight = lineHeight,
     )
     applyTextProps(draft, resolved)
+    // Declared text metrics also land on containers: the inline-flow
+    // strut and line alignment read them from the container itself,
+    // not only from the text-bearing descendants that inherit them.
+    declaredFontSize?.let { draft.props["fontSize"] = PropValue.Dim(it, DimUnit.SP) }
+    declaredTextAlign?.let { draft.props["textAlign"] = PropValue.Str(it) }
+    declaredLineHeight?.let { multiplier ->
+        draft.props["lineHeight"] = PropValue.Num(multiplier * (fontSize ?: BASE_FONT_DP))
+    }
     return resolved
 }
 
@@ -169,9 +185,16 @@ internal fun applyTextProps(draft: NodeDraft, style: InheritedStyle) {
     style.fontSizeDp?.let { draft.props["fontSize"] = PropValue.Dim(it, DimUnit.SP) }
     style.fontFamily?.let { draft.props["fontFamily"] = PropValue.Str(it) }
     style.fontWeight?.let { draft.props["fontWeight"] = PropValue.Num(it.toDouble()) }
-    style.fontStyle?.let { draft.props["fontStyle"] = PropValue.Str(it) }
+    style.fontStyle?.let {
+        draft.props["fontStyle"] = PropValue.Str(it)
+        if (it == "italic" || it == "oblique") draft.props["italic"] = PropValue.Bool(true)
+    }
     style.textAlign?.let { draft.props["textAlign"] = PropValue.Str(it) }
-    style.lineHeight?.let { draft.props["lineHeight"] = PropValue.Num(it) }
+    // The IR lineHeight prop is dp; the inherited CSS value is the
+    // unitless multiplier, resolved against this node's font size.
+    style.lineHeight?.let { multiplier ->
+        draft.props["lineHeight"] = PropValue.Num(multiplier * (style.fontSizeDp ?: BASE_FONT_DP))
+    }
 }
 
 internal fun HtmlConverter.fontSizeDp(value: String, parentDp: Double): Double? {

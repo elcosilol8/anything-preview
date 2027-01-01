@@ -183,3 +183,55 @@ Límites honestos de esta lane:
   cifra de cobertura. El denominador real sigue siendo el de
   `preview-coverage/measure` (decisión 1A); estos casos aportan
   evidencia L1 para sus entradas solo si CI los mide en verde.
+
+---
+
+## Actualización 2027-01-01 (lane HTML oracle): casos diferenciales HTML con gemelo nativo
+
+HTML no tiene oráculo web real en este entorno: **WebView bajo
+Robolectric no ejecuta un motor de layout web real**, así que no se
+usa como oráculo ni se afirma equivalencia con un navegador. En su
+lugar, `OracleDifferentialTest` suma casos HTML cuyo oráculo es una
+jerarquía de vistas Android nativas equivalente (gemelo
+`LinearLayout`/`TextView` construido programáticamente, medido y
+layouteado por el pase real de vistas bajo Robolectric, como la lane
+XML), que codifica a mano la misma semántica de caja CSS
+(`match_parent` = block stretch, `LinearLayout` horizontal +
+márgenes = flex row + `gap`, padding/margin de vista = padding/margin
+CSS). El sujeto evalúa el snippet HTML vía el registro que usa el
+studio (`defaultFrontends()` + `HtmlFrontend`, emparejado por
+`data-testid` ↔ `View.tag`), y ambos lados pasan por `FrameDiff` →
+`ExternalOracleHarness` con la tolerancia L1 real de ±1 px; cada caso
+escribe `oracle-differential-html-<caso>.txt` en el artefacto de
+screenshots, con `oracleId=robolectric-native-twin-views` para que la
+procedencia no se confunda con un navegador.
+
+| Caso | Qué mide | Qué se afirma |
+|---|---|---|
+| `html-block-stretch` | Bloques auto-ancho estiran al content-box del padre con padding 16; stack vertical con `margin-top` | Evidencia L1 acuñada **y** `passed` |
+| `html-flex-row` | `display:flex`, `gap:8px`, padding 16, `align-items:stretch` (hijo auto-alto estira a la línea) | Evidencia L1 acuñada **y** `passed` |
+| `html-padding-margin` | Padding asimétrico `24px 16px`, márgenes por lado en hijos stretch | Evidencia L1 acuñada **y** `passed` |
+| `html-text-wrap` | Párrafo 16px/`line-height:20px` que envuelve a ancho fijo por stretch, gemelo `TextView` 16sp | Solo lógica de veredicto; delta medido registrado, sin pass afirmado |
+| `html-fixed-width-default-stretch` | Hijo bloque con `width:120px` explícito y flex item auto-alto con stretch por defecto | Solo lógica de veredicto; delta medido registrado, sin pass afirmado |
+
+Límites honestos de estos casos:
+
+- **No es un oráculo de navegador**: prueba nuestra matemática de
+  cajas contra la de Android, no contra CSS real. La hoja UA del
+  navegador no existe en el sujeto ni en el gemelo (los snippets
+  declaran `margin: 0` donde una UA diferiría), el colapso de
+  márgenes se evita por construcción (padding en el padre, márgenes
+  de un solo lado entre hermanos) y no queda medido, el formato
+  inline dentro de un párrafo no tiene bounds propios, y
+  `box-sizing` con `width`+`padding` en el mismo nodo no está
+  cubierto por ningún caso.
+- El caso `html-fixed-width-default-stretch` es una sonda de
+  divergencia conocida, no un pass: si el stretch del sujeto pisa el
+  ancho explícito o no aplica el stretch por defecto de flex, el
+  delta queda en el reporte; cuando el reporte mida `passed=true`,
+  el caso se promueve a afirmar el pass.
+- **Sin corrida local**: esta VM no tiene Java, así que Gradle no
+  corrió acá; la primera medición real es CI. Hasta ver esos
+  reportes, ninguna entrada HTML sube de nivel por esta lane: los
+  casos de geometría explícita afirman el pass en CI o van a rojo
+  con los deltas, y los de veredicto solo registran.

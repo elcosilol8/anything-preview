@@ -23,6 +23,7 @@ public enum class StudioFrontend(
     Xaml("XAML", "MainWindow.xaml", true, "XAML · IR único", "xaml", false),
     SwiftUi("SwiftUI", "ContentView.swift", false, "Pronto", null, false),
     Html("HTML/CSS", "index.html", true, "HTML/CSS · IR único", "html", false),
+    Qml("QML", "main.qml", true, "QML · IR único", "qml", false),
     Flutter("Flutter", "main.dart", false, "Pronto", null, false),
 }
 

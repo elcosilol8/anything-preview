@@ -46,15 +46,19 @@ import dev.rotalexdev.anything.preview.unified.spi.SimpleCoverageDescriptor
  * Layout: the converted tree runs through the shared bounds pass for
  * the request viewport, so nodes carry laid-out geometry (block flow
  * stacks, flex rows/columns and grid place by the same strategies the
- * other frontends use; inline formatting still flattens to text, so
- * inline boxes inside a paragraph do not get their own bounds).
+ * other frontends use; a container holding inline-level content gets
+ * the shared `inline-flow` strategy, so spans/links/text runs pack
+ * into line boxes with their own bounds, wrap at the container width,
+ * and block children in mixed content take their own row). Plain
+ * formatting-only inline children still flatten into one text prop.
  *
  * Honest limits: no JavaScript, no external stylesheet/image/embedded-
  * content loading, no SVG drawing, `calc()` and animations/transforms
  * stay raw, and coverage is UNPROVEN: the element denominator is the
- * WHATWG element vocabulary in [HtmlDenominator] and the mapped share
- * is measured against it, but CSS has no claimed denominator and no
- * oracle evidence exists yet.
+ * WHATWG element vocabulary in [HtmlDenominator], the CSS denominator
+ * is the grouped property surface in [CssDenominator] (supported /
+ * partial / unsupported, probe-verified in tests), and no oracle
+ * evidence exists yet.
  */
 public class HtmlFrontend : PreviewFrontend {
     override val id: FrontendId = FrontendId(HTML_FRONTEND_ID)
@@ -71,8 +75,10 @@ public class HtmlFrontend : PreviewFrontend {
             "dispatchable as state marks, laid-out bounds for the viewport); no script " +
             "execution, no fetching, no SVG/calc/animation; element denominator " +
             "${HtmlDenominator.mappedCount}/${HtmlDenominator.elements.size} WHATWG elements " +
-            "mapped to shared kinds (rest degrade declared), CSS denominator not claimed, " +
-            "UNPROVEN until oracle evidence",
+            "mapped to shared kinds (rest degrade declared), CSS denominator " +
+            "${CssDenominator.supportedCount} supported / ${CssDenominator.partialCount} partial / " +
+            "${CssDenominator.unsupportedCount} unsupported of ${CssDenominator.properties.size} " +
+            "properties (probe-verified), UNPROVEN until oracle evidence",
     )
 
     private inner class HtmlSession : PreviewSession {

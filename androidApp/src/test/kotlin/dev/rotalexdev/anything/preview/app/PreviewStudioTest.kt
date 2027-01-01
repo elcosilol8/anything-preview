@@ -40,7 +40,7 @@ class PreviewStudioTest {
     @Test
     fun `ir mode evaluates compose and xml through the registry`() {
         val studio = PreviewStudio()
-        assertEquals(listOf("xml", "compose", "xaml", "html"), studio.irFrontendIds)
+        assertEquals(listOf("xml", "compose", "xaml", "html", "qml"), studio.irFrontendIds)
         val compose = studio.evaluateIr(StudioFrontend.Compose, Samples.compose[1].source)
         assertTrue(compose is IrOutcome.Success, compose.dump)
         compose as IrOutcome.Success
@@ -52,6 +52,19 @@ class PreviewStudioTest {
         assertTrue(xml is IrOutcome.Success, xml.dump)
         assertEquals("xml", (xml as IrOutcome.Success).frontendId)
         assertTrue(xml.commandCount > 0, xml.dump)
+    }
+
+    @Test
+    fun `ir mode evaluates every qml sample through the registry`() {
+        val studio = PreviewStudio()
+        Samples.qml.forEach { sample ->
+            val outcome = studio.evaluateIr(StudioFrontend.Qml, sample.source)
+            assertTrue(outcome is IrOutcome.Success, "${sample.title}: ${outcome.dump}")
+            outcome as IrOutcome.Success
+            assertEquals("qml", outcome.frontendId)
+            assertTrue(outcome.nodeCount >= 3, outcome.dump)
+            assertTrue(outcome.commandCount > 0, outcome.dump)
+        }
     }
 
     @Test

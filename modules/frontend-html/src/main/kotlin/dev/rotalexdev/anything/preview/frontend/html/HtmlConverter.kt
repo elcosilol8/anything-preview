@@ -253,8 +253,18 @@ internal class HtmlConverter(
             }
         }
         if (tag in setOf("u", "ins")) draft.props.putIfAbsent("textDecoration", PropValue.Str("underline"))
-        if (tag in INLINE_LEVEL_TAGS) {
+        // UA display default as data for the inline-flow strategy: author
+        // `display` in applyCss overrides it. Unknown/custom elements are
+        // inline by default in browsers, like the inline tags.
+        val customElement = tag !in ELEMENT_KINDS && draft.kind.id == "html.$tag"
+        if (tag in INLINE_LEVEL_TAGS || customElement) {
+            draft.props.putIfAbsent("inline", PropValue.Bool(true))
             draft.props.putIfAbsent("alignSelf", PropValue.Str("start"))
+        }
+        if (tag == "br") draft.props.putIfAbsent("lineBreak", PropValue.Bool(true))
+        when (tag) {
+            "sub" -> draft.props.putIfAbsent("verticalAlign", PropValue.Str("sub"))
+            "sup" -> draft.props.putIfAbsent("verticalAlign", PropValue.Str("super"))
         }
         if (tag == "html" || tag == "body" || tag == "#fragment") {
             if (draft.width == null) draft.width = SizeSpec.Fill
@@ -303,9 +313,15 @@ internal class HtmlConverter(
         val children = mutableListOf<UiNode>()
         var index = 0
         var listIndex = 0
-        for (child in element.children) {
+        for ((position, child) in element.children.withIndex()) {
             when (child) {
-                is HtmlText -> textNode(child, draft, inherited)?.let { children += it }
+                is HtmlText -> textNode(
+                    child,
+                    draft,
+                    inherited,
+                    spaceBefore = isInlineSibling(element.children.getOrNull(position - 1)),
+                    spaceAfter = isInlineSibling(element.children.getOrNull(position + 1)),
+                )?.let { children += it }
                 is HtmlElement -> {
                     // Path indexes count elements only, so whitespace text
                     // between elements does not shift node keys.
@@ -418,16 +434,47 @@ internal class HtmlConverter(
         if (text.isNotEmpty()) draft.props["text"] = PropValue.Str(interpolate(draft, text))
     }
 
-    private fun textNode(text: HtmlText, draft: NodeDraft, inherited: InheritedStyle): UiNode? {
+    /** True when [sibling] is an inline-level element a collapsed space can separate. */
+    private fun isInlineSibling(sibling: HtmlNode?): Boolean =
+        sibling is HtmlElement && sibling.tag in INLINE_LEVEL_TAGS && sibling.tag != "br"
+
+    /**
+     * One text run as an inline-level text node. Whitespace collapses
+     * like CSS, but a single space survives where it separates inline
+     * content (`<span>a</span> <span>b</span>`, `Hola <strong>x</strong>`);
+     * whitespace at block boundaries still drops.
+     */
+    private fun textNode(
+        text: HtmlText,
+        draft: NodeDraft,
+        inherited: InheritedStyle,
+        spaceBefore: Boolean = false,
+        spaceAfter: Boolean = false,
+    ): UiNode? {
         val collapsed = collapseWhitespace(text.text)
-        if (collapsed.isEmpty()) return null
+        val spaced = when {
+            collapsed.isEmpty() -> if (spaceBefore && spaceAfter) " " else return null
+            else -> buildString {
+                if (spaceBefore && text.text.first().isWhitespace()) append(' ')
+                append(collapsed)
+                if (spaceAfter && text.text.last().isWhitespace()) append(' ')
+            }
+        }
         val props = LinkedHashMap<String, PropValue>()
         props["sourceKind"] = PropValue.Str("#text")
-        props["text"] = PropValue.Str(interpolate(draft, collapsed))
+        props["inline"] = PropValue.Bool(true)
+        props["text"] = PropValue.Str(interpolate(draft, spaced))
         inherited.color?.let { props["foreground"] = it }
         inherited.fontSizeDp?.let { props["fontSize"] = PropValue.Dim(it, DimUnit.SP) }
         inherited.fontWeight?.let { props["fontWeight"] = PropValue.Num(it.toDouble()) }
-        inherited.fontStyle?.let { props["fontStyle"] = PropValue.Str(it) }
+        inherited.fontStyle?.let {
+            props["fontStyle"] = PropValue.Str(it)
+            if (it == "italic" || it == "oblique") props["italic"] = PropValue.Bool(true)
+        }
+        inherited.fontFamily?.let { props["fontFamily"] = PropValue.Str(it) }
+        inherited.lineHeight?.let { multiplier ->
+            props["lineHeight"] = PropValue.Num(multiplier * (inherited.fontSizeDp ?: BASE_FONT_DP))
+        }
         return UiNode(kind = NodeKinds.Text, props = Props.of(props), span = text.span)
     }
 
@@ -444,6 +491,7 @@ internal class HtmlConverter(
     }
 
     private fun finishNode(draft: NodeDraft, children: List<UiNode>): UiNode {
+        applyInlineFlow(draft, children)
         registerActions(draft)
         if (draft.bindings.isNotEmpty()) draft.props["bindings"] = PropValue.MapVal(draft.bindings)
         if (draft.dataProps.isNotEmpty()) draft.props["data"] = PropValue.MapVal(draft.dataProps)
@@ -461,6 +509,32 @@ internal class HtmlConverter(
             span = draft.element.span,
             actions = draft.actions,
         )
+    }
+
+    /**
+     * A block container holding inline-level content is an inline
+     * formatting context: line boxes pack the inline children and any
+     * block child takes its own row (mixed content). Flex/grid
+     * containers keep their own formatting context, and a button keeps
+     * its centered label row; everything else with only block children
+     * stays on the column strategy (block flow stacking + stretch).
+     * Kinds the shared registry maps to stack (table cell, blockquote,
+     * fieldset, dialog) are block containers in HTML, so they take the
+     * flow too instead of overlapping their children.
+     */
+    private fun applyInlineFlow(draft: NodeDraft, children: List<UiNode>) {
+        if ("layout" in draft.props || draft.kind == NodeKinds.Button || draft.kind == NodeKinds.Grid) return
+        val display = (draft.props["display"] as? PropValue.Str)?.value
+        if (display in FLEX_GRID_DISPLAYS) return
+        val hasInline = children.any { it.props.bool("inline") == true }
+        if (!hasInline && draft.kind !in STACK_BLOCK_KINDS) return
+        if (children.isEmpty()) return
+        draft.props["layout"] = PropValue.Str("inline-flow")
+        // The column stretch seeded for block flow does not apply inside
+        // line boxes; block rows stretch in the strategy itself.
+        if ((draft.props["alignment"] as? PropValue.Str)?.value == "stretch") {
+            draft.props.remove("alignment")
+        }
     }
 
     /**
@@ -613,6 +687,17 @@ internal class HtmlConverter(
         val TEXT_LEAF_KINDS: Set<NodeKind> = setOf(
             NodeKinds.Text,
             NodeKinds.Button,
+        )
+
+        /** Displays that establish their own formatting context, not inline flow. */
+        val FLEX_GRID_DISPLAYS: Set<String> = setOf("flex", "grid", "inline-flex", "inline-grid")
+
+        /** Shared kinds mapped to stack that are block containers in HTML. */
+        val STACK_BLOCK_KINDS: Set<NodeKind> = setOf(
+            NodeKinds.Box,
+            NodeKinds.Surface,
+            NodeKinds.Card,
+            NodeKinds.Dialog,
         )
     }
 }

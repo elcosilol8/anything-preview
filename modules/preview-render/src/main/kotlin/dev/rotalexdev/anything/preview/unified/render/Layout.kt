@@ -293,10 +293,11 @@ public class LayoutRegistry internal constructor(
         public const val FLEX_COLUMN_ID: String = "flex-column"
         public const val STACK_ID: String = "stack"
         public const val GRID_ID: String = "grid"
+        public const val INLINE_FLOW_ID: String = "inline-flow"
         public const val LEAF_ID: String = "leaf"
         public const val BUTTON_ID: String = "button"
 
-        /** Registry with the built-in flex/stack/grid/leaf strategies and kind mapping. */
+        /** Registry with the built-in flex/stack/grid/inline-flow/leaf strategies and kind mapping. */
         public fun defaults(): LayoutRegistry = layoutStrategies { includeDefaults() }
     }
 }
@@ -344,6 +345,7 @@ public class LayoutRegistryBuilder internal constructor() {
         register(LayoutRegistry.FLEX_COLUMN_ID, FlexLayout(horizontal = false), replace = true)
         register(LayoutRegistry.STACK_ID, StackLayout, replace = true)
         register(LayoutRegistry.GRID_ID, GridLayout, replace = true)
+        register(LayoutRegistry.INLINE_FLOW_ID, InlineFlowLayout, replace = true)
         register(LayoutRegistry.LEAF_ID, LeafLayout, replace = true)
         register(LayoutRegistry.BUTTON_ID, ButtonLayout, replace = true)
 

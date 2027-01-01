@@ -38,6 +38,8 @@ include(
     ":modules:frontend-xaml",
     // HTML/CSS frontend written directly against the unified IR/SPI
     ":modules:frontend-html",
+    // QML (Qt Quick) frontend written directly against the unified IR/SPI
+    ":modules:frontend-qml",
     // Engine and platform APIs
     ":modules:engine",
     ":modules:platform",

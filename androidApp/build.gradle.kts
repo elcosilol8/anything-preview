@@ -93,6 +93,10 @@ dependencies {
     // re-exports it with api(), which is how :desktopApp (same sources,
     // no direct dependency) gets it on its compile classpath.
     implementation(project(":modules:frontend-xaml"))
+    // QML frontend: dev.rotalexdev.anything.preview.frontend.qml, id
+    // "qml", same direct wiring as XAML; :core also re-exports it with
+    // api() for :desktopApp's shared UI sources.
+    implementation(project(":modules:frontend-qml"))
     implementation(platform(libs.androidx.compose.bom))
     implementation(libs.androidx.compose.ui)
     implementation(libs.androidx.compose.material3)

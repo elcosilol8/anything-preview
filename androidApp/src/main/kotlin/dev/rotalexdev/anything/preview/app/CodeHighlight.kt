@@ -32,6 +32,11 @@ public fun highlightCode(source: String, frontend: StudioFrontend): AnnotatedStr
             paint(source, XmlAttributePattern, StudioTokens.CodeAttribute)
         }
 
+        StudioFrontend.Qml -> {
+            paint(source, QmlKeywordPattern, StudioTokens.CodeKeyword)
+            paint(source, QmlPropertyPattern, StudioTokens.CodeAttribute)
+        }
+
         else -> {
             paint(source, KotlinKeywordPattern, StudioTokens.CodeKeyword)
             paint(source, AnnotationPattern, StudioTokens.CodeAttribute)
@@ -53,6 +58,11 @@ private val CommentPattern = Regex("""//[^\n]*|/\*[\s\S]*?\*/|<!--[\s\S]*?-->"""
 private val AnnotationPattern = Regex("""@\w+""")
 private val XmlTagPattern = Regex("""</?[\w.:-]+|/?>""")
 private val XmlAttributePattern = Regex("""[\w:.-]+(?=\s*=)""")
+private val QmlPropertyPattern = Regex("""[\w.]+(?=\s*:)""")
+private val QmlKeywordPattern = Regex(
+    """\b(?:import|property|signal|function|readonly|required|default|""" +
+        """true|false|null|parent|id|anchors|Layout)\b""",
+)
 private val KotlinKeywordPattern = Regex(
     """\b(?:fun|val|var|class|object|interface|enum|sealed|data|when|if|else|for|while|""" +
         """return|import|package|private|public|internal|override|remember|mutableStateOf|""" +

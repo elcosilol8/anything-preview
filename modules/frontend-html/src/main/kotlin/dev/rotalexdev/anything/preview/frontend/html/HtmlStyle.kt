@@ -36,8 +36,10 @@ internal val RESHAPABLE_KINDS = setOf(
  * `overflow:auto|scroll` → scroll), box/background/border/opacity/size land
  * in `Style`, text and flex/grid alignment land in typed props, and every
  * declaration this subset does not interpret is preserved raw in the node's
- * `css` prop. A known property with an unreadable value warns
- * (`html.invalid-value`) and also stays raw, so nothing is silently lost.
+ * `css` prop with an `html.css-property-unsupported` warning (see
+ * [CssDenominator] for the classified property surface). A known property
+ * with an unreadable value warns (`html.invalid-value`) and also stays raw,
+ * so nothing is silently lost.
  *
  * Returns the [InheritedStyle] for the element's children.
  */
@@ -58,7 +60,7 @@ internal fun HtmlConverter.applyCss(
     }
 
     applyDisplay(draft, take("display"), declarations["flex-direction"])
-    take("flex-direction")?.let { draft.props["flexDirection"] = PropValue.Str(it) }
+    take("flex-direction")?.let { draft.props["flexDirection"] = PropValue.Str(it.trim().lowercase()) }
     applyVisibility(draft, take("visibility"))
     take("opacity")?.let { value ->
         val opacity = parseCssOpacity(value)
@@ -84,10 +86,32 @@ internal fun HtmlConverter.applyCss(
     for (property in RAW_PROP_PROPERTIES) {
         take(property)?.let { draft.props[camelCase(property)] = PropValue.Str(it) }
     }
-    for ((property, value) in declarations) {
-        if (property !in consumed && !property.startsWith("--")) draft.cssRaw[property] = value
-    }
+    preserveRawDeclarations(draft, declarations, consumed)
     return childInherited
+}
+
+/**
+ * Unconsumed declarations stay raw in the node's `css` prop.
+ * Interpreted properties only reach here with an invalid value, which
+ * already warned; everything else is unsupported (in the
+ * [CssDenominator] or unknown) and degrades declared, not silently.
+ */
+internal fun HtmlConverter.preserveRawDeclarations(
+    draft: NodeDraft,
+    declarations: Map<String, String>,
+    consumed: Set<String>,
+) {
+    for ((property, value) in declarations) {
+        if (property in consumed || property.startsWith("--")) continue
+        draft.cssRaw[property] = value
+        if (property !in INTERPRETED_CSS_PROPERTIES && property !in RAW_PROP_PROPERTIES) {
+            sink.warning(
+                code = "html.css-property-unsupported",
+                message = "CSS property '$property' is not interpreted; kept raw, not rendered",
+                span = draft.element.span,
+            )
+        }
+    }
 }
 
 internal fun HtmlConverter.applyDisplay(draft: NodeDraft, display: String?, flexDirection: String?) {
@@ -95,6 +119,15 @@ internal fun HtmlConverter.applyDisplay(draft: NodeDraft, display: String?, flex
     val value = display.trim().lowercase()
     draft.props["display"] = PropValue.Str(value)
     draft.displayDeclared = true
+    // Author display decides the box level the inline-flow strategy
+    // packs: inline/inline-block shrink into line boxes, the rest are
+    // block-level rows (display:none/contents keep the UA level).
+    when (value) {
+        "inline", "inline-block", "inline-flex", "inline-grid" ->
+            draft.props["inline"] = PropValue.Bool(true)
+        "block", "flex", "grid", "list-item", "table", "table-row", "table-cell", "flow-root" ->
+            draft.props["inline"] = PropValue.Bool(false)
+    }
     when (value) {
         "none" -> draft.props["visible"] = PropValue.Bool(false)
         "flex", "inline-flex" -> {

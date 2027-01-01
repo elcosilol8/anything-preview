@@ -13,9 +13,9 @@ package dev.rotalexdev.anything.preview.frontend.html
  * Elements outside [mapped] are not dropped: non-rendered ones
  * (head/meta/link/style/…) are consumed as document structure, and the
  * rest degrade to declared `html.<tag>` nodes with a warning. CSS has
- * no denominator here — properties are interpreted or preserved raw,
- * and no percentage of CSS is claimed. Coverage stays UNPROVEN until
- * oracle evidence exists; a mapped share is not a fidelity level.
+ * its own denominator in [CssDenominator], classified the same way.
+ * Coverage stays UNPROVEN until oracle evidence exists; a mapped share
+ * is not a fidelity level.
  */
 public object HtmlDenominator {
     /** Every element in the denominator, in standard-index order. */

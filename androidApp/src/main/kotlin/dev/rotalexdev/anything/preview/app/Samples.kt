@@ -302,4 +302,94 @@ public object Samples {
             """.trimIndent(),
         ),
     )
+
+    // QML samples use the bounded Qt Quick subset (Item/Rectangle/Text/
+    // Button/Row/Column/RowLayout/ColumnLayout); the QML frontend
+    // evaluates them into the unified IR, IR / DisplayList mode only,
+    // scripts never executed.
+    public val qml: List<Sample> = listOf(
+        Sample(
+            "ColumnLayout",
+            """
+            import QtQuick
+            import QtQuick.Controls
+            import QtQuick.Layouts
+
+            ColumnLayout {
+                spacing: 12
+
+                Text {
+                    text: "anything-preview QML"
+                    font.pixelSize: 20
+                    font.bold: true
+                }
+                Text {
+                    text: "Fuente QML evaluada al IR único y pintada como DisplayList."
+                }
+                Button {
+                    text: "Aceptar"
+                    onClicked: { console.log("aceptar") }
+                }
+            }
+            """.trimIndent(),
+        ),
+        Sample(
+            "Tarjeta",
+            """
+            import QtQuick
+            import QtQuick.Layouts
+
+            Rectangle {
+                width: 320
+                height: 180
+                color: "#e8eef7"
+                radius: 16
+
+                ColumnLayout {
+                    anchors.fill: parent
+                    anchors.margins: 16
+                    spacing: 8
+
+                    Text {
+                        text: "Tarjeta QML"
+                        font.pixelSize: 18
+                        font.bold: true
+                    }
+                    Text {
+                        text: "Rectangle + ColumnLayout sobre el mismo IR que Compose y XML."
+                    }
+                    RowLayout {
+                        spacing: 8
+                        Rectangle { width: 48; height: 48; radius: 12; color: "#4cc9f0" }
+                        Rectangle { width: 48; height: 48; radius: 12; color: "#ffc300" }
+                    }
+                }
+            }
+            """.trimIndent(),
+        ),
+        Sample(
+            "Contador",
+            """
+            import QtQuick
+            import QtQuick.Controls
+            import QtQuick.Layouts
+
+            ColumnLayout {
+                spacing: 12
+                property int count: 0
+
+                Text {
+                    text: "Contador QML (el script se declara, no se ejecuta)"
+                }
+                Button {
+                    id: counterButton
+                    text: "Sumar"
+                    checkable: true
+                    checked: false
+                    onClicked: { count++ }
+                }
+            }
+            """.trimIndent(),
+        ),
+    )
 }

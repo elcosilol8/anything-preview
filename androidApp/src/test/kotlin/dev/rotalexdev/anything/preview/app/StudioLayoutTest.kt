@@ -46,6 +46,23 @@ class StudioLayoutTest {
     }
 
     @Test
+    fun `qml is available ir only with samples and controller state`() {
+        assertTrue(StudioFrontend.Qml.available)
+        assertEquals("qml", StudioFrontend.Qml.frontendId)
+        assertEquals("main.qml", StudioFrontend.Qml.fileName)
+        assertFalse(StudioFrontend.Qml.hasLegacyRenderer)
+        assertFalse(StudioFrontend.SwiftUi.available)
+        assertFalse(StudioFrontend.Flutter.available)
+        assertTrue(Samples.qml.isNotEmpty())
+        val controller = StudioController()
+        controller.frontend = StudioFrontend.Qml
+        assertEquals(PreviewMode.Ir, controller.effectivePreviewMode)
+        assertEquals(Samples.qml, controller.samples)
+        assertEquals(Samples.qml.first().source, controller.source)
+        assertTrue(controller.irOutcome is IrOutcome.Success, controller.dump)
+    }
+
+    @Test
     fun `highlighting never changes the source text`() {
         val kotlin = "val count = 1 // hola\nText(\"Count: \" + count)"
         assertEquals(kotlin, highlightCode(kotlin, StudioFrontend.Compose).text)
@@ -53,6 +70,8 @@ class StudioLayoutTest {
         assertEquals(xml, highlightCode(xml, StudioFrontend.Xml).text)
         val xaml = "<TextBlock Text=\"Hola\" FontSize=\"20\" />"
         assertEquals(xaml, highlightCode(xaml, StudioFrontend.Xaml).text)
+        val qml = "import QtQuick\nText { text: \"Hola\" }"
+        assertEquals(qml, highlightCode(qml, StudioFrontend.Qml).text)
     }
 
     @Test

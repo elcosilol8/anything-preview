@@ -466,6 +466,140 @@ class HtmlFrontendTest {
     }
 
     @Test
+    fun `inline elements pack side by side in document order`() {
+        val source = """
+            <body>
+              <p style="font-size: 16px; line-height: 20px">Hola <strong class="x">Jessica</strong> y
+                <a href="https://example.com">link</a> <code>code</code></p>
+            </body>
+        """.trimIndent()
+        val root = rootOf(source, PreviewRequest(source = source, viewport = Viewport(360.0, 640.0)))
+        val paragraph = root.children.single()
+        assertEquals("inline-flow", paragraph.props.string("layout"))
+        // Text run, strong, text run, link, space run, code: one line,
+        // x strictly increasing in document order, shared baseline row.
+        val bounds = paragraph.children.map { it.bounds!! }
+        assertEquals(6, bounds.size, paragraph.children.map { it.props.string("text") }.toString())
+        for ((left, right) in bounds.zipWithNext()) {
+            assertTrue(right.x > left.x, "$left then $right")
+            assertEquals(left.y, right.y, 0.001)
+        }
+        assertEquals(360.0, paragraph.bounds!!.width, 0.001)
+        assertEquals(20.0, paragraph.bounds!!.height, 0.001)
+    }
+
+    @Test
+    fun `inline-block boxes wrap whole to the next line`() {
+        val source = """
+            <div style="font-size: 16px; line-height: 20px; width: 100px"><span
+              style="display: inline-block; width: 40px; height: 20px">A</span>
+              <span style="display: inline-block; width: 40px; height: 20px">B</span>
+              <span style="display: inline-block; width: 40px; height: 20px">C</span></div>
+        """.trimIndent()
+        val root = rootOf(source, PreviewRequest(source = source, viewport = Viewport(360.0, 640.0)))
+        val boxes = root.children.filter { it.props.string("display") == "inline-block" }
+        assertEquals(3, boxes.size)
+        val (first, second, third) = boxes.map { it.bounds!! }
+        assertEquals(40.0, first.width, 0.001)
+        assertEquals(20.0, first.height, 0.001)
+        assertTrue(second.x > first.x, "$first then $second")
+        assertEquals(first.y, second.y, 0.001)
+        // Third box does not fit the 100px line: wraps whole, below.
+        assertEquals(0.0, third.x, 0.001)
+        assertEquals(20.0, third.y, 0.001)
+        // Container height is exactly the two line boxes.
+        assertEquals(100.0, root.bounds!!.width, 0.001)
+        assertEquals(40.0, root.bounds!!.height, 0.001)
+    }
+
+    @Test
+    fun `text run wraps at viewport width with declared line height`() {
+        val words = List(24) { "palabra" }.joinToString(" ")
+        val source = """<div style="font-size: 16px; line-height: 1.5">$words</div>"""
+        val root = rootOf(source, PreviewRequest(source = source, viewport = Viewport(120.0, 640.0)))
+        val run = root.children.single()
+        val runBounds = run.bounds!!
+        assertTrue(runBounds.width <= 120.0, runBounds.toString())
+        // Unitless line-height resolves to 24dp lines; the run and its
+        // container are a whole number of them, more than one.
+        assertEquals(0.0, runBounds.height % 24.0, 0.001, runBounds.toString())
+        assertTrue(runBounds.height >= 72.0, runBounds.toString())
+        assertEquals(runBounds.height, root.bounds!!.height, 0.001)
+    }
+
+    @Test
+    fun `mixed inline and block children keep order and rows`() {
+        val source = """
+            <body><div style="font-size: 16px; line-height: 20px"><span class="a">uno</span>
+              <span class="b">dos</span><p>bloque</p>cola <strong class="c">fin</strong></div></body>
+        """.trimIndent()
+        val root = rootOf(source, PreviewRequest(source = source, viewport = Viewport(360.0, 640.0)))
+        val div = root.children.single()
+        val bounds = div.children.map { it.bounds!! }
+        // span, space, span, p, text, strong — document order preserved.
+        assertEquals(6, bounds.size, div.children.map { it.kind.id }.toString())
+        assertTrue(bounds[2].x > bounds[0].x, bounds.toString())
+        assertEquals(bounds[0].y, bounds[2].y, 0.001)
+        // Block paragraph takes its own full-width row below the line.
+        assertTrue(bounds[3].y > bounds[0].y, bounds.toString())
+        assertEquals(360.0, bounds[3].width, 0.001)
+        // Trailing inline content resumes in a line below the block.
+        assertTrue(bounds[4].y > bounds[3].y, bounds.toString())
+        assertTrue(bounds[5].x > bounds[4].x, bounds.toString())
+        assertEquals(bounds[4].y, bounds[5].y, 0.001)
+    }
+
+    @Test
+    fun `baseline alignment and vertical-align top place inline boxes`() {
+        val source = """
+            <body><p style="font-size: 16px; line-height: 20px"><span class="big"
+              style="font-size: 32px">Big</span> <span class="small">small</span>
+              <span class="top" style="display: inline-block; width: 10px; height: 10px;
+              vertical-align: top"></span></p></body>
+        """.trimIndent()
+        val root = rootOf(source, PreviewRequest(source = source, viewport = Viewport(360.0, 640.0)))
+        val paragraph = root.children.single()
+        val byClass = paragraph.children.associateBy { it.props.string("className") }
+        val big = byClass.getValue("big").bounds!!
+        val small = byClass.getValue("small").bounds!!
+        val top = byClass.getValue("top").bounds!!
+        // Line height follows the 32px run; the 16px run sits on the
+        // shared baseline, so it starts lower but ends above the line.
+        assertEquals(40.0, paragraph.bounds!!.height, 0.001)
+        assertEquals(0.0, big.y, 0.001)
+        assertTrue(small.y > big.y && small.y < 20.0, small.toString())
+        assertTrue(small.bottom < big.bottom, "$small vs $big")
+        assertEquals(0.0, top.y, 0.001)
+        assertTrue(top.x > small.x, "$small then $top")
+    }
+
+    @Test
+    fun `author display decides block and inline-block level and br breaks`() {
+        val source = """
+            <body><div style="font-size: 16px; line-height: 20px"><span
+              style="display: block">bloque</span><div
+              style="display: inline-block; width: 50px; height: 10px"></div><div
+              style="display: inline-block; width: 50px; height: 10px"></div>
+              <p>uno<br><strong class="x">dos</strong></p></div></body>
+        """.trimIndent()
+        val root = rootOf(source, PreviewRequest(source = source, viewport = Viewport(360.0, 640.0)))
+        val div = root.children.single()
+        val blockSpan = div.children[0].bounds!!
+        val firstBox = div.children[1].bounds!!
+        val secondBox = div.children[2].bounds!!
+        assertEquals(360.0, blockSpan.width, 0.001)
+        assertEquals(0.0, firstBox.x, 0.001)
+        assertEquals(50.0, secondBox.x, 0.001)
+        assertEquals(firstBox.y, secondBox.y, 0.001)
+        assertTrue(firstBox.y >= blockSpan.bottom, "$blockSpan then $firstBox")
+        // <br> ends the line: the strong run starts one line-height down.
+        val paragraph = div.children[3]
+        val strong = paragraph.children.last().bounds!!
+        assertEquals(paragraph.bounds!!.y + 20.0, strong.y, 0.001)
+        assertEquals(40.0, paragraph.bounds!!.height, 0.001)
+    }
+
+    @Test
     fun `element denominator classification matches probed evaluation`() {
         assertEquals(
             HtmlDenominator.elements.size,

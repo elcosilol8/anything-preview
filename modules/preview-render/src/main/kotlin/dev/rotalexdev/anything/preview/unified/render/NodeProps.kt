@@ -33,6 +33,10 @@ import dev.rotalexdev.anything.preview.unified.ir.UiNode
  * | `wrap` | Bool | flex line wrapping |
  * | `columns`, `columnSpan`, `rowSpan` | Num | grid placement |
  * | `alignSelf` | EnumVal/Str | per-child stack/flex alignment override |
+ * | `inline` | Bool | inline-level child inside an `inline-flow` container |
+ * | `lineBreak` | Bool | forced line break inside `inline-flow` (`<br>`) |
+ * | `verticalAlign` | EnumVal/Str | line-box alignment: baseline/top/middle/bottom/sub/super |
+ * | `lineHeight` | Num/Dim | text line height in dp (unitless CSS multipliers resolve in the frontend) |
  * | `clip` | Bool | clip children to node bounds |
  * | `width`/`height` props | Num/Dim | intrinsic size hint for leaves |
  * | `visibility` | EnumVal/Str | `gone` subtree was never placed: bounds stay null |

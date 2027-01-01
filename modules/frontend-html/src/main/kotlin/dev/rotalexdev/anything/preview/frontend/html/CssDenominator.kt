@@ -1,0 +1,406 @@
+package dev.rotalexdev.anything.preview.frontend.html
+
+/**
+ * How one denominator property fares in this frontend, as verified by
+ * probing (see [CssDenominator]):
+ * - [SUPPORTED]: a representative value is interpreted into `Style`, a
+ *   typed prop, a reshaped kind or a visibility/weight effect.
+ * - [PARTIAL]: the value is preserved verbatim as a declared camelCase
+ *   string prop ([RAW_PROP_PROPERTIES]); the converter does not
+ *   interpret it, so nothing renders from it.
+ * - [UNSUPPORTED]: the declaration is preserved raw in the node's `css`
+ *   prop and declared with an `html.css-property-unsupported` warning.
+ */
+public enum class CssPropertySupport {
+    SUPPORTED,
+    PARTIAL,
+    UNSUPPORTED,
+}
+
+/**
+ * One denominator entry: [name] in its spec [group], plus a representative
+ * valid [probeValue] the test suite applies through the real frontend to
+ * classify the property from the observed IR effect.
+ */
+public data class CssPropertyProbe(public val name: String, public val group: String, public val probeValue: String)
+
+/**
+ * The property denominator for CSS coverage, analogous to
+ * [HtmlDenominator]: a broad curated surface of standard CSS properties
+ * grouped by spec module (box/display, margin/padding, borders,
+ * backgrounds, flex/grid/alignment, positioning, text/fonts, lists/
+ * tables, transforms/motion, effects, interaction/scroll, multicol/
+ * fragmentation, SVG presentation). Shorthands and their longhands are
+ * separate entries, so the counts weight families with many longhands.
+ * Excluded by definition: custom properties (`--*`, supported through
+ * `var()`), vendor-prefixed properties, at-rules and selectors (separate
+ * axes, declared with their own warnings), and properties outside this
+ * list — an unlisted property is not claimed either way, it degrades raw
+ * with the same unsupported warning.
+ *
+ * This list is the *denominator definition*, not a support claim. The
+ * classification is derived from the converter's own catalogs —
+ * [INTERPRETED_CSS_PROPERTIES] for [supported], [RAW_PROP_PROPERTIES]
+ * for [partial], the rest [unsupported] — and the test suite probes
+ * every entry through the frontend (apply [CssPropertyProbe.probeValue],
+ * compare the IR against a no-style baseline, check the raw `css` prop
+ * and warnings) and fails if the observed tier differs. A converter
+ * change that is not reflected in the catalogs therefore breaks the
+ * probe instead of silently inflating the counts.
+ *
+ * Honest limits: [supported] means the representative probe value is
+ * interpreted, not that the property's full value grammar is — other
+ * values may still degrade raw with a warning (`calc()`, gradients,
+ * multi-value forms the subset truncates). Coverage stays UNPROVEN
+ * until oracle evidence exists; a supported share is not a fidelity
+ * level.
+ */
+public object CssDenominator {
+    /** Every denominator property with its group and probe value. */
+    public val probes: List<CssPropertyProbe> =
+        group(
+            "display-box",
+            "all" to "initial",
+            "display" to "none",
+            "visibility" to "hidden",
+            "opacity" to "0.5",
+            "box-sizing" to "border-box",
+            "width" to "120px",
+            "height" to "80px",
+            "min-width" to "40px",
+            "max-width" to "200px",
+            "min-height" to "30px",
+            "max-height" to "160px",
+            "aspect-ratio" to "16/9",
+            "overflow" to "AUTO",
+            "overflow-x" to "auto",
+            "overflow-y" to "scroll",
+            "overflow-block" to "auto",
+            "overflow-inline" to "auto",
+            "inline-size" to "120px",
+            "block-size" to "80px",
+            "min-inline-size" to "40px",
+            "max-inline-size" to "200px",
+            "min-block-size" to "30px",
+            "max-block-size" to "160px",
+            "contain" to "size layout",
+            "content-visibility" to "auto",
+            "container-type" to "inline-size",
+        ) + group(
+            "margin-padding",
+            "margin" to "8px",
+            "margin-top" to "8px",
+            "margin-right" to "8px",
+            "margin-bottom" to "8px",
+            "margin-left" to "8px",
+            "margin-inline" to "8px",
+            "margin-block" to "8px",
+            "margin-inline-start" to "8px",
+            "margin-inline-end" to "8px",
+            "margin-block-start" to "8px",
+            "margin-block-end" to "8px",
+            "padding" to "8px",
+            "padding-top" to "8px",
+            "padding-right" to "8px",
+            "padding-bottom" to "8px",
+            "padding-left" to "8px",
+            "padding-inline" to "8px",
+            "padding-block" to "8px",
+            "padding-inline-start" to "8px",
+            "padding-inline-end" to "8px",
+            "padding-block-start" to "8px",
+            "padding-block-end" to "8px",
+        ) + group(
+            "border-outline",
+            "border" to "2px solid #112233",
+            "border-width" to "2px",
+            "border-style" to "dashed",
+            "border-color" to "#112233",
+            "border-radius" to "12px",
+            "border-top" to "2px solid #112233",
+            "border-right" to "2px solid #112233",
+            "border-bottom" to "2px solid #112233",
+            "border-left" to "2px solid #112233",
+            "border-top-width" to "2px",
+            "border-right-width" to "2px",
+            "border-bottom-width" to "2px",
+            "border-left-width" to "2px",
+            "border-top-style" to "dashed",
+            "border-right-style" to "dashed",
+            "border-bottom-style" to "dashed",
+            "border-left-style" to "dashed",
+            "border-top-color" to "#112233",
+            "border-right-color" to "#112233",
+            "border-bottom-color" to "#112233",
+            "border-left-color" to "#112233",
+            "border-start-start-radius" to "12px",
+            "border-start-end-radius" to "12px",
+            "border-end-start-radius" to "12px",
+            "border-end-end-radius" to "12px",
+            "border-image" to "url(border.png) 30",
+            "border-image-source" to "url(border.png)",
+            "border-image-slice" to "30",
+            "border-image-width" to "2px",
+            "border-image-outset" to "4px",
+            "border-image-repeat" to "round",
+            "border-collapse" to "collapse",
+            "border-spacing" to "4px",
+            "outline" to "2px solid #112233",
+            "outline-width" to "2px",
+            "outline-style" to "solid",
+            "outline-color" to "#112233",
+            "outline-offset" to "4px",
+        ) + group(
+            "background",
+            "background" to "#112233",
+            "background-color" to "#112233",
+            "background-image" to "linear-gradient(red, blue)",
+            "background-position" to "center",
+            "background-size" to "cover",
+            "background-repeat" to "no-repeat",
+            "background-origin" to "padding-box",
+            "background-clip" to "text",
+            "background-attachment" to "fixed",
+            "background-blend-mode" to "multiply",
+        ) + group(
+            "flex-grid-align",
+            "flex" to "2",
+            "flex-grow" to "2",
+            "flex-shrink" to "0",
+            "flex-basis" to "120px",
+            "flex-direction" to "COLUMN",
+            "flex-wrap" to "WRAP",
+            "flex-flow" to "column wrap",
+            "order" to "2",
+            "justify-content" to "CENTER",
+            "align-items" to "CENTER",
+            "align-content" to "CENTER",
+            "align-self" to "CENTER",
+            "justify-items" to "center",
+            "justify-self" to "center",
+            "place-items" to "center",
+            "place-content" to "center",
+            "place-self" to "center",
+            "gap" to "8px",
+            "row-gap" to "8px",
+            "column-gap" to "8px",
+            "grid" to "1fr / 1fr",
+            "grid-template-columns" to "repeat(3, 1fr)",
+            "grid-template-rows" to "repeat(2, 1fr)",
+            "grid-template-areas" to "'a b'",
+            "grid-auto-columns" to "1fr",
+            "grid-auto-rows" to "1fr",
+            "grid-auto-flow" to "dense",
+            "grid-column" to "1 / 3",
+            "grid-row" to "1 / 2",
+            "grid-column-start" to "1",
+            "grid-column-end" to "3",
+            "grid-row-start" to "1",
+            "grid-row-end" to "2",
+            "grid-area" to "header",
+        ) + group(
+            "positioning",
+            "position" to "ABSOLUTE",
+            "top" to "8px",
+            "right" to "8px",
+            "bottom" to "8px",
+            "left" to "8px",
+            "inset" to "8px",
+            "inset-inline" to "8px",
+            "inset-block" to "8px",
+            "inset-inline-start" to "8px",
+            "inset-inline-end" to "8px",
+            "inset-block-start" to "8px",
+            "inset-block-end" to "8px",
+            "z-index" to "3",
+            "float" to "left",
+            "clear" to "both",
+            "clip" to "rect(0 0 0 0)",
+            "clip-path" to "circle(50%)",
+        ) + group(
+            "text-font",
+            "color" to "#112233",
+            "font" to "italic bold 16px Georgia",
+            "font-family" to "Georgia, serif",
+            "font-size" to "20px",
+            "font-weight" to "700",
+            "font-style" to "ITALIC",
+            "font-variant" to "small-caps",
+            "font-stretch" to "condensed",
+            "font-kerning" to "none",
+            "font-feature-settings" to "'liga' 0",
+            "font-variation-settings" to "'wght' 700",
+            "line-height" to "1.5",
+            "letter-spacing" to "2px",
+            "word-spacing" to "4px",
+            "text-align" to "CENTER",
+            "text-decoration" to "underline",
+            "text-decoration-line" to "underline",
+            "text-decoration-style" to "wavy",
+            "text-decoration-color" to "#112233",
+            "text-decoration-thickness" to "2px",
+            "text-transform" to "uppercase",
+            "text-indent" to "16px",
+            "text-overflow" to "ellipsis",
+            "text-shadow" to "1px 1px 2px #000000",
+            "text-rendering" to "optimizeLegibility",
+            "white-space" to "nowrap",
+            "word-break" to "break-all",
+            "overflow-wrap" to "anywhere",
+            "hyphens" to "auto",
+            "direction" to "rtl",
+            "unicode-bidi" to "isolate",
+            "writing-mode" to "vertical-rl",
+            "vertical-align" to "middle",
+            "text-justify" to "inter-word",
+            "tab-size" to "4",
+            "quotes" to "'«' '»'",
+            "caret-color" to "#112233",
+            "accent-color" to "#112233",
+            "text-size-adjust" to "100%",
+        ) + group(
+            "list-table",
+            "list-style" to "square inside",
+            "list-style-type" to "square",
+            "list-style-position" to "inside",
+            "list-style-image" to "url(marker.png)",
+            "table-layout" to "fixed",
+            "caption-side" to "bottom",
+            "empty-cells" to "hide",
+        ) + group(
+            "transform-motion",
+            "transform" to "rotate(45deg)",
+            "transform-origin" to "center",
+            "transform-style" to "preserve-3d",
+            "translate" to "8px 8px",
+            "rotate" to "45deg",
+            "scale" to "1.5",
+            "perspective" to "600px",
+            "backface-visibility" to "hidden",
+            "transition" to "opacity 200ms ease",
+            "transition-property" to "opacity",
+            "transition-duration" to "200ms",
+            "transition-timing-function" to "ease",
+            "transition-delay" to "50ms",
+            "animation" to "fade 1s ease",
+            "animation-name" to "fade",
+            "animation-duration" to "1s",
+            "animation-timing-function" to "ease",
+            "animation-delay" to "50ms",
+            "animation-iteration-count" to "infinite",
+            "animation-direction" to "alternate",
+            "animation-fill-mode" to "both",
+            "animation-play-state" to "paused",
+        ) + group(
+            "effects",
+            "filter" to "blur(4px)",
+            "backdrop-filter" to "blur(4px)",
+            "box-shadow" to "0 2px 8px #000000",
+            "mix-blend-mode" to "multiply",
+            "isolation" to "isolate",
+            "mask-image" to "linear-gradient(black, transparent)",
+            "object-fit" to "cover",
+            "object-position" to "center",
+            "image-rendering" to "pixelated",
+        ) + group(
+            "interaction-scroll",
+            "cursor" to "pointer",
+            "pointer-events" to "none",
+            "user-select" to "none",
+            "resize" to "both",
+            "scroll-behavior" to "smooth",
+            "scroll-margin" to "8px",
+            "scroll-padding" to "8px",
+            "touch-action" to "manipulation",
+            "appearance" to "none",
+            "content" to "'x'",
+            "counter-reset" to "item",
+            "counter-increment" to "item",
+            "overscroll-behavior" to "contain",
+            "scroll-snap-type" to "x mandatory",
+            "scroll-snap-align" to "start",
+            "scrollbar-width" to "thin",
+            "scrollbar-color" to "#112233 #ffffff",
+            "will-change" to "transform",
+        ) + group(
+            "multicol-fragmentation",
+            "columns" to "2",
+            "column-count" to "2",
+            "column-width" to "160px",
+            "column-rule" to "1px solid #112233",
+            "column-span" to "all",
+            "break-inside" to "avoid",
+            "break-before" to "page",
+            "break-after" to "page",
+            "orphans" to "2",
+            "widows" to "2",
+        ) + group(
+            "svg-presentation",
+            "fill" to "#112233",
+            "stroke" to "#112233",
+            "stroke-width" to "2px",
+            "stroke-dasharray" to "4 2",
+            "stroke-linecap" to "round",
+        )
+
+    /** Every denominator property name, in group order. */
+    public val properties: List<String> = probes.map { it.name }
+
+    /** Denominator properties by spec-module group. */
+    public val groups: Map<String, List<String>> = probes.groupBy({ it.group }, { it.name })
+
+    /** Denominator properties the converter interprets (probe-verified). */
+    public val supported: Set<String> = properties.filter { it in INTERPRETED_CSS_PROPERTIES }.toSet()
+
+    /** Denominator properties preserved verbatim as declared props. */
+    public val partial: Set<String> = properties.filter { it in RAW_PROP_PROPERTIES }.toSet()
+
+    /** Denominator properties that degrade raw with a warning. */
+    public val unsupported: Set<String> = properties.toSet() - supported - partial
+
+    /** How many denominator properties are interpreted. */
+    public val supportedCount: Int get() = supported.size
+
+    /** How many denominator properties are preserved verbatim only. */
+    public val partialCount: Int get() = partial.size
+
+    /** How many denominator properties degrade raw with a warning. */
+    public val unsupportedCount: Int get() = unsupported.size
+
+    /** The tier of [name], or null when it is outside the denominator. */
+    public fun supportOf(name: String): CssPropertySupport? = when (name) {
+        in supported -> CssPropertySupport.SUPPORTED
+        in partial -> CssPropertySupport.PARTIAL
+        in unsupported -> CssPropertySupport.UNSUPPORTED
+        else -> null
+    }
+
+    private fun group(name: String, vararg entries: Pair<String, String>): List<CssPropertyProbe> =
+        entries.map { (property, probeValue) -> CssPropertyProbe(property, name, probeValue) }
+}
+
+/**
+ * Properties [HtmlConverter.applyCss] interprets into `Style`, typed
+ * props, kind reshaping or visibility/weight effects — the catalog
+ * [CssDenominator.supported] is derived from, and the set whose invalid
+ * values warn as `html.invalid-value` instead of
+ * `html.css-property-unsupported`. The probe test verifies every entry
+ * really lands in the IR and every interpreted property is listed, so
+ * this catalog cannot drift from the converter unnoticed.
+ */
+internal val INTERPRETED_CSS_PROPERTIES: Set<String> = setOf(
+    "display", "visibility", "opacity",
+    "width", "height", "min-width", "max-width", "min-height", "max-height",
+    "overflow", "overflow-x", "overflow-y",
+    "margin", "margin-top", "margin-right", "margin-bottom", "margin-left",
+    "padding", "padding-top", "padding-right", "padding-bottom", "padding-left",
+    "border", "border-width", "border-style", "border-color", "border-radius",
+    "background", "background-color",
+    "flex", "flex-grow", "flex-direction", "flex-wrap", "order",
+    "justify-content", "align-items", "align-content", "align-self",
+    "gap", "row-gap", "column-gap",
+    "grid-template-columns", "grid-template-rows",
+    "position", "top", "right", "bottom", "left", "z-index",
+    "color", "font-family", "font-size", "font-weight", "font-style",
+    "line-height", "letter-spacing", "text-align",
+)
