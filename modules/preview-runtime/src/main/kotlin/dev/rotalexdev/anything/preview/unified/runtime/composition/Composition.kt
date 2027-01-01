@@ -144,7 +144,7 @@ internal class EffectJob(private val clock: VirtualClock) {
 }
 
 /** `rememberCoroutineScope()` model: launches run on the virtual clock. */
-public class CoroutineScopeModel internal constructor(private val clock: VirtualClock) {
+public class CoroutineScopeModel public constructor(private val clock: VirtualClock) {
     private val job = EffectJob(clock)
     public val isActive: Boolean get() = job.isActive
 
