@@ -47,8 +47,9 @@ internal fun ComposeNode.typedPropsInto(bag: PropBag, inButtonLabel: Boolean = f
         is ComposeNode.Text -> {
             bag.str("text", text)
             bag.putColor("color", color)
-            if (fontSize != null) {
-                bag.dim("fontSize", fontSize.value, DimUnit.SP)
+            val declaredFontSize = fontSize
+            if (declaredFontSize != null) {
+                bag.dim("fontSize", declaredFontSize.value, DimUnit.SP)
             } else {
                 // Material 3 default typography, promoted so layout sizes
                 // text like the real renderer: bodyLarge 16/24/0.5 for a
