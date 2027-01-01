@@ -296,7 +296,7 @@ class OracleDifferentialTest {
         val oracleTagged = tags.associateWith { tag ->
             oracle[tag] ?: error("oracle view hierarchy has no view tagged $tag: ${oracle.keys}")
         }
-        mintAndReport(
+        val evidence = mintAndReport(
             caseId = "xml-text-button",
             entryId = "xml:textview-button-font-metrics",
             oracleId = "robolectric-layoutinflater",
@@ -304,6 +304,14 @@ class OracleDifferentialTest {
             subject = subject,
             oracle = oracleTagged,
         )
+        assertTrue(
+            "XML text/button bounds must match the real LayoutInflater layout within " +
+                "${ExternalOracleHarness.DEFAULT_TOLERANCE_PX}px; measured " +
+                "maxEdgeDeltaPx=${evidence.metrics["maxEdgeDeltaPx"]} " +
+                "(see oracle-differential-xml-text-button.txt)",
+            evidence.passed,
+        )
+        assertTrue(evidence.proves(CoverageLevel.L1_LAYOUT))
     }
 
     /**
