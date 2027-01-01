@@ -161,18 +161,26 @@ public fun PreviewPane(
                 }
             }
             HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+            // Canvas: rendered UI sits on a tinted surface so it reads
+            // as the artefact under preview, not as app chrome.
+            Surface(
+                modifier = Modifier.fillMaxWidth().weight(1f),
+                color = MaterialTheme.colorScheme.surfaceContainerLow,
+            ) {
+                Box(
+                    Modifier.fillMaxSize().verticalScroll(rememberScrollState())
+                        .padding(16.dp),
+                ) {
+                    content()
+                }
+            }
+            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
             Text(
                 stats,
                 modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp),
-                style = MaterialTheme.typography.bodySmall,
+                style = MaterialTheme.typography.labelMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
-            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
-            Box(
-                Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(12.dp),
-            ) {
-                content()
-            }
         }
     }
 }

@@ -1,6 +1,7 @@
 package dev.rotalexdev.anything.preview.app
 
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -16,6 +17,7 @@ import androidx.compose.material.icons.automirrored.filled.List
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.Info
+import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Search
@@ -23,6 +25,8 @@ import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material3.Badge
 import androidx.compose.material3.BadgedBox
 import androidx.compose.material3.Button
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -43,6 +47,10 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
@@ -74,6 +82,7 @@ public fun StudioTopBar(
     onReset: () -> Unit,
     onOpenSettings: () -> Unit = {},
     onOpenAbout: () -> Unit = {},
+    onOpenLicenses: () -> Unit = {},
 ) {
     val compact = mode == StudioLayoutMode.Compact
     TopAppBar(
@@ -124,11 +133,32 @@ public fun StudioTopBar(
                     Icon(Icons.Filled.Refresh, contentDescription = "Reiniciar")
                 }
             }
-            IconButton(onClick = onOpenSettings) {
-                Icon(Icons.Filled.Settings, contentDescription = "Configuración")
-            }
-            IconButton(onClick = onOpenAbout) {
-                Icon(Icons.Filled.Info, contentDescription = "Acerca de")
+            // Settings / About / Licenses live in the overflow menu
+            // (Jessica 2027-01-01): no loose settings button in the bar.
+            var menuOpen by remember { mutableStateOf(false) }
+            Box {
+                IconButton(onClick = { menuOpen = true }) {
+                    Icon(Icons.Filled.MoreVert, contentDescription = "Más opciones")
+                }
+                DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
+                    DropdownMenuItem(
+                        text = { Text("Configuración") },
+                        leadingIcon = { Icon(Icons.Filled.Settings, contentDescription = null) },
+                        onClick = { menuOpen = false; onOpenSettings() },
+                    )
+                    DropdownMenuItem(
+                        text = { Text("Acerca de") },
+                        leadingIcon = { Icon(Icons.Filled.Info, contentDescription = null) },
+                        onClick = { menuOpen = false; onOpenAbout() },
+                    )
+                    DropdownMenuItem(
+                        text = { Text("Licencias") },
+                        leadingIcon = {
+                            Icon(Icons.AutoMirrored.Filled.List, contentDescription = null)
+                        },
+                        onClick = { menuOpen = false; onOpenLicenses() },
+                    )
+                }
             }
             Spacer(Modifier.width(4.dp))
         },

@@ -50,8 +50,8 @@ import org.koin.dsl.koinConfiguration
  * anything-preview studio, one UI for Android and desktop.
  *
  * Adaptive contract (same state, three shapes):
- * - Compact (phone): bottom navigation Preview / Código / Logs, one
- *   section at a time, frontend chips under the header.
+ * - Compact (phone): M3 primary tabs Preview / Código / Logs under the
+ *   top bar (settings in its overflow menu), segmented frontend.
  * - Medium (tablet/foldable): Preview and Código side by side, Logs as
  *   a collapsible bottom panel.
  * - Expanded (desktop window): left rail with frontends and samples,
@@ -119,6 +119,7 @@ private fun StudioNavigation(controller: StudioController, repository: SettingsR
                     settings = settings,
                     onOpenSettings = { open(SettingsRoute) },
                     onOpenAbout = { open(AboutRoute) },
+                    onOpenLicenses = { open(LicensesRoute) },
                 )
             }
             entry<SettingsRoute> {
@@ -151,6 +152,7 @@ private fun StudioScreen(
     settings: AppSettings,
     onOpenSettings: () -> Unit,
     onOpenAbout: () -> Unit,
+    onOpenLicenses: () -> Unit = {},
 ) {
     AutoRunEffect(controller, settings.autoRun)
     // The IR renderer paints with its own theme colours; feed it the
@@ -173,12 +175,15 @@ private fun StudioScreen(
                     onReset = { controller.runCurrent(reset = true) },
                     onOpenSettings = onOpenSettings,
                     onOpenAbout = onOpenAbout,
+                    onOpenLicenses = onOpenLicenses,
                 )
             },
             floatingActionButton = {
                 if (mode == StudioLayoutMode.Compact) {
                     ExtendedFloatingActionButton(
                         onClick = { controller.runCurrent(reset = false) },
+                        containerColor = MaterialTheme.colorScheme.primary,
+                        contentColor = MaterialTheme.colorScheme.onPrimary,
                         icon = { Icon(Icons.Filled.PlayArrow, contentDescription = null) },
                         text = { Text("Ejecutar") },
                     )
@@ -305,7 +310,7 @@ private fun CompactStudio(controller: StudioController, codeFontSize: Int) {
             onSection = { controller.section = it },
         )
         Column(
-            Modifier.fillMaxSize().padding(12.dp),
+            Modifier.fillMaxSize().padding(start = 12.dp, end = 12.dp, top = 12.dp, bottom = 88.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             FrontendSelector(controller.frontend) { controller.frontend = it }

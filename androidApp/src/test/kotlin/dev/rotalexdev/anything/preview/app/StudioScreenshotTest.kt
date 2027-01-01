@@ -7,7 +7,10 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onNodeWithContentDescription
+import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
+import androidx.compose.ui.test.performClick
 import androidx.compose.ui.unit.dp
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.github.takahirom.roborazzi.captureRoboImage
@@ -56,6 +59,65 @@ class StudioScreenshotTest {
         }
         composeRule.onRoot().captureRoboImage(
             filePath = "build/outputs/roborazzi/studio-fresh-start-phone.png",
+        )
+    }
+
+    private fun setStudio() {
+        composeRule.setContent {
+            PreviewStudioApp(
+                produceSettingsFile = {
+                    File(
+                        System.getProperty("java.io.tmpdir"),
+                        "anything-preview-screenshot-settings.pb",
+                    )
+                },
+            )
+        }
+    }
+
+    @Test
+    @Config(qualifiers = "w412dp-h915dp-night")
+    fun studioPhoneDark() {
+        setStudio()
+        composeRule.onRoot().captureRoboImage(
+            filePath = "build/outputs/roborazzi/studio-phone-dark.png",
+        )
+    }
+
+    @Test
+    fun studioPhoneCodeTab() {
+        setStudio()
+        composeRule.onNodeWithText("Código").performClick()
+        composeRule.onRoot().captureRoboImage(
+            filePath = "build/outputs/roborazzi/studio-phone-code.png",
+        )
+    }
+
+    @Test
+    fun studioPhoneOverflowMenu() {
+        setStudio()
+        composeRule.onNodeWithContentDescription("Más opciones").performClick()
+        composeRule.onRoot().captureRoboImage(
+            filePath = "build/outputs/roborazzi/studio-phone-overflow.png",
+        )
+    }
+
+    @Test
+    fun studioPhoneSettingsFromOverflow() {
+        setStudio()
+        composeRule.onNodeWithContentDescription("Más opciones").performClick()
+        composeRule.onNodeWithText("Configuración").performClick()
+        composeRule.onRoot().captureRoboImage(
+            filePath = "build/outputs/roborazzi/studio-phone-settings.png",
+        )
+    }
+
+    @Test
+    @Config(qualifiers = "w1280dp-h800dp")
+    fun studioExpanded() {
+        setStudio()
+        composeRule.onRoot().captureRoboImage(
+            filePath = "build/outputs/roborazzi/studio-expanded.png",
         )
     }
 
