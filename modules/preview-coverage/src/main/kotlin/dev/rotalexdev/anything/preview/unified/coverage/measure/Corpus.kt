@@ -429,7 +429,7 @@ public object BuiltinCorpus {
             case: xml-login-form
             frontend: xml
             entries: tag:LinearLayout, tag:TextView, tag:EditText, tag:Button, attr:visibility, """ +
-            """value:visibility=gone, attr:LinearLayout/orientation, attr:TextView/textSize
+                """value:visibility=gone, attr:LinearLayout/orientation, attr:TextView/textSize
             weight: 2.0
             source: |
               <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
@@ -447,7 +447,7 @@ public object BuiltinCorpus {
             case: xml-list-item
             frontend: xml
             entries: tag:ConstraintLayout, tag:ImageView, tag:TextView, attr:ImageView/scaleType, """ +
-            """value:scaleType=centerCrop, attr:layout_constraintStart_toStartOf
+                """value:scaleType=centerCrop, attr:layout_constraintStart_toStartOf
             weight: 2.0
             source: |
               <androidx.constraintlayout.widget.ConstraintLayout
@@ -468,7 +468,7 @@ public object BuiltinCorpus {
             case: xml-material-card
             frontend: xml
             entries: tag:MaterialCardView, tag:MaterialButton, tag:Chip, """ +
-            """attr:MaterialCardView/cardCornerRadius, attr:Chip/checkable
+                """attr:MaterialCardView/cardCornerRadius, attr:Chip/checkable
             weight: 1.0
             source: |
               <com.google.android.material.card.MaterialCardView
@@ -485,7 +485,7 @@ public object BuiltinCorpus {
             case: compose-login-form
             frontend: compose
             entries: composable:Column, composable:Text, composable:TextField, composable:Button, """ +
-            """modifier:padding, modifier:fillMaxWidth, param:Button/enabled, param:TextField/value
+                """modifier:padding, modifier:fillMaxWidth, param:Button/enabled, param:TextField/value
             weight: 2.0
             source: |
               Column(Modifier.padding(16.dp)) {
@@ -500,7 +500,7 @@ public object BuiltinCorpus {
             case: compose-list-item
             frontend: compose
             entries: composable:Row, composable:Icon, composable:Text, composable:ListItem, """ +
-            """modifier:size, modifier:clip, param:ListItem/headlineContent
+                """modifier:size, modifier:clip, param:ListItem/headlineContent
             weight: 2.0
             source: |
               ListItem(
@@ -513,7 +513,7 @@ public object BuiltinCorpus {
             case: compose-scaffold
             frontend: compose
             entries: composable:Scaffold, composable:TopAppBar, composable:FloatingActionButton, """ +
-            """param:Scaffold/topBar, param:Scaffold/floatingActionButton
+                """param:Scaffold/topBar, param:Scaffold/floatingActionButton
             weight: 1.0
             source: |
               Scaffold(
@@ -522,5 +522,5 @@ public object BuiltinCorpus {
               ) { padding -> Column(Modifier.padding(padding)) { Text("Body") } }
             end
             """
-        ).trimIndent()
+            ).trimIndent()
 }

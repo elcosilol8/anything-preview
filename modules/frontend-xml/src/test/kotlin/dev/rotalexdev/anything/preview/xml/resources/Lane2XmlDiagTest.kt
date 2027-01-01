@@ -389,10 +389,10 @@ private fun ideTests(linked: LinkResult) {
                 <TextView android:id="@+id/label" android:text="@string/title" />
                 <ImageView android:src="@drawable/ic_logo" />
                 <View android:background="?attr/missingAttr" android:layout_width="wrap_content" """ +
-            """android:layout_height="wrap_content" />
+                """android:layout_height="wrap_content" />
             </LinearLayout>
             """
-        ).trimIndent()
+            ).trimIndent()
     val values = "<resources>\n</resources>\n"
     val checks = XmlIdeChecks(
         table = linked.table,
