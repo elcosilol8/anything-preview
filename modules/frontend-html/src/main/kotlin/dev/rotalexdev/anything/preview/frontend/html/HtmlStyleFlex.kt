@@ -78,11 +78,11 @@ internal fun HtmlConverter.parseFlexShorthand(value: String, draft: NodeDraft): 
 
 /** The keyword shorthands, all with an `auto` basis; null for token forms. */
 internal fun flexKeywordShorthand(value: String): Triple<Double, Double, PropValue>? = when (value.trim().lowercase()) {
-        "none" -> Triple(0.0, 0.0, PropValue.Str("auto"))
-        "auto" -> Triple(1.0, 1.0, PropValue.Str("auto"))
-        "initial" -> Triple(0.0, 1.0, PropValue.Str("auto"))
-        else -> null
-    }
+    "none" -> Triple(0.0, 0.0, PropValue.Str("auto"))
+    "auto" -> Triple(1.0, 1.0, PropValue.Str("auto"))
+    "initial" -> Triple(0.0, 1.0, PropValue.Str("auto"))
+    else -> null
+}
 
 /** One token: a grow number (basis 0%) or a lone basis (grow/shrink 1). */
 internal fun HtmlConverter.parseSingleTokenFlex(
