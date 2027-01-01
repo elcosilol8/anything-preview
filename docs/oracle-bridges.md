@@ -138,3 +138,48 @@ runner standalone: **31/31 PASS** (21 previos + 10 nuevos). No se tocó
   de tamaño = L2 no medido con diagnóstico, nunca resize silencioso.
 - Editor pausado y sin catálogos a mano: esta lane no tocó editor ni
   denominador; solo el lado oráculo de la medición (1A).
+
+---
+
+## Actualización 2027-01-01 (Lane A): primera corrida diferencial real
+
+Test nuevo, solo en `androidApp/src/test/**`:
+`OracleDifferentialTest.kt`. Sujeto = el intérprete propio vía
+`defaultFrontends()` (el mismo registry que evalúa el studio);
+oráculo = el renderer real bajo Robolectric/Roborazzi 1.85.0 ya
+cableado. Cada caso mide bounds crudos de ambos lados, los pasa por
+`FrameDiff` → `ExternalOracleHarness.boundsEvidence` (tolerancia L1
+real: ±1 **px**; el sujeto mide en dp con densidad de viewport 1 y
+se escala por la densidad del oráculo antes de comparar) y escribe
+el reporte auditable en
+`build/outputs/roborazzi/oracle-differential-<caso>.txt`, que CI ya
+sube con el artefacto de screenshots. `runId` = `GITHUB_SHA`.
+
+| Caso | Oráculo | Qué se afirma |
+|---|---|---|
+| `compose-explicit-geometry` | Compose real, bounds de semántica por `testTag` (Column padding 16 + `spacedBy(12)`, Row `spacedBy(8)`, Boxes de tamaño explícito) | Evidencia L1 acuñada **y** `passed`: si la matemática padding/spacing/size del sujeto diverge >1 px del layout real, el test va a rojo con los deltas medidos. |
+| `compose-text-button` | Compose real (`Text` + `Button` M3) | Solo lógica de veredicto: `passed == (maxEdgeDeltaPx ≤ 1)`, métricas = recomputación, `proves(L1)` sigue al veredicto. Las métricas de fuente reales vs la estimación del sujeto pueden divergir legítimamente; el delta medido queda en el reporte, nunca se afirma un pass no medido. |
+| `xml-explicit-geometry` | Pase measure/layout real de vistas Android (LinearLayout/TextView) bajo Robolectric, gemelo programático del snippet XML (padding/márgenes/tamaños explícitos, emparejado por `android:tag` ↔ `View.tag`) | Evidencia L1 acuñada **y** `passed`, mismo criterio que Compose. |
+
+Límites honestos de esta lane:
+
+- **Sin corrida local**: esta VM no tiene Java (`JAVA_HOME is not
+  set`), así que Gradle no corrió acá; la primera medición real es
+  la corrida de CI de este cambio. Hasta ver ese reporte, ningún
+  número de cobertura sube por esta lane: los casos de geometría
+  explícita *afirman* el pass en CI o van a rojo con deltas, y el
+  caso Text/Button solo registra el delta medido.
+- El oráculo XML **no** usa `LayoutInflater`: inflar necesita un
+  id de recurso compilado y esta lane no agrega recursos fuera de
+  `src/test/**` ni toca build/settings. La jerarquía gemela se
+  construye programáticamente; el pase measure/layout sí es código
+  real del framework. Inflación real desde `src/test/res` queda
+  como paso siguiente si se confirma el mergeo de recursos de test.
+- Solo L1 (bounds). L2 (píxeles/SSIM) sigue sin medirse: las
+  capturas Roborazzi del oráculo se guardan, pero el sujeto todavía
+  no produce una captura comparable en este test.
+- Tres snippets chicos y deterministas, no el corpus: esto prueba
+  el camino diferencial end-to-end con evidencia acuñable, no una
+  cifra de cobertura. El denominador real sigue siendo el de
+  `preview-coverage/measure` (decisión 1A); estos casos aportan
+  evidencia L1 para sus entradas solo si CI los mide en verde.

@@ -4,11 +4,14 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
@@ -20,6 +23,7 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.ListItem
+import androidx.compose.material3.ListItemDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SegmentedButton
@@ -39,10 +43,20 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import kotlin.math.roundToInt
+
+/**
+ * Rows sit directly on the background; the ListItem default surface
+ * colour drew full-width white bands in the light theme.
+ */
+private val SettingsRowColors
+    @Composable get() = ListItemDefaults.colors(containerColor = Color.Transparent)
 
 /**
  * Settings over [AppSettings]. Every change goes through [onUpdate]
@@ -61,7 +75,10 @@ public fun SettingsScreen(
     onOpenLicenses: () -> Unit,
 ) {
     var confirmReset by remember { mutableStateOf(false) }
-    Scaffold(topBar = { StudioSecondaryTopBar(title = "Configuración", onBack = onBack) }) { padding ->
+    Scaffold(
+        contentWindowInsets = WindowInsets(0.dp, 0.dp, 0.dp, 0.dp),
+        topBar = { StudioSecondaryTopBar(title = "Configuración", onBack = onBack) },
+    ) { padding ->
         Surface(
             modifier = Modifier.fillMaxSize().padding(padding),
             color = MaterialTheme.colorScheme.background,
@@ -71,6 +88,7 @@ public fun SettingsScreen(
                     Modifier
                         .widthIn(max = 760.dp)
                         .fillMaxWidth()
+                        .navigationBarsPadding()
                         .verticalScroll(rememberScrollState())
                         .padding(vertical = 8.dp),
                 ) {
@@ -116,6 +134,7 @@ private fun SettingsSection(title: String, content: @Composable () -> Unit) {
 private fun AppearanceSection(settings: AppSettings, onUpdate: ((AppSettings) -> AppSettings) -> Unit) {
     SettingsSection("Apariencia") {
         ListItem(
+            colors = SettingsRowColors,
             headlineContent = { Text("Tema") },
             supportingContent = {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -129,7 +148,9 @@ private fun AppearanceSection(settings: AppSettings, onUpdate: ((AppSettings) ->
                                     index = index,
                                     count = ThemeMode.entries.size,
                                 ),
-                                label = { Text(mode.title) },
+                                label = {
+                                    Text(mode.title, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                },
                             )
                         }
                     }
@@ -171,6 +192,7 @@ private fun CodeFontSizeRow(settings: AppSettings, onUpdate: ((AppSettings) -> A
         }
     }
     ListItem(
+        colors = SettingsRowColors,
         headlineContent = { Text("Tamaño de fuente del código") },
         supportingContent = {
             Column {
@@ -195,11 +217,12 @@ private fun CodeFontSizeRow(settings: AppSettings, onUpdate: ((AppSettings) -> A
 private fun StudioSettingsSection(settings: AppSettings, onUpdate: ((AppSettings) -> AppSettings) -> Unit) {
     SettingsSection("Studio") {
         ListItem(
+            colors = SettingsRowColors,
             headlineContent = { Text("Frontend por defecto") },
             supportingContent = {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Text("El frontend con el que abre el studio.")
-                    SingleChoiceSegmentedButtonRow {
+                    SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
                         val available = StudioFrontend.entries.filter { it.available }
                         available.forEachIndexed { index, frontend ->
                             SegmentedButton(
@@ -209,7 +232,9 @@ private fun StudioSettingsSection(settings: AppSettings, onUpdate: ((AppSettings
                                     index = index,
                                     count = available.size,
                                 ),
-                                label = { Text(frontend.title, maxLines = 1) },
+                                label = {
+                                    Text(frontend.title, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                },
                             )
                         }
                     }
@@ -217,11 +242,12 @@ private fun StudioSettingsSection(settings: AppSettings, onUpdate: ((AppSettings
             },
         )
         ListItem(
+            colors = SettingsRowColors,
             headlineContent = { Text("Modo de preview") },
             supportingContent = {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Text("Legacy usa el render directo; IR, el árbol único. Solo se cambia acá.")
-                    SingleChoiceSegmentedButtonRow {
+                    SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
                         PreviewMode.entries.forEachIndexed { index, mode ->
                             SegmentedButton(
                                 selected = settings.previewMode == mode,
@@ -230,7 +256,9 @@ private fun StudioSettingsSection(settings: AppSettings, onUpdate: ((AppSettings
                                     index = index,
                                     count = PreviewMode.entries.size,
                                 ),
-                                label = { Text(mode.title, maxLines = 1) },
+                                label = {
+                                    Text(mode.title, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                },
                             )
                         }
                     }
@@ -276,18 +304,24 @@ private fun DataSection(onResetRequest: () -> Unit, onOpenAbout: () -> Unit, onO
 @Composable
 private fun SwitchRow(title: String, description: String, checked: Boolean, onCheckedChange: (Boolean) -> Unit) {
     ListItem(
+        colors = SettingsRowColors,
         headlineContent = { Text(title) },
         supportingContent = { Text(description) },
         trailingContent = {
-            Switch(checked = checked, onCheckedChange = onCheckedChange)
+            // The row owns the toggle; a second handler on the switch
+            // would expose two toggleable nodes to accessibility.
+            Switch(checked = checked, onCheckedChange = null)
         },
-        modifier = Modifier.clickable { onCheckedChange(!checked) },
+        modifier = Modifier.toggleable(value = checked, role = Role.Switch) {
+            onCheckedChange(it)
+        },
     )
 }
 
 @Composable
 private fun NavRow(title: String, description: String, icon: ImageVector, onClick: () -> Unit) {
     ListItem(
+        colors = SettingsRowColors,
         headlineContent = { Text(title) },
         supportingContent = { Text(description) },
         leadingContent = {
@@ -300,7 +334,7 @@ private fun NavRow(title: String, description: String, icon: ImageVector, onClic
                 tint = MaterialTheme.colorScheme.onSurfaceVariant,
             )
         },
-        modifier = Modifier.clickable(onClick = onClick),
+        modifier = Modifier.clickable(role = Role.Button, onClick = onClick),
     )
 }
 

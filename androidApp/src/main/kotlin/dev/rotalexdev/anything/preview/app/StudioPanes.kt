@@ -4,6 +4,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -44,8 +45,13 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
@@ -67,6 +73,8 @@ public fun StatusPill(text: String, ok: Boolean, warn: Boolean = false) {
             modifier = Modifier.padding(horizontal = 10.dp, vertical = 3.dp),
             style = MaterialTheme.typography.labelMedium,
             color = content,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
         )
     }
 }
@@ -142,6 +150,7 @@ private fun FrontendMenu(frontend: StudioFrontend, onFrontend: (StudioFrontend) 
                         expanded = false
                         onFrontend(entry)
                     },
+                    modifier = Modifier.semantics { selected = entry == frontend },
                 )
             }
         }
@@ -173,7 +182,10 @@ public fun CodePane(
             OutlinedTextField(
                 value = source,
                 onValueChange = onSourceChange,
-                modifier = Modifier.fillMaxWidth().weight(1f),
+                modifier = Modifier.fillMaxWidth().weight(1f).semantics {
+                    contentDescription = "Editor de código ${frontend.title}"
+                },
+                placeholder = { Text("Pegá tu código acá") },
                 textStyle = MaterialTheme.typography.bodySmall.copy(
                     fontFamily = FontFamily.Monospace,
                     fontSize = 13.sp,
@@ -189,6 +201,8 @@ public fun CodePane(
                     cursorColor = StudioTokens.CodeKeyword,
                     focusedTextColor = StudioTokens.CodeText,
                     unfocusedTextColor = StudioTokens.CodeText,
+                    focusedPlaceholderColor = StudioTokens.CodeMuted,
+                    unfocusedPlaceholderColor = StudioTokens.CodeMuted,
                 ),
                 shape = RoundedCornerShape(10.dp),
             )
@@ -230,7 +244,9 @@ public fun LogsPane(
                         Tab(
                             selected = view == entry,
                             onClick = { onViewChange(entry) },
-                            text = { Text(entry.title, maxLines = 1) },
+                            text = {
+                                Text(entry.title, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            },
                         )
                     }
                 }
@@ -244,7 +260,11 @@ public fun LogsPane(
                 when (view) {
                     LogView.Entries -> LogEntries(entries, levelFilter)
                     LogView.Diagnostics -> DiagnosticsList(diagnostics)
-                    LogView.Dump -> MonoScrollText(dump.ifBlank { "Sin dump todavía." })
+                    LogView.Dump -> if (dump.isBlank()) {
+                        EmptyPaneText("Sin dump todavía. Ejecutá el preview para generarlo.")
+                    } else {
+                        MonoScrollText(dump)
+                    }
                 }
             }
         }
@@ -256,8 +276,19 @@ public fun LogsPane(
 private fun LevelMenu(levelFilter: LogLevel?, onLevelFilterChange: (LogLevel?) -> Unit) {
     var expanded by remember { mutableStateOf(false) }
     Box {
-        OutlinedButton(onClick = { expanded = true }) {
-            Text(levelFilter?.title ?: "Todos", maxLines = 1)
+        OutlinedButton(
+            onClick = { expanded = true },
+            modifier = Modifier.semantics {
+                contentDescription = "Filtrar por nivel: ${levelFilter?.title ?: "Todos"}"
+            },
+        ) {
+            Text(levelFilter?.title ?: "Todos", maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Spacer(Modifier.width(4.dp))
+            Icon(
+                Icons.Filled.ArrowDropDown,
+                contentDescription = null,
+                modifier = Modifier.size(18.dp),
+            )
         }
         DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
             val options: List<LogLevel?> = listOf(null) + LogLevel.entries
@@ -268,6 +299,7 @@ private fun LevelMenu(levelFilter: LogLevel?, onLevelFilterChange: (LogLevel?) -
                         expanded = false
                         onLevelFilterChange(level)
                     },
+                    modifier = Modifier.semantics { selected = level == levelFilter },
                 )
             }
         }
@@ -278,10 +310,12 @@ private fun LevelMenu(levelFilter: LogLevel?, onLevelFilterChange: (LogLevel?) -
 private fun LogEntries(entries: List<LogEntry>, levelFilter: LogLevel?) {
     val visible = entries.filter { levelFilter == null || it.level == levelFilter }
     if (visible.isEmpty()) {
-        Text(
-            "Sin entradas con este filtro.",
-            style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        EmptyPaneText(
+            if (entries.isEmpty()) {
+                "Sin entradas todavía. Ejecutá el preview para ver el registro."
+            } else {
+                "Sin entradas con este filtro."
+            },
         )
     } else {
         val listState = rememberLazyListState()
@@ -301,36 +335,42 @@ private fun LogEntries(entries: List<LogEntry>, levelFilter: LogLevel?) {
 @Composable
 private fun LogEntryRow(entry: LogEntry) {
     val color = when (entry.level) {
-        LogLevel.Success -> StudioTokens.StatusOk
-        LogLevel.Warning -> StudioTokens.StatusWarn
+        // Theme tokens, not fixed colours: the old fixed green/amber
+        // failed contrast on one theme's surface each.
+        LogLevel.Success -> MaterialTheme.colorScheme.primary
+        LogLevel.Warning -> MaterialTheme.colorScheme.tertiary
         LogLevel.Error -> MaterialTheme.colorScheme.error
         LogLevel.Info -> MaterialTheme.colorScheme.onSurfaceVariant
     }
-    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        Text(
-            entry.level.title,
-            fontFamily = FontFamily.Monospace,
-            fontSize = 12.sp,
-            fontWeight = FontWeight.SemiBold,
-            color = color,
-        )
-        Text(
-            "${entry.frontend.title} · ${entry.message}",
-            fontFamily = FontFamily.Monospace,
-            fontSize = 12.sp,
-            color = MaterialTheme.colorScheme.onSurface,
-        )
+    SelectionContainer {
+        Row(
+            Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            Text(
+                entry.level.title,
+                modifier = Modifier.width(52.dp),
+                fontFamily = FontFamily.Monospace,
+                fontSize = 12.sp,
+                fontWeight = FontWeight.SemiBold,
+                color = color,
+                maxLines = 1,
+            )
+            Text(
+                "${entry.frontend.title} · ${entry.message}",
+                modifier = Modifier.weight(1f),
+                fontFamily = FontFamily.Monospace,
+                fontSize = 12.sp,
+                color = MaterialTheme.colorScheme.onSurface,
+            )
+        }
     }
 }
 
 @Composable
 private fun DiagnosticsList(diagnostics: List<String>) {
     if (diagnostics.isEmpty()) {
-        Text(
-            "Sin diagnósticos. La última ejecución no reportó problemas.",
-            style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-        )
+        EmptyPaneText("Sin diagnósticos. La última ejecución no reportó problemas.")
     } else {
         LazyColumn(
             Modifier.fillMaxSize(),
@@ -340,6 +380,7 @@ private fun DiagnosticsList(diagnostics: List<String>) {
                 SelectionContainer {
                     Text(
                         diagnostic,
+                        modifier = Modifier.fillMaxWidth(),
                         fontFamily = FontFamily.Monospace,
                         fontSize = 12.sp,
                         color = MaterialTheme.colorScheme.onSurface,
@@ -372,19 +413,35 @@ public fun SampleList(
     onSample: (Sample) -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    Column(modifier.fillMaxHeight(), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+    // No fillMaxHeight: the rail scrolls, and a height-filling child
+    // inside a scroll column would be measured with infinite height.
+    Column(modifier, verticalArrangement = Arrangement.spacedBy(4.dp)) {
         Text(
             "Ejemplos",
             style = MaterialTheme.typography.titleSmall,
             fontWeight = FontWeight.SemiBold,
+            modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
         )
         samples.forEach { sample ->
             NavigationDrawerItem(
-                label = { Text(sample.title, maxLines = 1) },
+                label = { Text(sample.title, maxLines = 1, overflow = TextOverflow.Ellipsis) },
                 selected = source == sample.source,
                 onClick = { onSample(sample) },
                 modifier = Modifier.fillMaxWidth(),
             )
         }
+    }
+}
+
+/** Centered empty state for the logs pane views. */
+@Composable
+private fun EmptyPaneText(text: String) {
+    Box(Modifier.fillMaxSize().padding(24.dp), contentAlignment = Alignment.Center) {
+        Text(
+            text,
+            style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            textAlign = TextAlign.Center,
+        )
     }
 }

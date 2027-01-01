@@ -5,9 +5,11 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
@@ -28,7 +30,9 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.mikepenz.aboutlibraries.Libs
 import com.mikepenz.aboutlibraries.ui.compose.m3.LibrariesContainer
@@ -40,7 +44,10 @@ import com.mikepenz.aboutlibraries.ui.compose.m3.LibrariesContainer
  */
 @Composable
 public fun AboutScreen(onBack: () -> Unit, onOpenSettings: () -> Unit, onOpenLicenses: () -> Unit) {
-    Scaffold(topBar = { StudioSecondaryTopBar(title = "Acerca de", onBack = onBack) }) { padding ->
+    Scaffold(
+        contentWindowInsets = WindowInsets(0.dp, 0.dp, 0.dp, 0.dp),
+        topBar = { StudioSecondaryTopBar(title = "Acerca de", onBack = onBack) },
+    ) { padding ->
         Surface(
             modifier = Modifier.fillMaxSize().padding(padding),
             color = MaterialTheme.colorScheme.background,
@@ -50,6 +57,7 @@ public fun AboutScreen(onBack: () -> Unit, onOpenSettings: () -> Unit, onOpenLic
                     Modifier
                         .widthIn(max = 760.dp)
                         .fillMaxWidth()
+                        .navigationBarsPadding()
                         .verticalScroll(rememberScrollState())
                         .padding(horizontal = 20.dp, vertical = 20.dp),
                     verticalArrangement = Arrangement.spacedBy(12.dp),
@@ -73,8 +81,11 @@ private fun AboutHeader() {
         ) {
             Text(
                 "anything-preview",
+                modifier = Modifier.weight(1f),
                 style = MaterialTheme.typography.headlineMedium,
                 fontWeight = FontWeight.SemiBold,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
             )
             StatusPill(text = "Versión 0.1.0", ok = true)
         }
@@ -113,7 +124,7 @@ private fun AboutFrontends() {
         StudioFrontend.entries.forEach { frontend ->
             Row(
                 Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Column(Modifier.weight(1f)) {
@@ -150,9 +161,14 @@ private fun AboutArchitecture() {
         AboutSectionTitle("Arquitectura")
         bullets.forEach { bullet ->
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text("•", color = MaterialTheme.colorScheme.primary)
+                Text(
+                    "•",
+                    modifier = Modifier.clearAndSetSemantics { },
+                    color = MaterialTheme.colorScheme.primary,
+                )
                 Text(
                     bullet,
+                    modifier = Modifier.weight(1f),
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
@@ -167,16 +183,19 @@ private fun AboutActions(onOpenSettings: () -> Unit, onOpenLicenses: () -> Unit)
         modifier = Modifier.padding(top = 8.dp),
         color = MaterialTheme.colorScheme.outlineVariant,
     )
-    Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-        Button(onClick = onOpenLicenses) {
+    Row(
+        Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        Button(onClick = onOpenLicenses, modifier = Modifier.weight(1f)) {
             Icon(Icons.AutoMirrored.Filled.List, contentDescription = null)
             Spacer(Modifier.width(6.dp))
-            Text("Licencias")
+            Text("Licencias", maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
-        OutlinedButton(onClick = onOpenSettings) {
+        OutlinedButton(onClick = onOpenSettings, modifier = Modifier.weight(1f)) {
             Icon(Icons.Filled.Settings, contentDescription = null)
             Spacer(Modifier.width(6.dp))
-            Text("Configuración")
+            Text("Configuración", maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
     }
     Spacer(Modifier.height(8.dp))
@@ -196,13 +215,19 @@ public fun LicensesScreen(onBack: () -> Unit) {
             Libs.Builder().withJson(json).build()
         }
     }
-    Scaffold(topBar = { StudioSecondaryTopBar(title = "Licencias", onBack = onBack) }) { padding ->
+    Scaffold(
+        contentWindowInsets = WindowInsets(0.dp, 0.dp, 0.dp, 0.dp),
+        topBar = { StudioSecondaryTopBar(title = "Licencias", onBack = onBack) },
+    ) { padding ->
         Surface(
             modifier = Modifier.fillMaxSize().padding(padding),
             color = MaterialTheme.colorScheme.background,
         ) {
             if (libraries != null) {
-                Box(Modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
+                Box(
+                    Modifier.fillMaxSize().navigationBarsPadding(),
+                    contentAlignment = Alignment.TopCenter,
+                ) {
                     LibrariesContainer(
                         libraries = libraries,
                         modifier = Modifier.widthIn(max = 840.dp).fillMaxSize(),
@@ -222,6 +247,7 @@ private fun LicensesFallback() {
             Modifier
                 .widthIn(max = 760.dp)
                 .fillMaxWidth()
+                .navigationBarsPadding()
                 .verticalScroll(rememberScrollState())
                 .padding(horizontal = 20.dp, vertical = 20.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),

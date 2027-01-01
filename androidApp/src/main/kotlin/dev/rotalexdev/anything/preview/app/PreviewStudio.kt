@@ -3,6 +3,7 @@ package dev.rotalexdev.anything.preview.app
 import dev.rotalexdev.anything.preview.compose.ComposePreviewSession
 import dev.rotalexdev.anything.preview.compose.PreviewResult as ComposeResult
 import dev.rotalexdev.anything.preview.compose.UiNode as ComposeNode
+import dev.rotalexdev.anything.preview.frontend.html.HtmlFrontend
 import dev.rotalexdev.anything.preview.frontend.xaml.XamlFrontend
 import dev.rotalexdev.anything.preview.unified.frontends.defaultFrontends
 import dev.rotalexdev.anything.preview.unified.ir.Bounds
@@ -109,7 +110,7 @@ public sealed interface IrOutcome {
 public class PreviewStudio {
     private var session = ComposePreviewSession()
 
-    private val registry: FrontendRegistry = FrontendRegistry(defaultFrontends().all + XamlFrontend())
+    private val registry: FrontendRegistry = FrontendRegistry(defaultFrontends().all + XamlFrontend() + HtmlFrontend())
 
     /** Registry ids the IR mode can evaluate, in registration order. */
     public val irFrontendIds: List<String> get() = registry.ids.map { it.value }

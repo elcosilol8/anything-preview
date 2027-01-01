@@ -22,7 +22,7 @@ public enum class StudioFrontend(
     Xml("XML", "layout.xml", true, "Android layout", "xml", true),
     Xaml("XAML", "MainWindow.xaml", true, "XAML · IR único", "xaml", false),
     SwiftUi("SwiftUI", "ContentView.swift", false, "Pronto", null, false),
-    Html("HTML/CSS", "index.html", false, "Pronto", null, false),
+    Html("HTML/CSS", "index.html", true, "HTML/CSS · IR único", "html", false),
     Flutter("Flutter", "main.dart", false, "Pronto", null, false),
 }
 

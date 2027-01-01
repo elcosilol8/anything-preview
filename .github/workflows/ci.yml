@@ -68,6 +68,7 @@ jobs:
           :modules:frontend-xml:test
           :modules:frontend-compose:test
           :modules:frontend-xaml:test
+          :modules:frontend-html:test
           :modules:engine:test
           :modules:platform:test
           :modules:analysis:test

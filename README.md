@@ -31,6 +31,8 @@ para la app; las versiones salen del mismo `gradle/libs.versions.toml`.
 | `:modules:preview-frontends` | Adaptadores XML/Compose → `preview-ir`, `preview-spi`, `frontend-xml`, `frontend-compose`. |
 | `:modules:frontend-xml` | Intérprete de layout XML Android. |
 | `:modules:frontend-compose` | Intérprete de Compose desde fuente. |
+| `:modules:frontend-xaml` | Frontend XAML (WPF/UWP/MAUI) → IR único. |
+| `:modules:frontend-html` | Frontend HTML/CSS propio (parser + cascada, sin JS) → IR único. |
 | `:modules:engine` | Engine de preview → `frontend-xml`, `frontend-compose`. |
 | `:modules:platform` | Parser incremental, quickfix, extensiones, completion, índice. |
 | `:modules:analysis` | Analizadores con sink de diagnósticos. |
@@ -46,8 +48,8 @@ para la app; las versiones salen del mismo `gradle/libs.versions.toml`.
 La interfaz es un solo código Compose compartido entre `:androidApp` y
 `:desktopApp`, con tres secciones — **Preview**, **Código** y **Logs**
 (registro de ejecuciones, diagnósticos y dump en sub-tabs) — y chips de
-frontend: Compose y XML activos, SwiftUI/HTML/Flutter declarados como
-próximos en el registro. El estado de cada frontend (código, resultado,
+frontend: Compose, XML, XAML y HTML/CSS activos; SwiftUI y Flutter
+declarados como próximos en el registro. El estado de cada frontend (código, resultado,
 `remember`) sobrevive al cambiar de tab.
 
 | Ancho | Forma |

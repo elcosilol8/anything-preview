@@ -271,4 +271,35 @@ public object Samples {
             """.trimIndent(),
         ),
     )
+
+    // HTML/CSS samples: own parser + cascade into the unified IR,
+    // IR / DisplayList mode only, scripts never executed.
+    public val html: List<Sample> = listOf(
+        Sample(
+            "Tarjeta flex",
+            """
+            <style>
+              .card { display: flex; flex-direction: column; gap: 8px;
+                      padding: 16px; background: #e8eef7; border-radius: 16px; }
+              h1 { font-size: 20px; }
+              button { padding: 12px; }
+            </style>
+            <div class="card">
+              <h1>anything-preview HTML</h1>
+              <p>HTML y CSS evaluados al IR único, sin ejecutar scripts.</p>
+              <button id="ok">Aceptar</button>
+            </div>
+            """.trimIndent(),
+        ),
+        Sample(
+            "Formulario",
+            """
+            <form>
+              <label>Nombre <input type="text" value="Jessica"></label>
+              <label><input type="checkbox" checked> Recordarme</label>
+              <button type="submit">Guardar</button>
+            </form>
+            """.trimIndent(),
+        ),
+    )
 }

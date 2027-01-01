@@ -11,6 +11,9 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.toggleable
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.List
@@ -31,6 +34,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.NavigationDrawerItem
+import androidx.compose.material3.NavigationDrawerItemDefaults
 import androidx.compose.material3.NavigationRail
 import androidx.compose.material3.NavigationRailItem
 import androidx.compose.material3.OutlinedButton
@@ -48,6 +52,10 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.disabled
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -80,6 +88,7 @@ public fun StudioTopBar(
     onOpenLicenses: () -> Unit = {},
 ) {
     val compact = mode == StudioLayoutMode.Compact
+    val expanded = mode == StudioLayoutMode.Expanded
     TopAppBar(
         colors = TopAppBarDefaults.topAppBarColors(
             containerColor = MaterialTheme.colorScheme.surfaceContainer,
@@ -93,7 +102,7 @@ public fun StudioTopBar(
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
-                if (!compact) {
+                if (expanded) {
                     Text(
                         "Preview de cualquier UI desde su fuente",
                         style = MaterialTheme.typography.bodySmall,
@@ -106,16 +115,30 @@ public fun StudioTopBar(
         },
         actions = {
             if (!compact) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    modifier = Modifier.toggleable(
+                        value = logsOpen,
+                        role = Role.Switch,
+                    ) { onToggleLogs() },
+                ) {
                     Text("Logs", style = MaterialTheme.typography.labelLarge)
                     Spacer(Modifier.width(6.dp))
-                    Switch(checked = logsOpen, onCheckedChange = { onToggleLogs() })
+                    Switch(checked = logsOpen, onCheckedChange = null)
                 }
                 Spacer(Modifier.width(12.dp))
-                OutlinedButton(onClick = onReset) {
-                    Icon(Icons.Filled.Refresh, contentDescription = null)
-                    Spacer(Modifier.width(6.dp))
-                    Text("Reiniciar")
+                if (expanded) {
+                    OutlinedButton(onClick = onReset) {
+                        Icon(Icons.Filled.Refresh, contentDescription = null)
+                        Spacer(Modifier.width(6.dp))
+                        Text("Reiniciar")
+                    }
+                } else {
+                    // Medium width cannot carry title + two labelled
+                    // buttons + switch without truncating the title.
+                    IconButton(onClick = onReset) {
+                        Icon(Icons.Filled.Refresh, contentDescription = "Reiniciar")
+                    }
                 }
                 Spacer(Modifier.width(8.dp))
                 Button(onClick = onRun) {
@@ -230,13 +253,18 @@ public fun StudioSectionTabs(
                         horizontalArrangement = Arrangement.spacedBy(6.dp),
                     ) {
                         if (entry == StudioSection.Logs && diagnosticsCount > 0) {
-                            BadgedBox(badge = { Badge { Text(diagnosticsCount.toString()) } }) {
+                            BadgedBox(
+                                badge = { Badge { Text(diagnosticsCount.toString()) } },
+                                modifier = Modifier.semantics {
+                                    contentDescription = "$diagnosticsCount diagnósticos"
+                                },
+                            ) {
                                 SectionIcon(entry)
                             }
                         } else {
                             SectionIcon(entry)
                         }
-                        Text(entry.title, maxLines = 1)
+                        Text(entry.title, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     }
                 },
             )
@@ -263,14 +291,19 @@ public fun StudioSectionRail(
                 onClick = { onSection(entry) },
                 icon = {
                     if (entry == StudioSection.Logs && diagnosticsCount > 0) {
-                        BadgedBox(badge = { Badge { Text(diagnosticsCount.toString()) } }) {
+                        BadgedBox(
+                            badge = { Badge { Text(diagnosticsCount.toString()) } },
+                            modifier = Modifier.semantics {
+                                contentDescription = "$diagnosticsCount diagnósticos"
+                            },
+                        ) {
                             SectionIcon(entry)
                         }
                     } else {
                         SectionIcon(entry)
                     }
                 },
-                label = { Text(entry.title) },
+                label = { Text(entry.title, maxLines = 1, overflow = TextOverflow.Ellipsis) },
             )
         }
     }
@@ -284,7 +317,9 @@ private fun sectionIconVector(section: StudioSection) = when (section) {
 
 @Composable
 private fun SectionIcon(section: StudioSection) {
-    Icon(imageVector = sectionIconVector(section), contentDescription = section.title)
+    // Decorative: the tab/rail label already names the section, so a
+    // description here would be read twice by accessibility services.
+    Icon(imageVector = sectionIconVector(section), contentDescription = null)
 }
 
 /** Expanded rail: M3 navigation-drawer items, no chips. */
@@ -299,7 +334,7 @@ public fun FrontendRail(
 ) {
     Surface(modifier = modifier, color = MaterialTheme.colorScheme.surfaceContainerLow) {
         Column(
-            Modifier.fillMaxSize().padding(12.dp),
+            Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(12.dp),
             verticalArrangement = Arrangement.spacedBy(4.dp),
         ) {
             Text(
@@ -312,7 +347,7 @@ public fun FrontendRail(
                 NavigationDrawerItem(
                     label = {
                         Column {
-                            Text(entry.title)
+                            Text(entry.title, maxLines = 1, overflow = TextOverflow.Ellipsis)
                             Text(
                                 if (entry.available) entry.note else "Pronto",
                                 style = MaterialTheme.typography.bodySmall,
@@ -322,7 +357,20 @@ public fun FrontendRail(
                     },
                     selected = frontend == entry,
                     onClick = { if (entry.available) onFrontend(entry) },
-                    modifier = Modifier.fillMaxWidth(),
+                    modifier = Modifier.fillMaxWidth().then(
+                        if (entry.available) {
+                            Modifier
+                        } else {
+                            Modifier.semantics { disabled() }
+                        },
+                    ),
+                    colors = if (entry.available) {
+                        NavigationDrawerItemDefaults.colors()
+                    } else {
+                        NavigationDrawerItemDefaults.colors(
+                            unselectedTextColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    },
                 )
             }
             HorizontalDivider(

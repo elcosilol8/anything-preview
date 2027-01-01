@@ -5,13 +5,19 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material3.ExtendedFloatingActionButton
 import androidx.compose.material3.Icon
@@ -27,6 +33,7 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.Density
@@ -167,6 +174,10 @@ private fun StudioScreen(
     BoxWithConstraints(Modifier.fillMaxSize()) {
         val mode = StudioLayoutMode.forWidthDp(maxWidth.value.toInt())
         Scaffold(
+            // The top bar owns the status-bar inset and each layout
+            // owns the navigation-bar inset, so rails bleed to the
+            // bottom edge instead of stopping above a background strip.
+            contentWindowInsets = WindowInsets(0.dp, 0.dp, 0.dp, 0.dp),
             topBar = {
                 StudioTopBar(
                     mode = mode,
@@ -183,6 +194,7 @@ private fun StudioScreen(
                 if (mode == StudioLayoutMode.Compact) {
                     ExtendedFloatingActionButton(
                         onClick = { controller.runCurrent(reset = false) },
+                        modifier = Modifier.navigationBarsPadding().imePadding(),
                         containerColor = MaterialTheme.colorScheme.primary,
                         contentColor = MaterialTheme.colorScheme.onPrimary,
                         icon = { Icon(Icons.Filled.PlayArrow, contentDescription = null) },
@@ -192,7 +204,7 @@ private fun StudioScreen(
             },
         ) { padding ->
             Surface(
-                modifier = Modifier.fillMaxSize().padding(padding),
+                modifier = Modifier.fillMaxSize().padding(padding).imePadding(),
                 color = MaterialTheme.colorScheme.background,
             ) {
                 when (mode) {
@@ -210,13 +222,13 @@ private fun PreviewContent(controller: StudioController) {
     if (controller.effectivePreviewMode == PreviewMode.Ir) {
         when (val outcome = controller.irOutcome) {
             is IrOutcome.Success -> RenderDisplayList(outcome.displayList)
-            is IrOutcome.Failure -> Text(
+            is IrOutcome.Failure -> PreviewMessage(
                 "El IR no se pudo evaluar. Revisá los diagnósticos en Logs.",
-                color = MaterialTheme.colorScheme.error,
+                error = true,
             )
-            null -> Text(
+            null -> PreviewMessage(
                 "Sin ejecutar todavía: tocá Ejecutar para evaluar el IR.",
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                error = false,
             )
         }
         return
@@ -227,19 +239,18 @@ private fun PreviewContent(controller: StudioController) {
                 controller.dispatchClick(actionId)
             }
 
-            is ComposeOutcome.Failure ->
-                Text(outcome.message, color = MaterialTheme.colorScheme.error)
+            is ComposeOutcome.Failure -> PreviewMessage(outcome.message, error = true)
         }
 
         StudioFrontend.Xml -> when (val outcome = controller.xmlOutcome) {
             is XmlOutcome.Success -> RenderXmlNode(outcome.root)
-            is XmlOutcome.Failure -> Text(
-                "El layout no se pudo interpretar.",
-                color = MaterialTheme.colorScheme.error,
+            is XmlOutcome.Failure -> PreviewMessage(
+                "El layout no se pudo interpretar. Revisá los diagnósticos en Logs.",
+                error = true,
             )
         }
 
-        else -> Text("Frontend en camino.", color = MaterialTheme.colorScheme.onSurfaceVariant)
+        else -> PreviewMessage("Frontend en camino.", error = false)
     }
 }
 
@@ -292,7 +303,7 @@ private fun ControllerLogsPane(controller: StudioController, modifier: Modifier 
 
 @Composable
 private fun CompactStudio(controller: StudioController, codeFontSize: Int) {
-    Column(Modifier.fillMaxSize()) {
+    Column(Modifier.fillMaxSize().navigationBarsPadding()) {
         // One grouped header section: section tabs + frontend choice
         // share the surfaceContainer block; no stacked toolbars.
         StudioSectionTabs(
@@ -324,7 +335,7 @@ private fun MediumStudio(controller: StudioController, codeFontSize: Int) {
             },
         )
         Column(
-            Modifier.weight(1f).fillMaxHeight().padding(16.dp),
+            Modifier.weight(1f).fillMaxHeight().navigationBarsPadding().padding(16.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             Row(
@@ -354,7 +365,7 @@ private fun ExpandedStudio(controller: StudioController, codeFontSize: Int) {
         )
         VerticalDivider(color = MaterialTheme.colorScheme.outlineVariant)
         Column(
-            Modifier.weight(1f).fillMaxHeight().padding(16.dp),
+            Modifier.weight(1f).fillMaxHeight().navigationBarsPadding().padding(16.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             Row(
@@ -366,6 +377,46 @@ private fun ExpandedStudio(controller: StudioController, codeFontSize: Int) {
             }
             if (controller.logsOpen) {
                 ControllerLogsPane(controller, Modifier.fillMaxWidth().height(208.dp))
+            }
+        }
+    }
+}
+
+/** Empty/error state inside the preview surface: one M3 container. */
+@Composable
+private fun PreviewMessage(text: String, error: Boolean) {
+    val container = if (error) {
+        MaterialTheme.colorScheme.errorContainer
+    } else {
+        MaterialTheme.colorScheme.surfaceContainer
+    }
+    val content = if (error) {
+        MaterialTheme.colorScheme.onErrorContainer
+    } else {
+        MaterialTheme.colorScheme.onSurfaceVariant
+    }
+    Surface(
+        modifier = Modifier.fillMaxWidth(),
+        color = container,
+        shape = MaterialTheme.shapes.medium,
+    ) {
+        Row(
+            Modifier.fillMaxWidth().padding(16.dp),
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Icon(
+                Icons.Filled.Info,
+                contentDescription = null,
+                tint = content,
+                modifier = Modifier.size(20.dp),
+            )
+            SelectionContainer {
+                Text(
+                    text,
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = content,
+                )
             }
         }
     }

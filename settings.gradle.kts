@@ -36,6 +36,8 @@ include(
     ":modules:frontend-compose",
     // XAML frontend written directly against the unified IR/SPI
     ":modules:frontend-xaml",
+    // HTML/CSS frontend written directly against the unified IR/SPI
+    ":modules:frontend-html",
     // Engine and platform APIs
     ":modules:engine",
     ":modules:platform",
