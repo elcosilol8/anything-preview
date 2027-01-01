@@ -520,7 +520,7 @@ private fun sessionTests() {
 
     result = session.submit("v2", edited, viewport, TypingSignal.KEYSTROKE, nowMs = 100)
     checkEq(RenderMode.FAST, result.mode, "typing renders fast")
-    check(result.diff != null && result.diff!!.updatedCount == 1, "typing diff sees one update")
+    check(result.diff != null && result.diff.updatedCount == 1, "typing diff sees one update")
     check(result.faithfulDueAtMs != null, "faithful refinement scheduled")
 
     checkEq(null, session.pump(nowMs = 150), "pump before idle deadline: nothing")
