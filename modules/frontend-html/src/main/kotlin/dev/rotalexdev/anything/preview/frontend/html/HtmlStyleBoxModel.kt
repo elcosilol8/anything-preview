@@ -74,7 +74,7 @@ internal fun applyAspectRatio(
     take("aspect-ratio")?.let { value ->
         ratio = parseAspectRatio(value)
         when {
-            ratio != null -> draft.props["aspectRatio"] = PropValue.Num(ratio as Double)
+            ratio != null -> draft.props["aspectRatio"] = PropValue.Num(ratio)
             value.trim().lowercase() == "auto" -> Unit
             else -> invalid("aspect-ratio", value, "auto, a positive number, or a width/height ratio")
         }
