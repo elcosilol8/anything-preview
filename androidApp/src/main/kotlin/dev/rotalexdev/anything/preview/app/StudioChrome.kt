@@ -139,17 +139,12 @@ public fun StudioTopBar(
     )
 }
 
-
 /**
  * Overflow menu (Jessica 2027-01-01): Configuración, Acerca de and
  * Licencias live behind MoreVert; no loose settings button in the bar.
  */
 @Composable
-private fun StudioOverflowMenu(
-    onOpenSettings: () -> Unit,
-    onOpenAbout: () -> Unit,
-    onOpenLicenses: () -> Unit,
-) {
+private fun StudioOverflowMenu(onOpenSettings: () -> Unit, onOpenAbout: () -> Unit, onOpenLicenses: () -> Unit) {
     var menuOpen by remember { mutableStateOf(false) }
     Box {
         IconButton(onClick = { menuOpen = true }) {
