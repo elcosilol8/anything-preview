@@ -66,8 +66,8 @@ public object CssHtmlExtractor {
         val attributes = LinkedHashMap<String, ApiAttribute>()
         for (match in TAG.findAll(html)) {
             val tag = match.groupValues[1].lowercase()
-            elements.getOrPut(tag) {
-                ApiDeclaration(
+            if (tag !in elements) {
+                elements[tag] = ApiDeclaration(
                     kind = DeclKind.ELEMENT,
                     name = tag,
                     namespace = "html",

@@ -373,7 +373,7 @@ private fun degradationTests() {
     checkEq("typo suggestion", "TextView", degraded[0].first.suggestion)
     checkEq("custom class label", "ChartView", degraded[1].first.label)
     checkEq("placeholder keeps id", "chart", degraded[1].first.idName)
-    check("known tag not degraded", Degrader.degrade(doc.root!!.children[2]) == null)
+    check("known tag not degraded", Degrader.degrade(doc.root.children[2]) == null)
     check("fq known widget known", KnownTags.isKnown("androidx.constraintlayout.widget.ConstraintLayout"))
     check("fq custom unknown", !KnownTags.isKnown("com.example.ChartView"))
 }

@@ -219,6 +219,7 @@ public class DerivedState<T>(
         hasValue = true
         cached = result
         ensureListening()
+        @Suppress("UNCHECKED_CAST")
         if (hadPrevious && !policy.equivalent(previous as T, result)) {
             SnapshotObserver.recordWrite(this)
         }

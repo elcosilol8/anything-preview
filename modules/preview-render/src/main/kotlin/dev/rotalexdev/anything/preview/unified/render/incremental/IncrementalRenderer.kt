@@ -148,8 +148,8 @@ public class IncrementalRenderer(
         paintCache[key] = commands
         while (paintCache.size > maxPaintCacheEntries) {
             val eldest = paintCache.entries.iterator()
-            eldest.next()
-            eldest.remove()
+            val eldestKey = eldest.next().key
+            check(paintCache.remove(eldestKey) != null)
         }
         return commands
     }

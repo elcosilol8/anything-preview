@@ -101,8 +101,8 @@ public class IncrementalLayoutEngine(
         cache[key] = measured
         while (cache.size > maxCacheEntries) {
             val eldest = cache.entries.iterator()
-            eldest.next()
-            eldest.remove()
+            val eldestKey = eldest.next().key
+            check(cache.remove(eldestKey) != null)
         }
         return measured
     }

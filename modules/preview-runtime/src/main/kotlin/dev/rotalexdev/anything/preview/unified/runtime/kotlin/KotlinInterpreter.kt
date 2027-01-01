@@ -397,6 +397,7 @@ public class KotlinInterpreter(
                     ?: (computed?.members?.get("<set-$name>") as? KValue.KHostFunction)
                     ?: (computed?.members?.get("<set>") as? KValue.KHostFunction)
                 if (setter != null) {
+                    @Suppress("UNUSED_EXPRESSION")
                     setter.body(this, listOf(value), emptyMap())
                 } else {
                     throw KEvalException(
@@ -934,8 +935,8 @@ public class KotlinInterpreter(
         }
         val bothInt = left is KValue.KInt && right is KValue.KInt
         return if (bothInt) {
-            val a = (left as KValue.KInt).value
-            val b = (right as KValue.KInt).value
+            val a = left.value
+            val b = right.value
             val isLong = left.isLong || right.isLong
             when (op) {
                 "+" -> KValue.KInt(a + b, isLong)
