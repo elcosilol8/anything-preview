@@ -1,6 +1,5 @@
 package dev.rotalexdev.anything.preview.app
 
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -24,7 +23,8 @@ import androidx.compose.material.icons.filled.Check
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.NavigationDrawerItem
@@ -35,7 +35,7 @@ import androidx.compose.material3.PrimaryTabRow
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Tab
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
+import androidx.compose.material3.OutlinedCard
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -85,30 +85,26 @@ public fun PreviewPane(
     modifier: Modifier = Modifier,
     content: @Composable () -> Unit,
 ) {
-    Surface(
+    OutlinedCard(
         modifier = modifier,
-        color = MaterialTheme.colorScheme.surface,
-        shape = RoundedCornerShape(12.dp),
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+        shape = MaterialTheme.shapes.large,
+        colors = CardDefaults.outlinedCardColors(
+            containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
+        ),
     ) {
         Column(Modifier.fillMaxSize()) {
             Row(
-                Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 4.dp),
+                Modifier.fillMaxWidth().padding(start = 12.dp, top = 12.dp, end = 12.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 FrontendMenu(frontend = frontend, onFrontend = onFrontend)
             }
-            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
-            Surface(
-                modifier = Modifier.fillMaxWidth().weight(1f),
-                color = MaterialTheme.colorScheme.surfaceContainerLow,
+            Box(
+                Modifier.fillMaxWidth().weight(1f)
+                    .verticalScroll(rememberScrollState())
+                    .padding(16.dp),
             ) {
-                Box(
-                    Modifier.fillMaxSize().verticalScroll(rememberScrollState())
-                        .padding(16.dp),
-                ) {
-                    content()
-                }
+                content()
             }
         }
     }
@@ -119,14 +115,18 @@ public fun PreviewPane(
 private fun FrontendMenu(frontend: StudioFrontend, onFrontend: (StudioFrontend) -> Unit) {
     var expanded by remember { mutableStateOf(false) }
     Box {
-        TextButton(onClick = { expanded = true }) {
-            Text(frontend.title, maxLines = 1)
-            Icon(
-                Icons.Filled.ArrowDropDown,
-                contentDescription = "Cambiar framework",
-                modifier = Modifier.size(20.dp),
-            )
-        }
+        FilterChip(
+            selected = true,
+            onClick = { expanded = true },
+            label = { Text(frontend.title, maxLines = 1) },
+            trailingIcon = {
+                Icon(
+                    Icons.Filled.ArrowDropDown,
+                    contentDescription = "Cambiar framework",
+                    modifier = Modifier.size(18.dp),
+                )
+            },
+        )
         DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
             StudioFrontend.entries.filter { it.available }.forEach { entry ->
                 DropdownMenuItem(
@@ -157,11 +157,12 @@ public fun CodePane(
     onSourceChange: (String) -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    Surface(
+    OutlinedCard(
         modifier = modifier,
-        color = MaterialTheme.colorScheme.surface,
-        shape = RoundedCornerShape(12.dp),
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+        shape = MaterialTheme.shapes.large,
+        colors = CardDefaults.outlinedCardColors(
+            containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
+        ),
     ) {
         Column(Modifier.fillMaxSize().padding(12.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             if (dirty) {
@@ -208,11 +209,12 @@ public fun LogsPane(
     onLevelFilterChange: (LogLevel?) -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    Surface(
+    OutlinedCard(
         modifier = modifier,
-        color = MaterialTheme.colorScheme.surface,
-        shape = RoundedCornerShape(12.dp),
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+        shape = MaterialTheme.shapes.large,
+        colors = CardDefaults.outlinedCardColors(
+            containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
+        ),
     ) {
         Column(Modifier.fillMaxSize()) {
             Row(
@@ -222,7 +224,7 @@ public fun LogsPane(
                 PrimaryTabRow(
                     selectedTabIndex = view.ordinal,
                     modifier = Modifier.weight(1f),
-                    containerColor = MaterialTheme.colorScheme.surface,
+                    containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
                 ) {
                     LogView.entries.forEach { entry ->
                         Tab(
@@ -238,7 +240,6 @@ public fun LogsPane(
                     StatusPill("${diagnostics.size}", ok = false, warn = true)
                 }
             }
-            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
             Box(Modifier.fillMaxSize().padding(12.dp)) {
                 when (view) {
                     LogView.Entries -> LogEntries(entries, levelFilter)
