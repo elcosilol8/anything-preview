@@ -180,10 +180,11 @@ public data class AdaptiveIconSpec(
 // ---- parsers ------------------------------------------------------------
 
 public object StructuredXml {
-    private fun warn(code: String, message: String, span: ResSpan?) = ResDiagnostic(ResSeverity.WARNING, code, message, span)
+    private fun warn(code: String, message: String, span: ResSpan?): ResDiagnostic {
+        return ResDiagnostic(ResSeverity.WARNING, code, message, span)
+    }
 
-    private fun idName(raw: String?): String? =
-        raw?.let { ResRef.parse(it)?.name ?: it.substringAfterLast('/') }
+    private fun idName(raw: String?): String? = raw?.let { ResRef.parse(it)?.name ?: it.substringAfterLast('/') }
 
     public fun parseMenu(doc: XmlDocument): StructuredResult<MenuSpec> {
         val root = doc.root ?: return StructuredResult(null, doc.diagnostics)
