@@ -321,11 +321,7 @@ internal fun applyPositiveInteger(
  * `quotes`: `none`/`auto` as an enum, otherwise open/close string
  * pairs as a flat list of the unquoted strings.
  */
-internal fun applyQuotes(
-    draft: NodeDraft,
-    take: (String) -> String?,
-    invalid: (String, String, String) -> Unit,
-) {
+internal fun applyQuotes(draft: NodeDraft, take: (String) -> String?, invalid: (String, String, String) -> Unit) {
     take("quotes")?.let { value ->
         val text = value.trim()
         when (text.lowercase()) {
@@ -406,5 +402,11 @@ internal fun isCounterName(token: String): Boolean =
 internal val COUNTER_NAME_PATTERN: Regex = Regex("""-?[A-Za-z_][A-Za-z0-9_-]*""")
 
 internal val RESERVED_COUNTER_NAMES: Set<String> = setOf(
-    "none", "default", "inherit", "initial", "unset", "revert", "revert-layer",
+    "none",
+    "default",
+    "inherit",
+    "initial",
+    "unset",
+    "revert",
+    "revert-layer",
 )
