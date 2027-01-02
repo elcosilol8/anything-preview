@@ -181,6 +181,34 @@ public class StudioController(private val studio: PreviewStudio = PreviewStudio(
         log(LogLevel.Info, StudioFrontend.Compose, "Click despachado: $actionId")
     }
 
+    /**
+     * Tap on the IR canvas: the topmost hittable region reports here
+     * (`pointer-events: none` regions never do). No handler runs —
+     * the IR snapshot has no dispatch — the hit lands in the log so
+     * the consumption is observable.
+     */
+    public fun onIrNodeHit(region: InteractionRegion) {
+        val id = region.nodeId?.let { "#$it" } ?: ""
+        log(LogLevel.Info, frontend, "Hit IR: ${region.kindId}$id (cursor=${region.cursor})")
+    }
+
+    /** Drag/`user-select: all` selection on the IR canvas, already copied. */
+    public fun onIrTextSelected(text: String) {
+        log(LogLevel.Info, frontend, "Texto seleccionado y copiado: «${text.take(60)}»")
+    }
+
+    /** Resize-handle drag released: re-render the IR with the node's new fixed size. */
+    public fun resizeIrNode(region: InteractionRegion, widthDp: Double, heightDp: Double) {
+        val outcome = irOutcome as? IrOutcome.Success ?: return
+        irOutcomes[frontend] = studio.resizeIrNode(outcome, region, widthDp, heightDp, darkTheme)
+        val id = region.nodeId?.let { "#$it" } ?: ""
+        log(
+            LogLevel.Info,
+            frontend,
+            "Resize IR: ${region.kindId}$id → ${widthDp.toInt()}x${heightDp.toInt()}dp",
+        )
+    }
+
     /** Evaluates the IR outcome when IR is effective and missing or stale. */
     private fun ensureIrOutcome() {
         if (effectivePreviewMode == PreviewMode.Ir && irRunSources[frontend] != source) {

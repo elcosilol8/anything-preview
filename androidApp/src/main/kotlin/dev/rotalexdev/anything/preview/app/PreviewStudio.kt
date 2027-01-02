@@ -9,6 +9,8 @@ import dev.rotalexdev.anything.preview.frontend.xaml.XamlFrontend
 import dev.rotalexdev.anything.preview.unified.frontends.defaultFrontends
 import dev.rotalexdev.anything.preview.unified.ir.Bounds
 import dev.rotalexdev.anything.preview.unified.ir.PreviewResult as IrResult
+import dev.rotalexdev.anything.preview.unified.ir.SizeSpec
+import dev.rotalexdev.anything.preview.unified.ir.UiNode as IrNode
 import dev.rotalexdev.anything.preview.unified.ir.Viewport
 import dev.rotalexdev.anything.preview.unified.ir.dump
 import dev.rotalexdev.anything.preview.unified.render.DisplayList
@@ -78,6 +80,10 @@ public sealed interface IrOutcome {
     public data class Success(
         override val frontendId: String,
         public val displayList: DisplayList,
+        /** The evaluated IR tree, kept so a resize drag can re-render it. */
+        public val root: IrNode,
+        /** Hit/selection/cursor/resize regions over [displayList]; see RenderInteraction. */
+        public val interaction: List<InteractionRegion>,
         public val nodeCount: Int,
         public val actionIds: List<String>,
         override val dump: String,
@@ -189,16 +195,45 @@ public class PreviewStudio {
         }
     }
 
+    /**
+     * Re-renders [outcome] with the node at [path] (child indexes from
+     * the root, as [InteractionRegion.path] carries) sized to
+     * [widthDp]×[heightDp] on the axes the region's `resize` keyword
+     * allows. This is the CSS resize drag landing in layout: the
+     * node's style width/height become fixed, everything else —
+     * source, diagnostics, action ids — is the evaluated outcome's.
+     * A stale path returns [outcome] unchanged.
+     */
+    public fun resizeIrNode(
+        outcome: IrOutcome.Success,
+        region: InteractionRegion,
+        widthDp: Double,
+        heightDp: Double,
+        darkTheme: Boolean = false,
+    ): IrOutcome.Success {
+        val resized = outcome.root.withResizedNode(region, widthDp, heightDp) ?: return outcome
+        val theme = if (darkTheme) RenderTheme.DARK else RenderTheme.LIGHT
+        val rendered = Renderer(theme = theme).render(resized, IR_VIEWPORT)
+        return outcome.copy(
+            displayList = rendered.displayList,
+            root = resized,
+            interaction = interactionRegions(rendered.placedRoot),
+            dump = resized.dump() + "\n" + rendered.displayList.dumpCommands(),
+        )
+    }
+
     private fun IrResult.toIrOutcome(frontendId: String, darkTheme: Boolean): IrOutcome = when (this) {
         is IrResult.Success -> {
             val theme = if (darkTheme) RenderTheme.DARK else RenderTheme.LIGHT
-            val displayList = Renderer(theme = theme).render(root, IR_VIEWPORT).displayList
+            val rendered = Renderer(theme = theme).render(root, IR_VIEWPORT)
             IrOutcome.Success(
                 frontendId = meta.frontendId,
-                displayList = displayList,
+                displayList = rendered.displayList,
+                root = root,
+                interaction = interactionRegions(rendered.placedRoot),
                 nodeCount = root.nodeCount,
                 actionIds = meta.actionIds,
-                dump = dump() + "\n" + displayList.dumpCommands(),
+                dump = dump() + "\n" + rendered.displayList.dumpCommands(),
                 diagnostics = diagnostics.map { it.toString() },
                 stepsUsed = meta.steps,
             )
@@ -233,6 +268,30 @@ public class PreviewStudio {
         /** Studio IR viewport: 360x640dp, matching the legacy XML preview. */
         val IR_VIEWPORT: Viewport = Viewport(widthDp = 360.0, heightDp = 640.0, density = 2f)
     }
+}
+
+/**
+ * Copy of this tree with the node at [InteractionRegion.path] given
+ * fixed style sizes on the region's resize axes (floored at zero, as
+ * CSS floors a resized box); null when the path no longer resolves.
+ */
+private fun IrNode.withResizedNode(region: InteractionRegion, widthDp: Double, heightDp: Double): IrNode? {
+    if (region.path.isEmpty()) {
+        return copy(
+            style = style.copy(
+                width = if (region.resizeHorizontal) SizeSpec.Fixed(widthDp.coerceAtLeast(0.0)) else style.width,
+                height = if (region.resizeVertical) SizeSpec.Fixed(heightDp.coerceAtLeast(0.0)) else style.height,
+            ),
+        )
+    }
+    val index = region.path.first()
+    val child = children.getOrNull(index) ?: return null
+    val resizedChild = child.withResizedNode(
+        region.copy(path = region.path.drop(1)),
+        widthDp,
+        heightDp,
+    ) ?: return null
+    return copy(children = children.toMutableList().apply { set(index, resizedChild) })
 }
 
 /** Flattened command list for the Dump tab, capped so huge trees stay readable. */

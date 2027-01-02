@@ -8,6 +8,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.CornerRadius
@@ -25,6 +26,8 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.clipPath
 import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.graphics.drawscope.withTransform
+import androidx.compose.ui.platform.LocalClipboardManager
+import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.TextMeasurer
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.drawText
@@ -55,18 +58,44 @@ import kotlin.math.hypot
  * pane width. This is the one renderer every frontend shares in IR
  * mode; it knows PaintCommands only, never a frontend tree.
  *
- * Limits, by design: the surface is static (no hit testing or action
- * dispatch — interaction stays with the legacy Compose renderer) and
+ * Interaction: when [interaction] regions are supplied, a pointer
+ * layer over the canvas consumes the IR interaction props — hover
+ * cursor, tap hit reporting ([onNodeHit]; `pointer-events: none`
+ * regions never hit), drag text selection copied to the clipboard
+ * (`user-select`), and resize-handle drags reported through
+ * [onResizeNode] for the host to re-render. There is still no
+ * action dispatch into the evaluated tree: clicks do not run
+ * frontend handlers, that stays with the legacy Compose renderer.
  * Image commands paint a labelled placeholder, because the studio
  * loads no remote or resource pixels.
  */
 
 @Composable
-public fun RenderDisplayList(displayList: DisplayList, modifier: Modifier = Modifier) {
+public fun RenderDisplayList(
+    displayList: DisplayList,
+    modifier: Modifier = Modifier,
+    interaction: List<InteractionRegion> = emptyList(),
+    onNodeHit: (InteractionRegion) -> Unit = {},
+    onTextSelected: (String) -> Unit = {},
+    onResizeNode: (InteractionRegion, Double, Double) -> Unit = { _, _, _ -> },
+) {
     val textMeasurer = rememberTextMeasurer()
     val placeholderFill = MaterialTheme.colorScheme.surfaceVariant
     val placeholderInk = MaterialTheme.colorScheme.onSurfaceVariant
     val outline = MaterialTheme.colorScheme.outlineVariant
+    val accent = MaterialTheme.colorScheme.primary
+    val clipboard = LocalClipboardManager.current
+    val overlayState = remember(interaction) { InteractionOverlayState() }
+    val callbacks = remember(onNodeHit, onTextSelected, onResizeNode, clipboard) {
+        InteractionCallbacks(
+            onNodeHit = onNodeHit,
+            onTextSelected = { text ->
+                clipboard.setText(AnnotatedString(text))
+                onTextSelected(text)
+            },
+            onResizeNode = onResizeNode,
+        )
+    }
     BoxWithConstraints(modifier.fillMaxWidth()) {
         val viewportWidth = displayList.viewport.width.takeIf { it > 0.0 } ?: 360.0
         val scale = (maxWidth.value / viewportWidth).toFloat()
@@ -76,16 +105,27 @@ public fun RenderDisplayList(displayList: DisplayList, modifier: Modifier = Modi
                 .fillMaxWidth()
                 .height(heightDp)
                 .clip(RoundedCornerShape(8.dp))
-                .border(1.dp, outline, RoundedCornerShape(8.dp)),
+                .border(1.dp, outline, RoundedCornerShape(8.dp))
+                .then(
+                    if (interaction.isEmpty()) {
+                        Modifier
+                    } else {
+                        Modifier.interactionOverlay(interaction, viewportWidth, overlayState, callbacks)
+                    },
+                ),
         ) {
+            val pxPerDp = size.width / viewportWidth.toFloat()
             val painter = DisplayListPainter(
                 scope = this,
-                pxPerDp = size.width / viewportWidth.toFloat(),
+                pxPerDp = pxPerDp,
                 textMeasurer = textMeasurer,
                 placeholderFill = placeholderFill,
                 placeholderInk = placeholderInk,
             )
             displayList.commands.forEach { painter.paint(it) }
+            if (interaction.isNotEmpty()) {
+                drawInteractionOverlay(interaction, overlayState, pxPerDp, accent)
+            }
         }
     }
 }

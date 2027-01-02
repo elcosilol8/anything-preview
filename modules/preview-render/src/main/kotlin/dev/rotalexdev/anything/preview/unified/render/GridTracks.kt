@@ -301,30 +301,67 @@ internal data class SubgridTemplate(val lineNames: Map<String, List<Int>>, val l
 
 /**
  * Parses `subgrid` optionally followed by `[name …]` line-name
- * groups (`subgrid [start] [mid] [end]`). Null when the value is not
- * a subgrid declaration — including `subgrid` mixed with track sizes,
- * which is unreadable as a template and degrades as one.
+ * groups and `repeat(n, [name …] …)` repetitions of them
+ * (`subgrid [start] repeat(2, [mid]) [end]` — the form the HTML
+ * frontend normalizes to). Null when the value is not a subgrid
+ * declaration — including `subgrid` mixed with track sizes, which
+ * is unreadable as a template and degrades as one.
  */
 internal fun parseSubgridTemplate(value: String?): SubgridTemplate? {
-    val text = value?.trim().orEmpty()
-    if (text.isEmpty()) return null
+    val raw = value?.trim().orEmpty()
+    if (raw.isEmpty()) return null
+    // `subgrid[a]` tokenizes as the keyword plus a line-name group.
+    val text = if (raw.startsWith("subgrid[", ignoreCase = true)) {
+        "subgrid " + raw.substring("subgrid".length)
+    } else {
+        raw
+    }
     val tokens = splitTrackTokens(text)
     if (!tokens.first().equals("subgrid", ignoreCase = true)) return null
     val lineNames = mutableMapOf<String, MutableList<Int>>()
-    for ((line, token) in tokens.drop(1).withIndex()) {
-        if (!token.startsWith("[")) return null
-        val names = bracketNames(token) ?: return null
-        for (name in names) lineNames.getOrPut(name) { mutableListOf() } += line
+    var line = 0
+    for (token in tokens.drop(1)) {
+        val groups = subgridLineGroups(token) ?: return null
+        for (names in groups) {
+            for (name in names) lineNames.getOrPut(name) { mutableListOf() } += line
+            line++
+            if (line > MAX_TRACKS + 1) return null
+        }
     }
-    return SubgridTemplate(lineNames, lineCount = tokens.size - 1)
+    return SubgridTemplate(lineNames, lineCount = line)
 }
 
-/** The names inside a `[name …]` token; null when malformed. */
+/**
+ * The line-name groups one token after `subgrid` declares: one for
+ * a `[name …]` group, `n` repetitions of the inner groups for
+ * `repeat(n, [name …] …)`. Null when the token is anything else.
+ */
+private fun subgridLineGroups(token: String): List<List<String>>? {
+    if (token.startsWith("[")) return bracketNames(token)?.let { listOf(it) }
+    if (!token.lowercase().startsWith("repeat(") || !token.endsWith(")")) return null
+    val inner = token.substring(token.indexOf('(') + 1, token.length - 1)
+    val comma = topLevelComma(inner) ?: return null
+    val count = inner.substring(0, comma).trim().toIntOrNull()
+        ?.takeIf { it in 1..MAX_TRACKS } ?: return null
+    val groups = splitTrackTokens(inner.substring(comma + 1)).map { part ->
+        if (!part.startsWith("[")) return null
+        bracketNames(part) ?: return null
+    }
+    if (groups.isEmpty() || groups.size * count > MAX_TRACKS + 1) return null
+    return List(count) { groups }.flatten()
+}
+
+/**
+ * The names inside a `[name …]` token, lowercased — placement
+ * tokens are read lowercased everywhere, so declared names must be
+ * too or `[Start]` would never resolve. Null when malformed.
+ */
 private fun bracketNames(token: String): List<String>? {
     if (!token.endsWith("]")) return null
     val names = token.removeSurrounding("[", "]").trim()
         .split(Regex("\\s+")).filter { it.isNotEmpty() }
     return names.takeIf { it.isNotEmpty() && it.all { name -> AREA_NAME.matches(name) } }
+        ?.map { it.lowercase() }
 }
 
 /**
@@ -427,8 +464,8 @@ internal fun resolveNamedLine(
 private fun implicitAreaLine(name: String, areas: GridAreas?, horizontal: Boolean): Int? {
     if (areas == null) return null
     for ((areaName, rect) in areas.rects) {
-        if (name == "$areaName-start") return if (horizontal) rect.column else rect.row
-        if (name == "$areaName-end") {
+        if (name == "${areaName.lowercase()}-start") return if (horizontal) rect.column else rect.row
+        if (name == "${areaName.lowercase()}-end") {
             return if (horizontal) rect.column + rect.columnSpan else rect.row + rect.rowSpan
         }
     }

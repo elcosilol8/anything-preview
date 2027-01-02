@@ -59,9 +59,14 @@ public data class CssPropertyProbe(public val name: String, public val group: St
  * others change geometry here (margin-auto centering, aspect-ratio
  * derivation, box-sizing spec adjustment, order sorting, absolute
  * min/max clamping). Logical sizes/overflow map to the physical axes
- * (horizontal-tb; `writing-mode` is unsupported), and the interaction
- * keywords (cursor/pointer-events/user-select/resize) land as typed
- * enum props the renderer does not consume yet. Coverage stays
+ * (horizontal-tb; `writing-mode` is unsupported), and the interaction/
+ * scroll properties land as typed props the renderer does not consume
+ * yet: keyword enums (cursor/pointer-events/user-select/resize/
+ * appearance/scroll-behavior/overscroll-behavior/scroll-snap-type/
+ * scroll-snap-align/scrollbar-width), a `touch-action` enum list,
+ * `scroll-margin`/`scroll-padding` side Dims (logical sides mapped
+ * horizontal-tb, physical longhands win) and `scrollbar-color`
+ * thumb/track colors. Coverage stays
  * UNPROVEN until oracle evidence exists; a supported share is not a fidelity level.
  */
 public object CssDenominator {
@@ -322,13 +327,35 @@ public object CssDenominator {
             "resize" to "both",
             "scroll-behavior" to "smooth",
             "scroll-margin" to "8px",
+            "scroll-margin-top" to "8px",
+            "scroll-margin-right" to "8px",
+            "scroll-margin-bottom" to "8px",
+            "scroll-margin-left" to "8px",
+            "scroll-margin-block" to "8px",
+            "scroll-margin-block-start" to "8px",
+            "scroll-margin-block-end" to "8px",
+            "scroll-margin-inline" to "8px",
+            "scroll-margin-inline-start" to "8px",
+            "scroll-margin-inline-end" to "8px",
             "scroll-padding" to "8px",
+            "scroll-padding-top" to "8px",
+            "scroll-padding-right" to "8px",
+            "scroll-padding-bottom" to "8px",
+            "scroll-padding-left" to "8px",
+            "scroll-padding-block" to "8px",
+            "scroll-padding-block-start" to "8px",
+            "scroll-padding-block-end" to "8px",
+            "scroll-padding-inline" to "8px",
+            "scroll-padding-inline-start" to "8px",
+            "scroll-padding-inline-end" to "8px",
             "touch-action" to "manipulation",
             "appearance" to "none",
             "content" to "'x'",
             "counter-reset" to "item",
             "counter-increment" to "item",
             "overscroll-behavior" to "contain",
+            "overscroll-behavior-x" to "contain",
+            "overscroll-behavior-y" to "contain",
             "scroll-snap-type" to "x mandatory",
             "scroll-snap-align" to "start",
             "scrollbar-width" to "thin",
@@ -437,4 +464,15 @@ internal val INTERPRETED_CSS_PROPERTIES: Set<String> = setOf(
     "min-inline-size", "max-inline-size", "min-block-size", "max-block-size",
     "overflow-block", "overflow-inline",
     "cursor", "pointer-events", "user-select", "resize",
+    "scroll-behavior", "touch-action", "appearance",
+    "scroll-margin", "scroll-margin-top", "scroll-margin-right",
+    "scroll-margin-bottom", "scroll-margin-left",
+    "scroll-margin-block", "scroll-margin-block-start", "scroll-margin-block-end",
+    "scroll-margin-inline", "scroll-margin-inline-start", "scroll-margin-inline-end",
+    "scroll-padding", "scroll-padding-top", "scroll-padding-right",
+    "scroll-padding-bottom", "scroll-padding-left",
+    "scroll-padding-block", "scroll-padding-block-start", "scroll-padding-block-end",
+    "scroll-padding-inline", "scroll-padding-inline-start", "scroll-padding-inline-end",
+    "overscroll-behavior", "overscroll-behavior-x", "overscroll-behavior-y",
+    "scroll-snap-type", "scroll-snap-align", "scrollbar-width", "scrollbar-color",
 )

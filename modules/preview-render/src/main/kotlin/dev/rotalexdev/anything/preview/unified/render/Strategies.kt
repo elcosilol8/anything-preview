@@ -1017,9 +1017,15 @@ public object StackLayout : LayoutStrategy {
  * exist — a subgrid axis degrades, declared, to auto tracks: the
  * declared line groups imply their count, a bare `subgrid` is one
  * auto track, and explicit placements grow implicit auto tracks.
- * Parent track sizing itself never sees subgrid content distributed
- * over the spanned tracks: an `auto`/`fr` parent track sizes from
- * the item's degraded intrinsic measure, declared.
+ * Parent track sizing sees the subgrid's content distributed over
+ * the spanned tracks, as in CSS: each grandchild contributes its
+ * intrinsic size (margins included) to the parent tracks it spans —
+ * recursively through nested subgrids — and the subgrid item's own
+ * margin/padding contribute to the first/last spanned track, so
+ * `auto` tracks and `fr` floors size per grandchild, not from the
+ * item's degraded intrinsic measure. Contributions clip to the
+ * spanned range: a grandchild placed into implicit tracks beyond
+ * the span does not size parent tracks outside it.
  */
 public object GridLayout : LayoutStrategy {
     private class Cell(
@@ -1274,23 +1280,31 @@ public object GridLayout : LayoutStrategy {
         }
     }
 
-    /** Row heights from single-row items; spanned deficits distribute evenly. */
-    private fun computeRowHeights(cells: List<Cell>, rows: Int, rowGap: Double): DoubleArray {
+    /**
+     * Content row heights from item contributions (a subgrid-row
+     * item contributes per grandchild, see [subgridContributions]):
+     * single-row contributions size their row, spanned deficits
+     * distribute evenly over the spanned rows.
+     */
+    private fun computeRowHeights(
+        contributions: List<TrackContribution>,
+        rows: Int,
+        rowGap: Double,
+    ): DoubleArray {
         val rowHeights = DoubleArray(rows)
-        for (cell in cells) {
-            if (cell.rowSpan == 1) {
-                val height = cell.measured.size.height + cell.node.marginInsets.vertical
-                rowHeights[cell.row] = max(rowHeights[cell.row], height)
+        for (contribution in contributions) {
+            if (contribution.span == 1 && contribution.start in 0 until rows) {
+                rowHeights[contribution.start] = max(rowHeights[contribution.start], contribution.size)
             }
         }
-        for (cell in cells) {
-            if (cell.rowSpan <= 1) continue
-            val needed = cell.measured.size.height + cell.node.marginInsets.vertical
-            val available = (cell.row until cell.row + cell.rowSpan).sumOf { rowHeights[it] } +
-                rowGap * (cell.rowSpan - 1)
-            if (needed > available) {
-                val extra = (needed - available) / cell.rowSpan
-                for (r in cell.row until cell.row + cell.rowSpan) rowHeights[r] += extra
+        for (contribution in contributions) {
+            if (contribution.span <= 1) continue
+            val range = contribution.start until minOf(contribution.start + contribution.span, rows)
+            if (range.isEmpty()) continue
+            val available = range.sumOf { rowHeights[it] } + rowGap * (range.count() - 1)
+            if (contribution.size > available) {
+                val extra = (contribution.size - available) / range.count()
+                for (r in range) rowHeights[r] += extra
             }
         }
         return rowHeights
@@ -1503,15 +1517,32 @@ public object GridLayout : LayoutStrategy {
                 !it.collapsed && (it.auto || it.isFlexible || (it.percent != null && extent == null))
             }
             val contributions = if (needsContent) {
-                cells.map { cell ->
-                    // Intrinsic measure: a subgrid cell has no parent
-                    // tracks yet and measures degraded (declared).
-                    val intrinsic = scope.measure(cell.node, Constraints(maxHeight = constraints.maxHeight))
-                    TrackContribution(
-                        cell.column,
-                        cell.columnSpan,
-                        intrinsic.size.width + cell.node.marginInsets.horizontal,
-                    )
+                cells.flatMap { cell ->
+                    if (cell.columnSubgrid && cell.node.kind == NodeKinds.Grid) {
+                        // Grandchildren contribute to the parent
+                        // tracks they span, per track.
+                        subgridContributions(
+                            cell,
+                            horizontal = true,
+                            columnLineNames,
+                            rowLineNames,
+                            scope,
+                            constraints,
+                            measured = null,
+                        )
+                    } else {
+                        val intrinsic = scope.measure(
+                            cell.node,
+                            Constraints(maxHeight = constraints.maxHeight),
+                        )
+                        listOf(
+                            TrackContribution(
+                                cell.column,
+                                cell.columnSpan,
+                                intrinsic.size.width + cell.node.marginInsets.horizontal,
+                            ),
+                        )
+                    }
                 }
             } else {
                 emptyList()
@@ -1553,17 +1584,39 @@ public object GridLayout : LayoutStrategy {
             )
         }
 
-        val rowSizes = rowTracks?.let { tracks ->
-            val extent = rowExtent
-            val contributions = cells.map { cell ->
-                TrackContribution(
-                    cell.row,
-                    cell.rowSpan,
-                    cell.measured.size.height + cell.node.marginInsets.vertical,
+        // Row contributions: a subgrid-row item contributes per
+        // grandchild to the parent rows it spans (its first measure
+        // had no row context, so its total height alone would
+        // distribute evenly over the spanned rows). Fixed parent
+        // rows need no content, so distribution is skipped there.
+        val rowNeedsContent = rowTracks == null || rowTracks.any { track ->
+            !track.collapsed &&
+                (track.auto || track.isFlexible || (track.percent != null && rowExtent == null))
+        }
+        val rowContributions = cells.flatMap { cell ->
+            if (rowNeedsContent && cell.rowSubgrid && cell.node.kind == NodeKinds.Grid) {
+                subgridContributions(
+                    cell,
+                    horizontal = false,
+                    columnLineNames,
+                    rowLineNames,
+                    scope,
+                    constraints,
+                    measured = cell.measured,
+                )
+            } else {
+                listOf(
+                    TrackContribution(
+                        cell.row,
+                        cell.rowSpan,
+                        cell.measured.size.height + cell.node.marginInsets.vertical,
+                    ),
                 )
             }
-            sizeGridTracks(tracks, rowGap, extent, contributions)
-        } ?: computeRowHeights(cells, rows, rowGap)
+        }
+        val rowSizes = rowTracks?.let { tracks ->
+            sizeGridTracks(tracks, rowGap, rowExtent, rowContributions)
+        } ?: computeRowHeights(rowContributions, rows, rowGap)
 
         if (subgridRows == null) {
             stretchAutoTracks(rowSizes, rowTracks, rowGap, rowExtent, node.propEnum("alignContent"))
@@ -1661,13 +1714,211 @@ public object GridLayout : LayoutStrategy {
         val span = axis?.trackSizes?.size ?: subgrid.degradedTrackCount
         val merged = mutableMapOf<String, MutableList<Int>>()
         for ((name, lines) in axis?.lineNames.orEmpty()) {
-            merged.getOrPut(name) { mutableListOf() } += lines
+            merged.getOrPut(name.lowercase()) { mutableListOf() } += lines
         }
         for ((name, lines) in subgrid.lineNames) {
             val kept = lines.filter { it <= span }
-            if (kept.isNotEmpty()) merged.getOrPut(name) { mutableListOf() } += kept
+            if (kept.isNotEmpty()) merged.getOrPut(name.lowercase()) { mutableListOf() } += kept
         }
         return merged
+    }
+
+    /**
+     * The parent's named lines inside `[start, start + span]`,
+     * remapped to subgrid line indexes `0..span` (names lowercased,
+     * as placement reads them).
+     */
+    private fun remappedLineNames(
+        lineNames: Map<String, List<Int>>,
+        start: Int,
+        span: Int,
+    ): Map<String, List<Int>> {
+        val names = mutableMapOf<String, MutableList<Int>>()
+        for ((name, lines) in lineNames) {
+            val kept = lines.filter { it in start..start + span }.map { it - start }
+            if (kept.isNotEmpty()) names.getOrPut(name.lowercase()) { mutableListOf() } += kept
+        }
+        return names
+    }
+
+    /**
+     * Track-sizing contributions of a subgrid item's grandchildren
+     * to the parent tracks the item spans on one axis, in parent
+     * track coordinates: each grandchild contributes its intrinsic
+     * size (margins included) over the tracks it spans, a nested
+     * subgrid grandchild recurses, and the item's own margin and
+     * padding add to the contributions touching the first/last
+     * spanned track (plus a standalone edge contribution, so an
+     * empty edge track still sizes to the inset). Contributions
+     * clip to the spanned range; grandchildren placed wholly into
+     * implicit tracks beyond it contribute nothing here.
+     *
+     * Placement inside the subgrid is recomputed against the
+     * spanned track count and the merged declared/inherited line
+     * names — the same placement the item's own measure will run
+     * once the parent tracks are sized. On the row axis [measured]
+     * is the item's first measure (columns already inherited), so a
+     * grandchild's height is intrinsic at the width it was actually
+     * given; on the column axis grandchildren measure unbounded,
+     * as every intrinsic column contribution does.
+     */
+    private fun subgridContributions(
+        cell: Cell,
+        horizontal: Boolean,
+        columnLines: Map<String, List<Int>>,
+        rowLines: Map<String, List<Int>>,
+        scope: MeasureScope,
+        constraints: Constraints,
+        measured: MeasuredNode?,
+    ): List<TrackContribution> {
+        val origin = if (horizontal) cell.column else cell.row
+        val span = if (horizontal) cell.columnSpan else cell.rowSpan
+        val child = cell.node
+        val childColumnSubgrid = parseSubgridTemplate(child.propString("gridTemplateColumns"))
+        val childRowSubgrid = parseSubgridTemplate(child.propString("gridTemplateRows"))
+        val childAreas = parseGridAreas(child.propString("gridTemplateAreas"))
+        val childColumnTemplate = if (childColumnSubgrid == null) {
+            parseGridTemplate(child.propString("gridTemplateColumns"))
+        } else {
+            null
+        }
+        val childRowTemplate = if (childRowSubgrid == null) {
+            parseGridTemplate(child.propString("gridTemplateRows"))
+        } else {
+            null
+        }
+        val childColumnLines = lineNamesFor(
+            childColumnTemplate,
+            childColumnSubgrid,
+            if (childColumnSubgrid != null) {
+                SubgridAxis(
+                    List(cell.columnSpan) { 0.0 },
+                    gap = 0.0,
+                    lineNames = remappedLineNames(columnLines, cell.column, cell.columnSpan),
+                )
+            } else {
+                null
+            },
+        )
+        val childRowLines = lineNamesFor(
+            childRowTemplate,
+            childRowSubgrid,
+            if (childRowSubgrid != null) {
+                SubgridAxis(
+                    List(cell.rowSpan) { 0.0 },
+                    gap = 0.0,
+                    lineNames = remappedLineNames(rowLines, cell.row, cell.rowSpan),
+                )
+            } else {
+                null
+            },
+        )
+        val declaredColumns = listOfNotNull(
+            childColumnTemplate?.tracks?.size?.takeIf { it > 0 },
+            childAreas?.columns,
+            cell.columnSpan.takeIf { childColumnSubgrid != null },
+            child.declaredTracks("columns", "columnCount"),
+        ).maxOrNull()
+        val declaredRows = listOfNotNull(
+            childRowTemplate?.tracks?.size?.takeIf { it > 0 },
+            childAreas?.rows,
+            cell.rowSpan.takeIf { childRowSubgrid != null },
+            child.declaredTracks("rows", "rowCount"),
+        ).maxOrNull()
+        val placement = placeCells(
+            child,
+            child.children.filter { !it.isOutOfFlow() },
+            declaredColumns,
+            declaredRows,
+            childAreas,
+            childColumnLines,
+            childRowLines,
+        )
+        val contributions = mutableListOf<TrackContribution>()
+        for ((index, grandchild) in placement.cells.withIndex()) {
+            val start = origin + if (horizontal) grandchild.column else grandchild.row
+            if (start >= origin + span) continue
+            val grandchildSpan = minOf(
+                if (horizontal) grandchild.columnSpan else grandchild.rowSpan,
+                origin + span - start,
+            )
+            val measuredChild = measured?.children?.getOrNull(index)
+                ?.takeIf { it.measured.node === grandchild.node }?.measured
+            val nestedSubgrid = (if (horizontal) grandchild.columnSubgrid else grandchild.rowSubgrid) &&
+                grandchild.node.kind == NodeKinds.Grid
+            if (nestedSubgrid) {
+                // Recurse in the grandchild's own frame, then shift
+                // into this item's parent coordinates: the nested
+                // call clips to the grandchild's span and adds its
+                // insets; this level adds its own below.
+                val nested = subgridContributions(
+                    grandchild,
+                    horizontal,
+                    childColumnLines,
+                    childRowLines,
+                    scope,
+                    constraints,
+                    measuredChild,
+                )
+                contributions += nested.mapNotNull { contribution ->
+                    val shifted = contribution.start + origin
+                    if (shifted >= origin + span) {
+                        null
+                    } else {
+                        contribution.copy(
+                            start = shifted,
+                            span = minOf(contribution.span, origin + span - shifted),
+                        )
+                    }
+                }
+            } else {
+                contributions += TrackContribution(
+                    start,
+                    grandchildSpan,
+                    grandchildIntrinsicSize(grandchild.node, horizontal, measuredChild, scope, constraints),
+                )
+            }
+        }
+        val margin = child.marginInsets
+        val padding = child.paddingInsets
+        val leading = if (horizontal) margin.left + padding.left else margin.top + padding.top
+        val trailing = if (horizontal) margin.right + padding.right else margin.bottom + padding.bottom
+        val withInsets = contributions.map { contribution ->
+            var size = contribution.size
+            if (contribution.start == origin) size += leading
+            if (contribution.start + contribution.span == origin + span) size += trailing
+            contribution.copy(size = size)
+        }
+        return withInsets +
+            listOfNotNull(
+                TrackContribution(origin, 1, leading).takeIf { leading > 0.0 },
+                TrackContribution(origin + span - 1, 1, trailing).takeIf { trailing > 0.0 },
+            )
+    }
+
+    /**
+     * One grandchild's intrinsic contribution size on an axis,
+     * margins included: unbounded width on the column axis; on the
+     * row axis, height at the width the first measure gave it
+     * (unbounded when that measure is unavailable).
+     */
+    private fun grandchildIntrinsicSize(
+        node: UiNode,
+        horizontal: Boolean,
+        measured: MeasuredNode?,
+        scope: MeasureScope,
+        constraints: Constraints,
+    ): Double = if (horizontal) {
+        scope.measure(node, Constraints(maxHeight = constraints.maxHeight)).size.width +
+            node.marginInsets.horizontal
+    } else {
+        scope.measure(
+            node,
+            Constraints(
+                maxWidth = measured?.size?.width ?: Double.POSITIVE_INFINITY,
+                maxHeight = constraints.maxHeight,
+            ),
+        ).size.height + node.marginInsets.vertical
     }
 
     /**
@@ -1704,12 +1955,7 @@ public object GridLayout : LayoutStrategy {
             tracks[0] = max(0.0, tracks[0] - leadingInset)
             tracks[tracks.lastIndex] = max(0.0, tracks[tracks.lastIndex] - trailingInset)
         }
-        val names = mutableMapOf<String, List<Int>>()
-        for ((name, lines) in lineNames) {
-            val kept = lines.filter { it in start..start + span }.map { it - start }
-            if (kept.isNotEmpty()) names[name] = kept
-        }
-        return SubgridAxis(tracks, gap, names)
+        return SubgridAxis(tracks, gap, remappedLineNames(lineNames, start, span))
     }
 
     /**
