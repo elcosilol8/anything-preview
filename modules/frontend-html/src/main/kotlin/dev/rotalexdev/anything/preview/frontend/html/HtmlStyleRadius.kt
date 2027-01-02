@@ -60,7 +60,9 @@ internal fun HtmlConverter.applyRadiusShorthand(
     val axes = splitTopLevelSlash(value)
     val horizontal = axes.getOrNull(0)?.let { parseRadiusCorners(draft, it) }
     val vertical = axes.getOrNull(1)?.let { parseRadiusCorners(draft, it) }
-    if (axes.size !in 1..2 || horizontal == null || (axes.size == 2 && vertical == null)) {
+    val missingVertical = axes.size == 2 && vertical == null
+    val invalidAxes = axes.size !in 1..2 || missingVertical
+    if (horizontal == null || invalidAxes) {
         invalid("border-radius", value, "1 to 4 non-negative lengths, optionally / 1 to 4 vertical lengths")
         return
     }

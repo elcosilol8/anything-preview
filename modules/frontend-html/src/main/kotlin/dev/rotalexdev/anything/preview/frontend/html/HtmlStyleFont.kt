@@ -1,6 +1,5 @@
 package dev.rotalexdev.anything.preview.frontend.html
 
-import dev.rotalexdev.anything.preview.unified.ir.DimUnit
 import dev.rotalexdev.anything.preview.unified.ir.PropValue
 
 /**
@@ -20,16 +19,6 @@ import dev.rotalexdev.anything.preview.unified.ir.PropValue
  * (`writingMode` enum plus `writingModeVertical`) without rotating
  * the layout — an unreadable value warns and stays raw.
  */
-internal data class FontShorthand(
-    val style: String?,
-    val variantCaps: String?,
-    val weight: Int?,
-    val stretchPercent: Double?,
-    val sizeDp: Double,
-    val lineHeight: Double?,
-    val families: List<String>,
-)
-
 internal val FONT_STRETCH_KEYWORDS: Map<String, Double> = mapOf(
     "ultra-condensed" to 50.0,
     "extra-condensed" to 62.5,
@@ -164,74 +153,6 @@ internal fun HtmlConverter.resolveFont(
             invalid,
         ),
     )
-}
-
-/**
- * Parses `font: [style] [variant] [weight] [stretch] size[/line-height]
- * family[, …]`. The size is required and the family list must follow
- * it; a system-font keyword alone is not a shorthand here (it lands
- * through [applyFontSystem] instead, with no invented metrics).
- */
-internal fun HtmlConverter.parseFontShorthand(value: String, parentFontSizeDp: Double): FontShorthand? {
-    val tokens = splitValueTokens(value.trim())
-    if (tokens.isEmpty()) return null
-    var style: String? = null
-    var variantCaps: String? = null
-    var weight: Int? = null
-    var stretch: Double? = null
-    var index = 0
-    var sizeDp: Double? = null
-    var lineHeight: Double? = null
-    while (index < tokens.size && sizeDp == null) {
-        val token = tokens[index]
-        val lower = token.lowercase()
-        val sizePart = lower.substringBefore('/')
-        val parsedSize = fontSizeDp(sizePart, parentFontSizeDp)?.takeIf { it > 0.0 }
-        when {
-            lower == "normal" -> Unit // resets whichever component; all default to normal
-            lower == "italic" || lower == "oblique" -> {
-                style = lower
-                // `oblique 10deg`: the angle token belongs to the style.
-                if (lower == "oblique" && tokens.getOrNull(index + 1)?.let { parseAngleDeg(it) } != null) {
-                    index++
-                }
-            }
-            lower in FONT_VARIANT_CAPS -> variantCaps = lower
-            lower in FONT_STRETCH_KEYWORDS && lower != "normal" -> stretch = FONT_STRETCH_KEYWORDS[lower]
-            // A percentage before another size token is the stretch;
-            // a lone percentage is the size itself.
-            lower.endsWith("%") &&
-                parseCssNumber(lower.dropLast(1)) != null &&
-                tokens.getOrNull(index + 1)?.let {
-                    fontSizeDp(it.lowercase().substringBefore('/'), parentFontSizeDp)
-                } != null ->
-                stretch = parseCssNumber(lower.dropLast(1))?.takeIf { it > 0.0 } ?: return null
-            parseFontWeight(lower) != null && lower !in FONT_SIZE_KEYWORDS && parsedSize == null ->
-                weight = parseFontWeight(lower)
-            parsedSize != null -> {
-                sizeDp = parsedSize
-                val slash = lower.substringAfter('/', "")
-                lineHeight = when {
-                    slash.isEmpty() && !lower.contains('/') -> null
-                    slash == "normal" -> null
-                    else -> parseCssNumber(slash)
-                        ?: cssLengthDp(slash, viewport, percentBaseDp = parsedSize)
-                            ?.div(parsedSize)
-                        ?: return null
-                }
-                if (lineHeight != null && lineHeight <= 0.0) return null
-            }
-            else -> return null
-        }
-        index++
-    }
-    val size = sizeDp ?: return null
-    val familyText = tokens.drop(index).joinToString(" ")
-    val families = splitTopLevelCommas(familyText)
-        .map { it.trim().trim('"', '\'').replace(WHITESPACE_RUN, " ") }
-        .filter { it.isNotEmpty() }
-    if (families.isEmpty()) return null
-    return FontShorthand(style, variantCaps, weight, stretch, size, lineHeight, families)
 }
 
 /** `font-variant` token categories; each token lands in exactly one. */
@@ -444,105 +365,3 @@ internal fun applyFontProps(draft: NodeDraft, style: InheritedStyle) {
 
 internal val FONT_VARIANT_CAPS_ENTRIES: Set<String> =
     FONT_VARIANT_CAPS.map { FONT_VARIANT_KEYWORDS.getValue(it) }.toSet()
-
-/** One parsed shadow: offsets, blur, spread (box only), color, inset (box only). */
-internal data class CssShadow(
-    val offsetX: Double,
-    val offsetY: Double,
-    val blur: Double,
-    val spread: Double,
-    val color: PropValue.Color?,
-    val inset: Boolean,
-) {
-    fun toPropValue(box: Boolean): PropValue {
-        val entries = linkedMapOf<String, PropValue>(
-            "offsetX" to PropValue.Dim(offsetX, DimUnit.DP),
-            "offsetY" to PropValue.Dim(offsetY, DimUnit.DP),
-            "blur" to PropValue.Dim(blur, DimUnit.DP),
-        )
-        if (box) {
-            entries["spread"] = PropValue.Dim(spread, DimUnit.DP)
-            entries["inset"] = PropValue.Bool(inset)
-        }
-        color?.let { entries["color"] = it }
-        return PropValue.MapVal(entries)
-    }
-}
-
-/**
- * `box-shadow` / `text-shadow` as a list of typed shadow maps
- * (`none` as an enum). A non-inset box shadow also feeds
- * `Style.elevation` — the renderer's one simple shadow command — from
- * its blur radius (or its larger offset when unblurred); that paint is
- * an approximation, the typed map stays exact. Text shadows have no
- * renderer command and stay declared.
- */
-internal fun HtmlConverter.applyShadows(
-    draft: NodeDraft,
-    take: (String) -> String?,
-    invalid: (String, String, String) -> Unit,
-) {
-    for ((property, box) in listOf("box-shadow" to true, "text-shadow" to false)) {
-        take(property)?.let { value ->
-            if (value.trim().lowercase() == "none") {
-                draft.props[camelCase(property)] = PropValue.EnumVal(pascalCase(property), "None")
-                return@let
-            }
-            val shadows = splitTopLevelCommas(value).map { parseShadow(it.trim(), draft, box) }
-            if (shadows.isEmpty() || shadows.any { it == null }) {
-                invalid(
-                    property,
-                    value,
-                    if (box) {
-                        "none, or shadows of 2-4 lengths with optional inset and color"
-                    } else {
-                        "none, or shadows of 2-3 lengths with optional color"
-                    },
-                )
-            } else {
-                val parsed = shadows.filterNotNull()
-                draft.props[camelCase(property)] =
-                    PropValue.ListVal(parsed.map { it.toPropValue(box) })
-                if (box) {
-                    parsed.firstOrNull { !it.inset }?.let { shadow ->
-                        val elevation = if (shadow.blur > 0.0) {
-                            shadow.blur
-                        } else {
-                            maxOf(kotlin.math.abs(shadow.offsetX), kotlin.math.abs(shadow.offsetY))
-                        }
-                        if (elevation > 0.0) draft.elevation = elevation
-                    }
-                }
-            }
-        }
-    }
-}
-
-internal fun HtmlConverter.parseShadow(text: String, draft: NodeDraft, box: Boolean): CssShadow? {
-    val lengths = mutableListOf<Double>()
-    var color: PropValue.Color? = null
-    var inset = false
-    for (token in splitValueTokens(text)) {
-        val lower = token.lowercase()
-        val parsedColor = parseCssColor(token)
-        val length = cssLengthDp(token, viewport, fontSizeDp = draft.fontSizeDp)
-        when {
-            box && lower == "inset" && !inset -> inset = true
-            parsedColor != null && color == null -> color = parsedColor
-            length != null && !token.endsWith("%") -> lengths += length
-            else -> return null
-        }
-    }
-    val maxLengths = if (box) 4 else 3
-    if (lengths.size !in 2..maxLengths) return null
-    val blur = lengths.getOrElse(2) { 0.0 }
-    if (blur < 0.0) return null
-    return CssShadow(
-        offsetX = lengths[0],
-        offsetY = lengths[1],
-        blur = blur,
-        spread = if (box) lengths.getOrElse(3) { 0.0 } else 0.0,
-        color = color,
-        inset = inset,
-    )
-}

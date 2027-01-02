@@ -69,20 +69,7 @@ private fun HtmlConverter.applyStylePseudoElement(
         pseudoInherited.color?.let { draft.props[prefix + "Color"] = it }
     }
     pseudoDraft.background?.let { draft.props[prefix + "Background"] = it }
-    if ("font-size" in declarations) {
-        draft.props[prefix + "FontSize"] = PropValue.Dim(pseudoDraft.fontSizeDp, DimUnit.SP)
-    }
-    if ("font-weight" in declarations) {
-        pseudoInherited.fontWeight?.let {
-            draft.props[prefix + "FontWeight"] = PropValue.Num(it.toDouble())
-        }
-    }
-    if ("font-style" in declarations) {
-        pseudoInherited.fontStyle?.let { draft.props[prefix + "FontStyle"] = PropValue.Str(it) }
-    }
-    if ("font-family" in declarations) {
-        pseudoInherited.fontFamily?.let { draft.props[prefix + "FontFamily"] = PropValue.Str(it) }
-    }
+    copyPseudoFontProps(prefix, draft, pseudoDraft, pseudoInherited, declarations)
     if ("text-transform" in declarations) {
         pseudoInherited.textTransform?.let {
             draft.props[prefix + "TextTransform"] = PropValue.Str(it)
@@ -107,6 +94,30 @@ private fun HtmlConverter.applyStylePseudoElement(
             draft.props["markerContent"] =
                 PropValue.Str(transformText(text, pseudoInherited.textTransform))
         }
+    }
+}
+
+/** Declared font properties land as prefixed typed props on the element. */
+private fun copyPseudoFontProps(
+    prefix: String,
+    draft: NodeDraft,
+    pseudoDraft: NodeDraft,
+    pseudoInherited: InheritedStyle,
+    declarations: Map<String, String>,
+) {
+    if ("font-size" in declarations) {
+        draft.props[prefix + "FontSize"] = PropValue.Dim(pseudoDraft.fontSizeDp, DimUnit.SP)
+    }
+    if ("font-weight" in declarations) {
+        pseudoInherited.fontWeight?.let {
+            draft.props[prefix + "FontWeight"] = PropValue.Num(it.toDouble())
+        }
+    }
+    if ("font-style" in declarations) {
+        pseudoInherited.fontStyle?.let { draft.props[prefix + "FontStyle"] = PropValue.Str(it) }
+    }
+    if ("font-family" in declarations) {
+        pseudoInherited.fontFamily?.let { draft.props[prefix + "FontFamily"] = PropValue.Str(it) }
     }
 }
 

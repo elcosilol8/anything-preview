@@ -289,22 +289,26 @@ internal class CssParser(private val sink: DiagnosticSink, private val budget: S
                     // ::before/::after (and legacy :before/:after) must
                     // end the compound; every other pseudo drops it.
                     val rest = text.substring(index).lowercase()
-                    pseudoElement = when (rest) {
-                        "::before", ":before" -> "before"
-                        "::after", ":after" -> "after"
-                        "::marker" -> "marker"
-                        "::first-letter", ":first-letter" -> "first-letter"
-                        "::first-line", ":first-line" -> "first-line"
-                        "::selection" -> "selection"
-                        "::placeholder" -> "placeholder"
-                        else -> return unsupportedSelector(selector, span)
-                    }
+                    pseudoElement = pseudoElementName(rest)
+                        ?: return unsupportedSelector(selector, span)
                     index = text.length
                 }
                 else -> return unsupportedSelector(selector, span)
             }
         }
         return CssCompound(tag, id, classes, attributes, pseudoElement)
+    }
+
+    /** Supported pseudo-element ending a compound; null drops the selector. */
+    private fun pseudoElementName(rest: String): String? = when (rest) {
+        "::before", ":before" -> "before"
+        "::after", ":after" -> "after"
+        "::marker" -> "marker"
+        "::first-letter", ":first-letter" -> "first-letter"
+        "::first-line", ":first-line" -> "first-line"
+        "::selection" -> "selection"
+        "::placeholder" -> "placeholder"
+        else -> null
     }
 
     private fun unsupportedSelector(selector: String, span: SourceSpan?): CssCompound? {

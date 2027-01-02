@@ -56,12 +56,69 @@ internal fun HtmlConverter.applyTextStyle(
     // A shorthand without `/line-height` resets it to normal (null).
     val lineHeight = declaredLineHeight ?: shorthand?.lineHeight
         ?: if (shorthand != null) null else inherited.lineHeight
-    val fontVariant = font.variant
-    val fontStretch = font.stretchPercent
-    val fontFeatureSettings = font.featureSettings
-    val fontVariationSettings = font.variationSettings
-    val textRendering = font.textRendering
-    val writingMode = font.writingMode
+    val extras = declaredTextExtras(draft, inherited, take, invalid)
+    val resolved = InheritedStyle(
+        customProperties = declarations.filterKeys { it.startsWith("--") },
+        color = color,
+        fontSizeDp = fontSize,
+        fontFamily = fontFamily,
+        fontWeight = fontWeight,
+        fontStyle = fontStyle,
+        textAlign = textAlign,
+        lineHeight = lineHeight,
+        textTransform = extras.textTransform,
+        whiteSpace = extras.whiteSpace,
+        wordSpacingDp = extras.wordSpacingDp,
+        tabSize = extras.tabSize,
+        textIndentDp = extras.textIndentDp,
+        hyphens = extras.hyphens,
+        textAlignLast = extras.textAlignLast,
+        quotes = inherited.quotes,
+        listStyleType = inherited.listStyleType,
+        listStyleMarker = inherited.listStyleMarker,
+        listStylePosition = inherited.listStylePosition,
+        listStyleImage = inherited.listStyleImage,
+        fontVariant = font.variant,
+        fontStretchPercent = font.stretchPercent,
+        fontFeatureSettings = font.featureSettings,
+        fontVariationSettings = font.variationSettings,
+        textRendering = font.textRendering,
+        writingMode = font.writingMode,
+    )
+    applyFontProps(draft, resolved)
+    applyTextProps(draft, resolved)
+    applyDeclaredTextProps(
+        draft,
+        declaredFontSize ?: shorthand?.sizeDp,
+        declaredTextAlign,
+        declaredLineHeight ?: shorthand?.lineHeight,
+        fontSize,
+    )
+    return resolved
+}
+
+/** The declared/inherited text extras [applyTextStyle] resolves beside the font. */
+private data class DeclaredTextExtras(
+    val textTransform: String?,
+    val whiteSpace: String?,
+    val wordSpacingDp: Double?,
+    val tabSize: Int?,
+    val textIndentDp: Double?,
+    val hyphens: String?,
+    val textAlignLast: String?,
+)
+
+/**
+ * Resolves the text extras (transform, white-space, spacing, tab size,
+ * indent, hyphens, align-last, line clamp) in declaration order,
+ * landing their props on [draft] as it goes.
+ */
+private fun HtmlConverter.declaredTextExtras(
+    draft: NodeDraft,
+    inherited: InheritedStyle,
+    take: (String) -> String?,
+    invalid: (String, String, String) -> Unit,
+): DeclaredTextExtras {
     applyLetterSpacing(draft, take, invalid)
     val textTransform = declaredKeyword(
         inherited.textTransform,
@@ -96,15 +153,7 @@ internal fun HtmlConverter.applyTextStyle(
         draft.props["textAlignLast"] = PropValue.EnumVal("TextAlignLast", enumName(it))
     }
     applyLineClamp(draft, take, invalid)
-    val resolved = InheritedStyle(
-        customProperties = declarations.filterKeys { it.startsWith("--") },
-        color = color,
-        fontSizeDp = fontSize,
-        fontFamily = fontFamily,
-        fontWeight = fontWeight,
-        fontStyle = fontStyle,
-        textAlign = textAlign,
-        lineHeight = lineHeight,
+    return DeclaredTextExtras(
         textTransform = textTransform,
         whiteSpace = whiteSpace,
         wordSpacingDp = wordSpacing,
@@ -112,28 +161,7 @@ internal fun HtmlConverter.applyTextStyle(
         textIndentDp = textIndent,
         hyphens = hyphens,
         textAlignLast = textAlignLast,
-        quotes = inherited.quotes,
-        listStyleType = inherited.listStyleType,
-        listStyleMarker = inherited.listStyleMarker,
-        listStylePosition = inherited.listStylePosition,
-        listStyleImage = inherited.listStyleImage,
-        fontVariant = fontVariant,
-        fontStretchPercent = fontStretch,
-        fontFeatureSettings = fontFeatureSettings,
-        fontVariationSettings = fontVariationSettings,
-        textRendering = textRendering,
-        writingMode = writingMode,
     )
-    applyFontProps(draft, resolved)
-    applyTextProps(draft, resolved)
-    applyDeclaredTextProps(
-        draft,
-        declaredFontSize ?: shorthand?.sizeDp,
-        declaredTextAlign,
-        declaredLineHeight ?: shorthand?.lineHeight,
-        fontSize,
-    )
-    return resolved
 }
 
 internal fun HtmlConverter.applyLetterSpacing(

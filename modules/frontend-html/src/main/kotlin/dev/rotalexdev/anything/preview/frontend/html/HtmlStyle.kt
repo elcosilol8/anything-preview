@@ -3,6 +3,7 @@ package dev.rotalexdev.anything.preview.frontend.html
 import dev.rotalexdev.anything.preview.unified.ir.Insets
 import dev.rotalexdev.anything.preview.unified.ir.NodeKinds
 import dev.rotalexdev.anything.preview.unified.ir.PropValue
+import dev.rotalexdev.anything.preview.unified.ir.Viewport
 
 /**
  * CSS values that inherit down the tree: custom properties plus the text
@@ -221,14 +222,52 @@ internal fun HtmlConverter.applyBox(
     take: (String) -> String?,
     invalid: (String, String, String) -> Unit,
 ) {
+    val box = BoxSides(draft, property, viewport, invalid)
+    for ((name, value) in declarations) {
+        val targets = boxTargets(property, name, isRtlDirection(declarations)) ?: continue
+        if (take(name) == null) continue
+        when {
+            name == property -> {
+                val expanded = expandBoxShorthand(value)
+                if (expanded == null) {
+                    invalid(name, value, "1 to 4 lengths")
+                } else {
+                    box.setSides(targets, expanded, name, value)
+                }
+            }
+            name == "$property-inline" || name == "$property-block" -> {
+                val tokens = splitValueTokens(value)
+                if (tokens.size !in 1..2) {
+                    invalid(name, value, "one or two lengths")
+                } else {
+                    box.setSides(targets, listOf(tokens[0], tokens.getOrNull(1) ?: tokens[0]), name, value)
+                }
+            }
+            else -> box.setSides(targets, listOf(value.trim()), name, value)
+        }
+    }
+    if (box.declared.none { it }) return
+    val insets = Insets(left = box.sides[3], top = box.sides[0], right = box.sides[1], bottom = box.sides[2])
+    if (property == "padding") {
+        draft.padding = insets
+    } else {
+        draft.margin = insets
+        draft.marginRightAuto = box.autoSides[1]
+        draft.marginLeftAuto = box.autoSides[3]
+    }
+}
+
+/** Mutable sides of one [applyBox] family while its declarations cascade. */
+private class BoxSides(
+    private val draft: NodeDraft,
+    private val property: String,
+    private val viewport: Viewport,
+    private val invalid: (String, String, String) -> Unit,
+) {
     val sides = DoubleArray(4)
     val declared = BooleanArray(4)
     val autoSides = BooleanArray(4)
-    fun parseSide(token: String): Double? {
-        if (token.trim().lowercase() == "auto") return if (property == "margin") 0.0 else null
-        val dp = cssLengthDp(token, viewport, fontSizeDp = draft.fontSizeDp) ?: return null
-        return if (property == "padding" && dp < 0.0) null else dp
-    }
+
     fun setSides(indices: List<Int>, tokens: List<String>, name: String, value: String) {
         val parsed = tokens.map(::parseSide)
         if (parsed.any { it == null }) {
@@ -241,37 +280,11 @@ internal fun HtmlConverter.applyBox(
             autoSides[side] = tokens[position].trim().lowercase() == "auto"
         }
     }
-    for ((name, value) in declarations) {
-        val targets = boxTargets(property, name, isRtlDirection(declarations)) ?: continue
-        if (take(name) == null) continue
-        when {
-            name == property -> {
-                val expanded = expandBoxShorthand(value)
-                if (expanded == null) {
-                    invalid(name, value, "1 to 4 lengths")
-                } else {
-                    setSides(targets, expanded, name, value)
-                }
-            }
-            name == "$property-inline" || name == "$property-block" -> {
-                val tokens = splitValueTokens(value)
-                if (tokens.size !in 1..2) {
-                    invalid(name, value, "one or two lengths")
-                } else {
-                    setSides(targets, listOf(tokens[0], tokens.getOrNull(1) ?: tokens[0]), name, value)
-                }
-            }
-            else -> setSides(targets, listOf(value.trim()), name, value)
-        }
-    }
-    if (declared.none { it }) return
-    val insets = Insets(left = sides[3], top = sides[0], right = sides[1], bottom = sides[2])
-    if (property == "padding") {
-        draft.padding = insets
-    } else {
-        draft.margin = insets
-        draft.marginRightAuto = autoSides[1]
-        draft.marginLeftAuto = autoSides[3]
+
+    private fun parseSide(token: String): Double? {
+        if (token.trim().lowercase() == "auto") return if (property == "margin") 0.0 else null
+        val dp = cssLengthDp(token, viewport, fontSizeDp = draft.fontSizeDp) ?: return null
+        return if (property == "padding" && dp < 0.0) null else dp
     }
 }
 
