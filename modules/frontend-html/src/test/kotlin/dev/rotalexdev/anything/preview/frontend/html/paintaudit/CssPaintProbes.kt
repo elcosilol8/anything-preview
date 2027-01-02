@@ -208,10 +208,9 @@ private val PAINT_PROBE_CONTEXTS: Map<String, String> = mapOf(
 )
 
 /** One enabling scene with [style] on its target element. */
-internal fun paintProbeDocument(context: String, style: String): String =
-    paintProbeFlexGridDocument(context, style)
-        ?: paintProbeFlowDocument(context, style)
-        ?: paintProbeSpecialDocument(context, style)
+internal fun paintProbeDocument(context: String, style: String): String = paintProbeFlexGridDocument(context, style)
+    ?: paintProbeFlowDocument(context, style)
+    ?: paintProbeSpecialDocument(context, style)
 
 /** Flex/grid enabling scenes; null for the flow scenes. */
 private fun paintProbeFlexGridDocument(context: String, style: String): String? = when (context) {
