@@ -10,7 +10,9 @@ import dev.rotalexdev.anything.preview.unified.ir.PropValue
  *
  * Supported forms:
  *  - `none`
- *  - `<rows> / <columns>` track lists (named lines included)
+ *  - `<rows> / <columns>` track lists (named lines, one
+ *    `repeat(auto-fill|auto-fit, …)` and `subgrid [line-names]` per
+ *    side included, e.g. `subgrid / subgrid [a] [b]`)
  *  - `"area area" <row-size>? … / <columns>?` area rows, each row
  *    optionally preceded by `[line-names]` and followed by one track
  *    size; without a size the row is `auto`
@@ -50,8 +52,8 @@ internal class GridTemplateShorthand(
 private fun HtmlConverter.applyParsedGridTemplate(draft: NodeDraft, parsed: GridTemplateShorthand): Boolean {
     // Validate everything before writing anything: a malformed
     // shorthand degrades whole, never half-applied.
-    val rows = parsed.rows?.let { normalizeGridTrackList(draft, it) ?: return false }
-    val columns = parsed.columns?.let { normalizeGridTrackList(draft, it) ?: return false }
+    val rows = parsed.rows?.let { normalizeGridTrackList(draft, it, template = true) ?: return false }
+    val columns = parsed.columns?.let { normalizeGridTrackList(draft, it, template = true) ?: return false }
     val areasShape = parsed.areas?.let { gridAreasShape(it) ?: return false }
     if (rows != null) {
         draft.props["gridTemplateRows"] = PropValue.Str(rows)
@@ -169,6 +171,8 @@ private fun parseAreaRows(left: String): Pair<String, String>? {
                 val startsSize = cursor < left.length && left[cursor] !in "\"'["
                 if (startsSize) {
                     val token = splitGridTokens(left.substring(cursor)).firstOrNull() ?: return null
+                    // An area row takes one <track-size>: no repeat(), no subgrid.
+                    if (token.lowercase().startsWith("repeat(") || token.equals("subgrid", true)) return null
                     size = token
                     index = cursor + token.length
                 }

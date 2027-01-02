@@ -9,8 +9,11 @@ import dev.rotalexdev.anything.preview.unified.ir.PropValue
  * px against the viewport/font so the renderer only reads px/dp/%/fr/auto)
  * plus the declared track counts, `grid-template-areas` as
  * `gridTemplateAreas` plus its shape counts, and `grid-area` as `gridArea`.
- * Malformed values warn through [invalid] and stay raw; nothing is
- * half-applied.
+ * Template lists also carry `repeat(auto-fill|auto-fit, …)` and
+ * `subgrid [line-names]` through in that normalized string form; their
+ * track count depends on the container/parent, so no count prop is
+ * declared for them. Malformed values warn through [invalid] and stay
+ * raw; nothing is half-applied.
  */
 internal fun HtmlConverter.applyGrid(
     draft: NodeDraft,
@@ -20,9 +23,14 @@ internal fun HtmlConverter.applyGrid(
     applyGridTemplateShorthand(draft, take, invalid)
     for (property in listOf("grid-template-columns", "grid-template-rows")) {
         take(property)?.let { value ->
-            val normalized = normalizeGridTrackList(draft, value)
+            val normalized = normalizeGridTrackList(draft, value, template = true)
             if (normalized == null) {
-                invalid(property, value, "a track list (lengths, %, fr, auto, repeat(n, …), minmax(a, b)) or none")
+                invalid(
+                    property,
+                    value,
+                    "a track list (lengths, %, fr, auto, repeat(n|auto-fill|auto-fit, …), " +
+                        "minmax(a, b)), subgrid [line-names], or none",
+                )
             } else {
                 draft.props[camelCase(property)] = PropValue.Str(normalized)
                 val count = gridTrackListCount(normalized)
@@ -136,78 +144,192 @@ internal val GRID_IDENT: Regex = Regex("""^-?[A-Za-z_][A-Za-z0-9_-]*$""")
 
 /**
  * A track list normalized for the renderer: keywords lowercased, lengths
- * resolved to px, `repeat()`/`minmax()` structure kept. Null when any
- * token is outside the supported grammar (`repeat(auto-fill, …)`,
- * negative or unitless-nonzero sizes). A mixed `calc()` bound stays
- * as a normalized `calc(fraction% ± dp)` string for the renderer.
+ * resolved to px (rem/em included, also inside `repeat()`/`minmax()`),
+ * `repeat()`/`minmax()` structure kept. Template lists ([template],
+ * the `grid-template-*` longhands and shorthand sides) additionally
+ * accept one `repeat(auto-fill|auto-fit, …)` — whose tracks must be
+ * fixed-size per spec (length/%/`minmax()`/`fit-content()`, no bare
+ * `fr`/`auto`/content keywords, a nested fixed `repeat()` allowed) —
+ * and the `subgrid [line-names]` form (line names only, optionally
+ * `repeat(n, [names])`). `grid-auto-*` lists accept neither. Null when
+ * any token is outside that grammar (negative or unitless-nonzero
+ * sizes included). A mixed `calc()` bound stays as a normalized
+ * `calc(fraction% ± dp)` string for the renderer.
  */
-internal fun HtmlConverter.normalizeGridTrackList(draft: NodeDraft, value: String): String? {
+internal fun HtmlConverter.normalizeGridTrackList(
+    draft: NodeDraft,
+    value: String,
+    template: Boolean = false,
+): String? {
     val text = value.trim().lowercase()
     if (text == "none") return "none"
+    if (text == "subgrid" || text.startsWith("subgrid ") || text.startsWith("subgrid[")) {
+        return if (template) normalizeSubgrid(text) else null
+    }
     val normalized = mutableListOf<String>()
     var expanded = 0
+    var autoRepeatSeen = false
     for (token in splitGridTokens(text)) {
-        when {
-            token.startsWith("[") -> {
-                val names = token.removeSurrounding("[", "]").trim()
-                    .split(Regex("\\s+")).filter { it.isNotEmpty() }
-                if (!token.endsWith("]") || names.isEmpty() || names.any { !GRID_IDENT.matches(it) }) return null
-                normalized += token
-            }
-            token.startsWith("fit-content(") -> {
-                val inner = token.substring(token.indexOf('(') + 1, token.length - 1)
-                val bound = normalizeGridBound(draft, inner, allowFr = false) ?: return null
-                normalized += "minmax(auto, $bound)"
-                expanded++
-            }
-            token.startsWith("repeat(") -> {
-                val repeat = normalizeGridRepeat(draft, token) ?: return null
-                expanded += repeat.second
-                if (expanded > 1000) return null
-                normalized += repeat.first
-            }
-            else -> {
-                normalized += normalizeGridTrack(draft, token) ?: return null
-                expanded++
-                if (expanded > 1000) return null
-            }
+        val part = when {
+            token.startsWith("[") -> GridTrackPart(normalizeLineNames(token) ?: return null, 0, isAuto = false)
+            token.startsWith("repeat(") ->
+                normalizeGridTrackPart(draft, token, allowAuto = template) ?: return null
+            else -> GridTrackPart(normalizeGridTrack(draft, token) ?: return null, 1, isAuto = false)
         }
+        if (part.isAuto && autoRepeatSeen) return null
+        autoRepeatSeen = autoRepeatSeen || part.isAuto
+        expanded += part.count
+        if (expanded > 1000) return null
+        normalized += part.normalized
     }
     return normalized.takeIf { expanded > 0 }?.joinToString(" ")
 }
 
-/** `repeat(n, …)` normalized, with its expanded track count. */
-private fun HtmlConverter.normalizeGridRepeat(draft: NodeDraft, token: String): Pair<String, Int>? {
+/** `[name name]` with validated idents, single-spaced; null when malformed. */
+private fun normalizeLineNames(token: String): String? {
+    if (!token.startsWith("[") || !token.endsWith("]")) return null
+    val names = token.removeSurrounding("[", "]").trim()
+        .split(Regex("\\s+")).filter { it.isNotEmpty() }
+    val valid = names.isNotEmpty() &&
+        names.all {
+            GRID_IDENT.matches(it) && it !in setOf("auto", "span", "default")
+        }
+    return if (valid) "[${names.joinToString(" ")}]" else null
+}
+
+/**
+ * `subgrid` plus its optional line-name list: `[names]` groups and
+ * `repeat(n, [names] …)` only — a track size here is malformed.
+ */
+private fun normalizeSubgrid(text: String): String? {
+    // `subgrid[a]` tokenizes as the keyword plus a line-name group.
+    val spaced = if (text.startsWith("subgrid[")) "subgrid " + text.removePrefix("subgrid") else text
+    val tokens = splitGridTokens(spaced)
+    if (tokens.firstOrNull() != "subgrid") return null
+    val normalized = mutableListOf("subgrid")
+    var groups = 0
+    for (token in tokens.drop(1)) {
+        when {
+            token.startsWith("[") -> {
+                normalized += normalizeLineNames(token) ?: return null
+                groups++
+            }
+            token.startsWith("repeat(") && token.endsWith(")") -> {
+                val repeat = normalizeSubgridRepeat(token) ?: return null
+                groups += repeat.second
+                normalized += repeat.first
+            }
+            else -> return null
+        }
+        if (groups > 1000) return null
+    }
+    return normalized.joinToString(" ")
+}
+
+/** `repeat(n, [names] …)` inside a subgrid: (normalized, name groups). */
+private fun normalizeSubgridRepeat(token: String): Pair<String, Int>? {
+    val inner = token.substring(token.indexOf('(') + 1, token.length - 1)
+    val comma = gridTopLevelComma(inner) ?: return null
+    val count = inner.substring(0, comma).trim().toIntOrNull()
+        ?.takeIf { it in 1..1000 } ?: return null
+    val names = splitGridTokens(inner.substring(comma + 1))
+        .map { normalizeLineNames(it) ?: return null }
+    if (names.isEmpty()) return null
+    return "repeat($count, ${names.joinToString(" ")})" to count * names.size
+}
+
+/** One normalized track-list part: its string, track count and auto form. */
+private class GridTrackPart(val normalized: String, val count: Int, val isAuto: Boolean)
+
+/**
+ * `repeat(n, …)` / `repeat(auto-fill|auto-fit, …)` normalized. The auto
+ * forms ([allowAuto] only) repeat fixed-size tracks, so their inner
+ * tracks parse with `fixedOnly`; [GridTrackPart.count] is then the
+ * per-repetition track count, the real count being container-sized.
+ */
+private fun HtmlConverter.normalizeGridTrackPart(
+    draft: NodeDraft,
+    token: String,
+    allowAuto: Boolean,
+    fixedOnly: Boolean = false,
+): GridTrackPart? {
     if (!token.endsWith(")")) return null
     val inner = token.substring(token.indexOf('(') + 1, token.length - 1)
     val comma = gridTopLevelComma(inner) ?: return null
-    val count = inner.substring(0, comma).trim().toIntOrNull()?.takeIf { it in 1..1000 } ?: return null
-    val tracks = mutableListOf<String>()
-    for (part in splitGridTokens(inner.substring(comma + 1))) {
-        if (part.startsWith("[")) {
-            tracks += part
-        } else {
-            if (part.startsWith("repeat(")) return null
-            tracks += normalizeGridTrack(draft, part) ?: return null
-        }
-    }
-    val trackCount = tracks.count { !it.startsWith("[") }
-    if (trackCount == 0 || trackCount * count > 1000) return null
-    return "repeat($count, ${tracks.joinToString(" ")})" to trackCount * count
+    val head = inner.substring(0, comma).trim()
+    val isAuto = head in setOf("auto-fill", "auto-fit")
+    if (isAuto && !allowAuto) return null
+    val count = if (isAuto) null else head.toIntOrNull()?.takeIf { it in 1..1000 } ?: return null
+    val (tracks, trackCount) = normalizeRepeatTracks(
+        draft,
+        inner.substring(comma + 1),
+        isAuto = isAuto,
+        fixedOnly = fixedOnly || isAuto,
+    ) ?: return null
+    if (trackCount == 0 || trackCount * (count ?: 1) > 1000) return null
+    val headText = if (isAuto) head else count.toString()
+    return GridTrackPart(
+        normalized = "repeat($headText, ${tracks.joinToString(" ")})",
+        count = trackCount * (count ?: 1),
+        isAuto = isAuto,
+    )
 }
 
-/** One track token normalized; null when unsupported. */
-private fun HtmlConverter.normalizeGridTrack(draft: NodeDraft, token: String): String? = when {
-    token in setOf("auto", "min-content", "max-content") -> token
-    token.startsWith("minmax(") && token.endsWith(")") -> {
-        val inner = token.substring(token.indexOf('(') + 1, token.length - 1)
-        val comma = gridTopLevelComma(inner)
-        val min = comma?.let { normalizeGridBound(draft, inner.substring(0, it), allowFr = false) }
-        val max = comma?.let { normalizeGridBound(draft, inner.substring(it + 1), allowFr = true) }
-        if (min == null || max == null) null else "minmax($min, $max)"
+/**
+ * The tracks inside one `repeat()`: (normalized tokens, track count).
+ * Only an auto repeat may nest a repeat, and only a fixed one.
+ */
+private fun HtmlConverter.normalizeRepeatTracks(
+    draft: NodeDraft,
+    text: String,
+    isAuto: Boolean,
+    fixedOnly: Boolean,
+): Pair<List<String>, Int>? {
+    val tracks = mutableListOf<String>()
+    var trackCount = 0
+    for (part in splitGridTokens(text)) {
+        when {
+            part.startsWith("[") -> tracks += normalizeLineNames(part) ?: return null
+            part.startsWith("repeat(") -> {
+                if (!isAuto) return null
+                val nested = normalizeGridTrackPart(draft, part, allowAuto = false, fixedOnly = true)
+                    ?: return null
+                tracks += nested.normalized
+                trackCount += nested.count
+            }
+            else -> {
+                tracks += normalizeGridTrack(draft, part, fixedOnly = fixedOnly) ?: return null
+                trackCount++
+            }
+        }
     }
-    else -> normalizeGridBound(draft, token, allowFr = true)
+    return tracks to trackCount
 }
+
+/**
+ * One track token normalized; null when unsupported. With [fixedOnly]
+ * (inside an auto repeat) the track must be fixed-size: a length/%,
+ * `minmax()` (its max may still be `fr`) or `fit-content()`, never a
+ * bare `fr`/`auto`/content keyword.
+ */
+private fun HtmlConverter.normalizeGridTrack(draft: NodeDraft, token: String, fixedOnly: Boolean = false): String? =
+    when {
+        token in setOf("auto", "min-content", "max-content") -> if (fixedOnly) null else token
+        token.startsWith("minmax(") && token.endsWith(")") -> {
+            val inner = token.substring(token.indexOf('(') + 1, token.length - 1)
+            val comma = gridTopLevelComma(inner)
+            val min = comma?.let { normalizeGridBound(draft, inner.substring(0, it), allowFr = false) }
+            val max = comma?.let { normalizeGridBound(draft, inner.substring(it + 1), allowFr = true) }
+            if (min == null || max == null) null else "minmax($min, $max)"
+        }
+        token.startsWith("fit-content(") && token.endsWith(")") -> {
+            val inner = token.substring(token.indexOf('(') + 1, token.length - 1)
+            val bound = normalizeGridBound(draft, inner, allowFr = false)
+                ?.takeIf { it !in setOf("auto", "min-content", "max-content") }
+            if (bound == null) null else "minmax(auto, $bound)"
+        }
+        else -> normalizeGridBound(draft, token, allowFr = !fixedOnly)
+    }
 
 /** A track size bound: `%`/`fr` kept, lengths resolved to px, `auto` kept. */
 private fun HtmlConverter.normalizeGridBound(draft: NodeDraft, token: String, allowFr: Boolean): String? {
@@ -241,17 +363,22 @@ private fun HtmlConverter.normalizeGridBound(draft: NodeDraft, token: String, al
 private fun formatGridDp(dp: Double): String =
     if (dp == dp.toLong().toDouble()) dp.toLong().toString() else dp.toString()
 
-/** Expanded track count of a normalized track list (`none` counts 0). */
+/**
+ * Expanded track count of a normalized track list; 0 when there is no
+ * declared count to report (`none`, `subgrid` borrowing the parent's
+ * tracks, or an auto repeat whose count the container size decides) —
+ * callers then declare no count prop instead of a partial one.
+ */
 internal fun gridTrackListCount(normalized: String): Int {
-    if (normalized == "none") return 0
+    if (normalized == "none" || normalized == "subgrid" || normalized.startsWith("subgrid ")) return 0
     var count = 0
     for (token in splitGridTokens(normalized)) {
         when {
             token.startsWith("[") -> Unit
             token.startsWith("repeat(") -> {
                 val inner = token.substring(token.indexOf('(') + 1, token.length - 1)
-                val comma = gridTopLevelComma(inner) ?: continue
-                val repeat = inner.substring(0, comma).trim().toIntOrNull() ?: continue
+                val comma = gridTopLevelComma(inner) ?: return 0
+                val repeat = inner.substring(0, comma).trim().toIntOrNull() ?: return 0
                 count += repeat * splitGridTokens(inner.substring(comma + 1)).count { !it.startsWith("[") }
             }
             else -> count++

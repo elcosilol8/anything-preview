@@ -973,6 +973,14 @@ public object StackLayout : LayoutStrategy {
  * `stretch` grows the auto tracks instead. `normal` keeps the
  * historical start packing, declared.
  *
+ * `repeat(auto-fill|auto-fit, …)` expands against the axis extent
+ * and gap before placement, so auto-placement fills the expanded
+ * tracks and named lines repeat per iteration; an indefinite axis
+ * extent degrades to one repetition, declared. `auto-fill` keeps
+ * empty expanded tracks at their size, `auto-fit` collapses the
+ * ones placement left empty to zero with their gutters, so `fr`
+ * pattern tracks re-share the freed space.
+ *
  * Track sizing (see GridTracks.kt) applies per axis when a template,
  * areas or an auto-track size is declared on it: `px`/`dp` and `%`
  * tracks resolve first, `auto` tracks take their widest/tallest
@@ -990,6 +998,28 @@ public object StackLayout : LayoutStrategy {
  * sizing is explicit, to the cell width always, unless
  * `alignSelf`/QML alignment opts out. Out-of-flow children are not
  * cells; they append as placeholders for containing-block resolution.
+ *
+ * A nested grid declaring `gridTemplateColumns`/`gridTemplateRows` as
+ * `subgrid` (optionally with `[name …]` line-name groups) inherits
+ * the parent grid's sized tracks over the range it spans on that
+ * axis — exact sizes and the parent's effective gap, so its items
+ * align with the parent's tracks; the parent's named lines in the
+ * range and the declared names map to lines `0..span` for placement.
+ * The parent hands the tracks over through
+ * [MeasureScope.measureWithSubgrid] once its own tracks are sized:
+ * columns with the cell-width measure, rows in a re-measure after
+ * row sizing (the first measure therefore sees subgrid rows degraded
+ * and only feeds the parent's row content sizing). The subgrid's own
+ * gap/content distribution on a subgrid axis does not apply, and
+ * placements beyond the spanned range create implicit auto tracks
+ * after the inherited ones. Without a parent grid context — root,
+ * non-grid parent, or an intrinsic measure before the parent tracks
+ * exist — a subgrid axis degrades, declared, to auto tracks: the
+ * declared line groups imply their count, a bare `subgrid` is one
+ * auto track, and explicit placements grow implicit auto tracks.
+ * Parent track sizing itself never sees subgrid content distributed
+ * over the spanned tracks: an `auto`/`fr` parent track sizes from
+ * the item's degraded intrinsic measure, declared.
  */
 public object GridLayout : LayoutStrategy {
     private class Cell(
@@ -1002,7 +1032,11 @@ public object GridLayout : LayoutStrategy {
         var xOffsetInCell: Double = 0.0,
         var yOffsetInCell: Double = 0.0,
         var stretchWidth: Boolean = true,
-    )
+    ) {
+        /** Whether the item declares `subgrid` on each axis. */
+        val columnSubgrid: Boolean = parseSubgridTemplate(node.propString("gridTemplateColumns")) != null
+        val rowSubgrid: Boolean = parseSubgridTemplate(node.propString("gridTemplateRows")) != null
+    }
 
     /** One item in flow coordinates: cross = across the flow, flow = along it. */
     private class Item(
@@ -1281,16 +1315,24 @@ public object GridLayout : LayoutStrategy {
             }
     }
 
-    /** Cumulative track offsets: track sizes plus the gaps between them. */
-    private fun trackOffsets(sizes: DoubleArray, gap: Double, leading: Double = 0.0): DoubleArray {
+    /**
+     * Cumulative track offsets: track sizes plus the gaps between
+     * them. A collapsed `auto-fit` track keeps the offset it would
+     * have had, but adds no size and no gutter on either side.
+     */
+    private fun trackOffsets(sizes: DoubleArray, gap: Double, leading: Double, tracks: List<GridTrack>?): DoubleArray {
         val offsets = DoubleArray(sizes.size)
         var cursor = leading
         for (index in sizes.indices) {
             offsets[index] = cursor
-            cursor += sizes[index] + gap
+            cursor += sizes[index] + gapBeforeTrack(tracks, index + 1, gap)
         }
         return offsets
     }
+
+    /** Total gutter size on one axis; [tracks] null is the uniform axis. */
+    private fun axisGapTotal(tracks: List<GridTrack>?, count: Int, gap: Double): Double =
+        tracks?.let { trackGapTotal(it, gap) } ?: gap * max(0, count - 1)
 
     /**
      * `justify-content`/`align-content` distribution of [slack] over
@@ -1319,17 +1361,18 @@ public object GridLayout : LayoutStrategy {
         value: String?,
     ) {
         if (value != "stretch" || tracks == null || extent == null) return
-        val slack = extent - gap * max(0, sizes.size - 1) - sizes.sum()
+        val slack = extent - trackGapTotal(tracks, gap) - sizes.sum()
         if (slack <= 0.0) return
-        val auto = tracks.indices.filter { tracks[it].auto }
+        val auto = tracks.indices.filter { tracks[it].auto && !tracks[it].collapsed }
         if (auto.isEmpty()) return
         val extra = slack / auto.size
         for (index in auto) sizes[index] += extra
     }
 
-    /** Total extent of the tracks [start] spans, gaps included. */
-    private fun spannedExtent(sizes: DoubleArray, start: Int, span: Int, gap: Double): Double =
-        (start until start + span).sumOf { sizes[it] } + gap * (span - 1)
+    /** Total extent of the tracks [start] spans, live gaps included. */
+    private fun spanExtent(sizes: DoubleArray, start: Int, span: Int, gap: Double, tracks: List<GridTrack>?): Double =
+        (start until start + span).sumOf { sizes[it] } +
+            (start + 1 until start + span).sumOf { gapBeforeTrack(tracks, it, gap) }
 
     override fun measure(node: UiNode, constraints: Constraints, scope: MeasureScope): MeasuredNode {
         val inFlow = node.children.filter { !it.isOutOfFlow() }
@@ -1340,28 +1383,65 @@ public object GridLayout : LayoutStrategy {
                 placeOutOfFlowChildren(node.children.filter { it.isOutOfFlow() }),
             )
         }
+        // Subgrid axes consume the parent grid's context for this
+        // node (scoped by the engine, so exactly once): inherited
+        // tracks and the parent's gap replace this node's own
+        // template/gap on that axis. A declared subgrid axis with no
+        // context degrades to auto tracks below.
+        val columnSubgrid = parseSubgridTemplate(node.propString("gridTemplateColumns"))
+        val rowSubgrid = parseSubgridTemplate(node.propString("gridTemplateRows"))
+        val subgridColumns = if (columnSubgrid != null) scope.subgridContext?.columns else null
+        val subgridRows = if (rowSubgrid != null) scope.subgridContext?.rows else null
         val gap = node.gapDp(scope)
-        val columnGap = node.propDp("columnGap", density = scope.density) ?: gap
-        val rowGap = node.propDp("rowGap", density = scope.density) ?: gap
+        val columnGap = subgridColumns?.gap ?: node.propDp("columnGap", density = scope.density) ?: gap
+        val rowGap = subgridRows?.gap ?: node.propDp("rowGap", density = scope.density) ?: gap
 
+        // Axis extents percentages/`fr` resolve against, computed
+        // before placement because auto-repeat expansion needs them:
+        // columns against the offered width, rows against a definite
+        // height only (tight constraints, or the minimum height) —
+        // a loose maximum is just a cap. An indefinite extent keeps
+        // an auto-repeat at one repetition, declared.
+        val columnExtent = when {
+            constraints.hasBoundedWidth -> constraints.maxWidth
+            constraints.minWidth > 0.0 -> constraints.minWidth
+            else -> null
+        }
+        val rowExtent = when {
+            constraints.hasTightHeight -> constraints.maxHeight
+            constraints.minHeight > 0.0 -> constraints.minHeight
+            else -> null
+        }
         val areas = parseGridAreas(node.propString("gridTemplateAreas"))
-        val columnTemplateParsed = parseGridTemplate(node.propString("gridTemplateColumns"))
-        val rowTemplateParsed = parseGridTemplate(node.propString("gridTemplateRows"))
-        val columnTemplate = columnTemplateParsed?.tracks
-        val rowTemplate = rowTemplateParsed?.tracks
+        val columnTemplateParsed = if (columnSubgrid == null) {
+            expandAutoRepeat(parseGridTemplate(node.propString("gridTemplateColumns")), columnExtent, columnGap)
+        } else {
+            null
+        }
+        val rowTemplateParsed = if (rowSubgrid == null) {
+            expandAutoRepeat(parseGridTemplate(node.propString("gridTemplateRows")), rowExtent, rowGap)
+        } else {
+            null
+        }
+        val columnLineNames = lineNamesFor(columnTemplateParsed, columnSubgrid, subgridColumns)
+        val rowLineNames = lineNamesFor(rowTemplateParsed, rowSubgrid, subgridRows)
         val autoColumns = parseGridTracks(node.propString("gridAutoColumns"))?.takeIf { it.isNotEmpty() }
         val autoRows = parseGridTracks(node.propString("gridAutoRows"))?.takeIf { it.isNotEmpty() }
         // Declared counts: the widest of template, areas and the numeric
         // vocabulary, so a conflict grows implicit tracks instead of
         // dropping a declaration.
         val declaredColumns = listOfNotNull(
-            columnTemplate?.size?.takeIf { it > 0 },
+            columnTemplateParsed?.tracks?.size?.takeIf { it > 0 },
             areas?.columns,
+            subgridColumns?.trackSizes?.size?.takeIf { it > 0 },
+            columnSubgrid?.degradedTrackCount?.takeIf { subgridColumns == null },
             node.declaredTracks("columns", "columnCount"),
         ).maxOrNull()
         val declaredRows = listOfNotNull(
-            rowTemplate?.size?.takeIf { it > 0 },
+            rowTemplateParsed?.tracks?.size?.takeIf { it > 0 },
             areas?.rows,
+            subgridRows?.trackSizes?.size?.takeIf { it > 0 },
+            rowSubgrid?.degradedTrackCount?.takeIf { subgridRows == null },
             node.declaredTracks("rows", "rowCount"),
         ).maxOrNull()
         val placement = placeCells(
@@ -1370,38 +1450,62 @@ public object GridLayout : LayoutStrategy {
             declaredColumns,
             declaredRows,
             areas,
-            columnTemplateParsed?.lineNames.orEmpty(),
-            rowTemplateParsed?.lineNames.orEmpty(),
+            columnLineNames,
+            rowLineNames,
         )
         val cells = placement.cells
         val columns = placement.columns.coerceAtLeast(1)
         val rows = placement.rows
+        // Placement ran against the expanded counts; now empty
+        // `auto-fit` tracks collapse before sizing (`auto-fill`
+        // tracks stay). Occupancy counts spans, so a track an item
+        // spans over is never empty.
+        val columnTemplate = collapseAutoFitTracks(
+            columnTemplateParsed,
+            cells.flatMap { cell -> cell.column until cell.column + cell.columnSpan }.toSet(),
+        )
+        val rowTemplate = collapseAutoFitTracks(
+            rowTemplateParsed,
+            cells.flatMap { cell -> cell.row until cell.row + cell.rowSpan }.toSet(),
+        )
 
         // Per-axis track sizing only when that axis declares a template,
         // areas or an auto-track size; otherwise the historical uniform
-        // columns / content-height rows stand exactly.
-        val explicitColumns = max(columnTemplate?.size ?: 0, areas?.columns ?: 0)
-        val explicitRows = max(rowTemplate?.size ?: 0, areas?.rows ?: 0)
-        val columnTracks = if (columnTemplate != null || areas != null || autoColumns != null) {
-            extendTracks(columnTemplate.orEmpty(), autoColumns, columns, explicitColumns)
-        } else {
-            null
+        // columns / content-height rows stand exactly. A subgrid axis
+        // sizes as fixed tracks at the inherited sizes (exact through
+        // sizeGridTracks, which never grows a definite track), with
+        // implicit auto tracks after them when placement exceeds the
+        // spanned range; a degraded subgrid axis is plain auto tracks.
+        val explicitColumns = max(
+            max(columnTemplate?.size ?: 0, areas?.columns ?: 0),
+            subgridColumns?.trackSizes?.size ?: columnSubgrid?.degradedTrackCount ?: 0,
+        )
+        val explicitRows = max(
+            max(rowTemplate?.size ?: 0, areas?.rows ?: 0),
+            subgridRows?.trackSizes?.size ?: rowSubgrid?.degradedTrackCount ?: 0,
+        )
+        val columnTracks = when {
+            subgridColumns != null -> subgridTracks(subgridColumns, columns, autoColumns)
+            columnTemplate != null || areas != null || autoColumns != null || columnSubgrid != null ->
+                extendTracks(columnTemplate.orEmpty(), autoColumns, columns, explicitColumns)
+            else -> null
         }
-        val rowTracks = if (rowTemplate != null || areas != null || autoRows != null) {
-            extendTracks(rowTemplate.orEmpty(), autoRows, rows, explicitRows)
-        } else {
-            null
+        val rowTracks = when {
+            subgridRows != null -> subgridTracks(subgridRows, rows, autoRows)
+            rowTemplate != null || areas != null || autoRows != null || rowSubgrid != null ->
+                extendTracks(rowTemplate.orEmpty(), autoRows, rows, explicitRows)
+            else -> null
         }
 
         val columnSizes = columnTracks?.let { tracks ->
-            val extent = when {
-                constraints.hasBoundedWidth -> constraints.maxWidth
-                constraints.minWidth > 0.0 -> constraints.minWidth
-                else -> null
+            val extent = columnExtent
+            val needsContent = tracks.any {
+                !it.collapsed && (it.auto || it.isFlexible || (it.percent != null && extent == null))
             }
-            val needsContent = tracks.any { it.auto || it.isFlexible || (it.percent != null && extent == null) }
             val contributions = if (needsContent) {
                 cells.map { cell ->
+                    // Intrinsic measure: a subgrid cell has no parent
+                    // tracks yet and measures degraded (declared).
                     val intrinsic = scope.measure(cell.node, Constraints(maxHeight = constraints.maxHeight))
                     TrackContribution(
                         cell.column,
@@ -1415,36 +1519,42 @@ public object GridLayout : LayoutStrategy {
             sizeGridTracks(tracks, columnGap, extent, contributions)
         } ?: uniformColumnSizes(cells, columns, columnGap, constraints, scope)
 
-        stretchAutoTracks(
-            columnSizes,
-            columnTracks,
-            columnGap,
-            if (constraints.hasBoundedWidth) constraints.maxWidth else null,
-            node.propEnum("justifyContent"),
-        )
-        val columnExtraGapEarly = if (constraints.hasBoundedWidth) {
+        // On a subgrid axis the parent gap/distribution already
+        // decided the track positions; this node's own content
+        // distribution must not move them.
+        if (subgridColumns == null) {
+            stretchAutoTracks(
+                columnSizes,
+                columnTracks,
+                columnGap,
+                if (constraints.hasBoundedWidth) constraints.maxWidth else null,
+                node.propEnum("justifyContent"),
+            )
+        }
+        val columnExtraGapEarly = if (constraints.hasBoundedWidth && subgridColumns == null) {
             contentDistribution(
                 node.propEnum("justifyContent"),
-                constraints.maxWidth - columnSizes.sum() - columnGap * max(0, columns - 1),
-                columns,
+                constraints.maxWidth - columnSizes.sum() - axisGapTotal(columnTracks, columns, columnGap),
+                liveTrackCount(columnTracks, columns),
             ).second
         } else {
             0.0
         }
         for (cell in cells) {
-            measureCellWidth(node, cell, columnSizes, columnGap + columnExtraGapEarly, constraints, scope)
+            measureCellWidth(
+                node,
+                cell,
+                columnSizes,
+                columnGap + columnExtraGapEarly,
+                columnTracks,
+                constraints,
+                scope,
+                columnLineNames,
+            )
         }
 
         val rowSizes = rowTracks?.let { tracks ->
-            // Rows resolve against a definite height only: tight
-            // constraints (fixed/fill spec, a parent's tight cell) or
-            // the minimum height. A loose maximum is just a cap, so
-            // `fr`/`%` rows fall back to content there, as in CSS.
-            val extent = when {
-                constraints.hasTightHeight -> constraints.maxHeight
-                constraints.minHeight > 0.0 -> constraints.minHeight
-                else -> null
-            }
+            val extent = rowExtent
             val contributions = cells.map { cell ->
                 TrackContribution(
                     cell.row,
@@ -1455,36 +1565,35 @@ public object GridLayout : LayoutStrategy {
             sizeGridTracks(tracks, rowGap, extent, contributions)
         } ?: computeRowHeights(cells, rows, rowGap)
 
-        stretchAutoTracks(
-            rowSizes,
-            rowTracks,
-            rowGap,
-            when {
-                constraints.hasTightHeight -> constraints.maxHeight
-                constraints.minHeight > 0.0 -> constraints.minHeight
-                else -> null
-            },
-            node.propEnum("alignContent"),
-        )
-        val rowExtraGapEarly = contentDistribution(
-            node.propEnum("alignContent"),
-            (
-                when {
-                    constraints.hasTightHeight -> constraints.maxHeight
-                    constraints.minHeight > 0.0 -> constraints.minHeight
-                    else -> 0.0
-                }
-                ) - rowSizes.sum() - rowGap * max(0, rows - 1),
-            rows,
-        ).second
-        if (rowTracks != null) {
+        if (subgridRows == null) {
+            stretchAutoTracks(rowSizes, rowTracks, rowGap, rowExtent, node.propEnum("alignContent"))
+        }
+        val rowExtraGapEarly = if (subgridRows != null) {
+            0.0
+        } else {
+            contentDistribution(
+                node.propEnum("alignContent"),
+                (rowExtent ?: 0.0) - rowSizes.sum() - axisGapTotal(rowTracks, rows, rowGap),
+                liveTrackCount(rowTracks, rows),
+            ).second
+        }
+        // Row tracks are sized now: stretch cells to them, and
+        // re-measure subgrid-row cells (whose first measure had no
+        // row context) against the inherited rows even when this
+        // grid's rows are content-sized.
+        if (rowTracks != null || cells.any { it.rowSubgrid }) {
             stretchCellsToRows(
                 cells,
                 columnSizes,
                 columnGap + columnExtraGapEarly,
+                columnTracks,
                 rowSizes,
                 rowGap + rowExtraGapEarly,
+                rowTracks,
                 scope,
+                columnLineNames,
+                rowLineNames,
+                explicitRowSizing = rowTracks != null,
             )
         }
 
@@ -1492,7 +1601,7 @@ public object GridLayout : LayoutStrategy {
         // explicit row sizing; template/area rows always count.
         val occupiedRows = cells.maxOfOrNull { it.row + it.rowSpan } ?: 0
         val heightRows = if (rowTracks != null) rows else occupiedRows
-        val trackWidth = columnSizes.sum() + columnGap * (columns - 1)
+        val trackWidth = columnSizes.sum() + axisGapTotal(columnTracks, columns, columnGap)
         // A bounded offered width is the block-level grid's width even
         // when its tracks leave space at the end (historical behavior).
         val contentWidth = if (constraints.hasBoundedWidth) {
@@ -1500,21 +1609,29 @@ public object GridLayout : LayoutStrategy {
         } else {
             trackWidth
         }
-        val contentHeight = rowSizes.take(heightRows).sum() + rowGap * max(0, heightRows - 1)
+        val contentHeight = rowSizes.take(heightRows).sum() + axisGapTotal(rowTracks, heightRows, rowGap)
         val size = constraints.constrain(Size(contentWidth, contentHeight))
 
-        val (columnLeading, columnExtraGap) = contentDistribution(
-            node.propEnum("justifyContent"),
-            size.width - trackWidth,
-            columns,
-        )
-        val (rowLeading, rowExtraGap) = contentDistribution(
-            node.propEnum("alignContent"),
-            size.height - contentHeight,
-            heightRows,
-        )
-        val columnOffsets = trackOffsets(columnSizes, columnGap + columnExtraGap, columnLeading)
-        val rowOffsets = trackOffsets(rowSizes, rowGap + rowExtraGap, rowLeading)
+        val (columnLeading, columnExtraGap) = if (subgridColumns != null) {
+            0.0 to 0.0
+        } else {
+            contentDistribution(
+                node.propEnum("justifyContent"),
+                size.width - trackWidth,
+                liveTrackCount(columnTracks, columns),
+            )
+        }
+        val (rowLeading, rowExtraGap) = if (subgridRows != null) {
+            0.0 to 0.0
+        } else {
+            contentDistribution(
+                node.propEnum("alignContent"),
+                size.height - contentHeight,
+                liveTrackCount(rowTracks, heightRows),
+            )
+        }
+        val columnOffsets = trackOffsets(columnSizes, columnGap + columnExtraGap, columnLeading, columnTracks)
+        val rowOffsets = trackOffsets(rowSizes, rowGap + rowExtraGap, rowLeading, rowTracks)
         val placed = cells.map { cell ->
             val margin = cell.node.marginInsets
             PlacedChild(
@@ -1526,6 +1643,118 @@ public object GridLayout : LayoutStrategy {
             )
         } + placeOutOfFlowChildren(node.children.filter { it.isOutOfFlow() })
         return MeasuredNode(node, size, placed)
+    }
+
+    /**
+     * Named lines for one axis: the template's, or for a subgrid axis
+     * the parent's inherited names merged with the declared
+     * `subgrid [name …]…` groups mapped to lines `0..span` (declared
+     * groups past the spanned range drop, declared). A degraded
+     * subgrid keeps its declared names over its auto tracks.
+     */
+    private fun lineNamesFor(
+        template: GridTemplate?,
+        subgrid: SubgridTemplate?,
+        axis: SubgridAxis?,
+    ): Map<String, List<Int>> {
+        if (subgrid == null) return template?.lineNames.orEmpty()
+        val span = axis?.trackSizes?.size ?: subgrid.degradedTrackCount
+        val merged = mutableMapOf<String, MutableList<Int>>()
+        for ((name, lines) in axis?.lineNames.orEmpty()) {
+            merged.getOrPut(name) { mutableListOf() } += lines
+        }
+        for ((name, lines) in subgrid.lineNames) {
+            val kept = lines.filter { it <= span }
+            if (kept.isNotEmpty()) merged.getOrPut(name) { mutableListOf() } += kept
+        }
+        return merged
+    }
+
+    /**
+     * Inherited tracks as fixed sizes; implicit tracks beyond the
+     * span cycle the declared auto-track sizes, else auto.
+     */
+    private fun subgridTracks(axis: SubgridAxis, count: Int, implicit: List<GridTrack>?): List<GridTrack> =
+        List(count) { index ->
+            axis.trackSizes.getOrNull(index)?.let { GridTrack(fixed = it) }
+                ?: implicit?.get((index - axis.trackSizes.size) % implicit.size)
+                ?: GridTrack(auto = true)
+        }
+
+    /**
+     * The [SubgridAxis] for a cell spanning [span] tracks from
+     * [start]: exact sized tracks, the effective gap, and the
+     * parent's named lines in the range remapped to `0..span`. The
+     * item's margins eat into the first/last track so the remaining
+     * boundaries stay aligned with the parent's.
+     */
+    private fun subgridAxisSlice(
+        sizes: DoubleArray,
+        start: Int,
+        span: Int,
+        gap: Double,
+        lineNames: Map<String, List<Int>>,
+        leadingInset: Double,
+        trailingInset: Double,
+    ): SubgridAxis {
+        val tracks = (start until start + span)
+            .map { index -> sizes.getOrElse(index) { 0.0 } }
+            .toMutableList()
+        if (tracks.isNotEmpty()) {
+            tracks[0] = max(0.0, tracks[0] - leadingInset)
+            tracks[tracks.lastIndex] = max(0.0, tracks[tracks.lastIndex] - trailingInset)
+        }
+        val names = mutableMapOf<String, List<Int>>()
+        for ((name, lines) in lineNames) {
+            val kept = lines.filter { it in start..start + span }.map { it - start }
+            if (kept.isNotEmpty()) names[name] = kept
+        }
+        return SubgridAxis(tracks, gap, names)
+    }
+
+    /**
+     * Measures one cell, handing a subgrid cell the parent tracks it
+     * spans: columns always (they are sized before cells measure),
+     * rows only once [rowSizes] exist — before that a subgrid-row
+     * cell measures degraded and is re-measured by
+     * [stretchCellsToRows]. Every re-measure of a subgrid cell goes
+     * through here so the context is never dropped.
+     */
+    private fun measureCell(
+        scope: MeasureScope,
+        cell: Cell,
+        constraints: Constraints,
+        columnSizes: DoubleArray,
+        columnGap: Double,
+        rowSizes: DoubleArray?,
+        rowGap: Double,
+        columnLines: Map<String, List<Int>>,
+        rowLines: Map<String, List<Int>>,
+    ): MeasuredNode {
+        if (!cell.columnSubgrid && !cell.rowSubgrid) return scope.measure(cell.node, constraints)
+        val margin = cell.node.marginInsets
+        val columns = if (cell.columnSubgrid) {
+            subgridAxisSlice(
+                columnSizes,
+                cell.column,
+                cell.columnSpan,
+                columnGap,
+                columnLines,
+                margin.left,
+                margin.right,
+            )
+        } else {
+            null
+        }
+        val rows = if (cell.rowSubgrid && rowSizes != null) {
+            subgridAxisSlice(rowSizes, cell.row, cell.rowSpan, rowGap, rowLines, margin.top, margin.bottom)
+        } else {
+            null
+        }
+        // No axis to hand over yet (subgrid rows before row sizing):
+        // a plain measure, so caches see the degraded measure as-is.
+        if (columns == null && rows == null) return scope.measure(cell.node, constraints)
+        return scope.measureWithSubgrid(cell.node, constraints, columns, rows)
     }
 
     /**
@@ -1573,10 +1802,12 @@ public object GridLayout : LayoutStrategy {
         cell: Cell,
         columnSizes: DoubleArray,
         columnGap: Double,
+        columnTracks: List<GridTrack>?,
         constraints: Constraints,
         scope: MeasureScope,
+        columnLines: Map<String, List<Int>>,
     ) {
-        val cellWidth = spannedExtent(columnSizes, cell.column, cell.columnSpan, columnGap)
+        val cellWidth = spanExtent(columnSizes, cell.column, cell.columnSpan, columnGap, columnTracks)
         val available = max(0.0, cellWidth - cell.node.marginInsets.horizontal)
         fun selfAlign(value: String?): String? = when (value) {
             "start", "flexstart", "selfstart", "left" -> "start"
@@ -1594,10 +1825,22 @@ public object GridLayout : LayoutStrategy {
                 else -> null
             }
         cell.stretchWidth = cellAlign == null
+        // Columns are sized, rows are not: a subgrid cell inherits
+        // its columns now and its rows in stretchCellsToRows.
+        fun measureCellAt(cellConstraints: Constraints): MeasuredNode = measureCell(
+            scope,
+            cell,
+            cellConstraints,
+            columnSizes,
+            columnGap,
+            rowSizes = null,
+            rowGap = 0.0,
+            columnLines = columnLines,
+            rowLines = emptyMap(),
+        )
         when (cellAlign) {
             "start", "center", "end" -> {
-                cell.measured = scope.measure(
-                    cell.node,
+                cell.measured = measureCellAt(
                     Constraints(maxWidth = available, maxHeight = constraints.maxHeight),
                 )
                 val slack = max(0.0, available - cell.measured.size.width)
@@ -1607,8 +1850,7 @@ public object GridLayout : LayoutStrategy {
                     else -> 0.0
                 }
             }
-            else -> cell.measured = scope.measure(
-                cell.node,
+            else -> cell.measured = measureCellAt(
                 Constraints(minWidth = available, maxWidth = available, maxHeight = constraints.maxHeight),
             )
         }
@@ -1619,17 +1861,25 @@ public object GridLayout : LayoutStrategy {
      * align-items: stretch) unless QML vertical alignment or alignSelf
      * opts out, in which case they align inside the cell. A taller
      * fixed/content height overflows its track instead of being capped.
+     * A subgrid-row cell always re-measures here — its first measure
+     * had no row context — with both axes' inherited tracks, whatever
+     * its alignment: on a subgrid axis its size is the spanned tracks.
      */
     private fun stretchCellsToRows(
         cells: List<Cell>,
         columnSizes: DoubleArray,
         columnGap: Double,
+        columnTracks: List<GridTrack>?,
         rowSizes: DoubleArray,
         rowGap: Double,
+        rowTracks: List<GridTrack>?,
         scope: MeasureScope,
+        columnLines: Map<String, List<Int>>,
+        rowLines: Map<String, List<Int>>,
+        explicitRowSizing: Boolean,
     ) {
         for (cell in cells) {
-            val cellHeight = spannedExtent(rowSizes, cell.row, cell.rowSpan, rowGap)
+            val cellHeight = spanExtent(rowSizes, cell.row, cell.rowSpan, rowGap, rowTracks)
             val available = max(0.0, cellHeight - cell.node.marginInsets.vertical)
             val cellAlign = when (cell.node.layoutAlignmentAxes()?.second) {
                 CrossAlignment.Start -> "start"
@@ -1638,24 +1888,33 @@ public object GridLayout : LayoutStrategy {
                 else -> cell.node.propEnum("alignSelf")?.takeIf { it in setOf("start", "center", "end") }
             }
             val slack = max(0.0, available - cell.measured.size.height)
-            if (cellAlign != null) {
-                cell.yOffsetInCell = when (cellAlign) {
-                    "center" -> slack / 2
-                    "end" -> slack
-                    else -> 0.0
-                }
-            } else if (slack > 0.0) {
-                val cellWidth = spannedExtent(columnSizes, cell.column, cell.columnSpan, columnGap)
+            if (cell.rowSubgrid || (explicitRowSizing && cellAlign == null && slack > 0.0)) {
+                val cellWidth = spanExtent(columnSizes, cell.column, cell.columnSpan, columnGap, columnTracks)
                 val availableWidth = max(0.0, cellWidth - cell.node.marginInsets.horizontal)
-                cell.measured = scope.measure(
-                    cell.node,
+                cell.measured = measureCell(
+                    scope,
+                    cell,
                     Constraints(
                         minWidth = if (cell.stretchWidth) availableWidth else 0.0,
                         maxWidth = availableWidth,
                         minHeight = available,
                         maxHeight = max(available, cell.measured.size.height),
                     ),
+                    columnSizes,
+                    columnGap,
+                    rowSizes,
+                    rowGap,
+                    columnLines,
+                    rowLines,
                 )
+            }
+            if (cellAlign != null && (explicitRowSizing || cell.rowSubgrid)) {
+                val alignedSlack = max(0.0, available - cell.measured.size.height)
+                cell.yOffsetInCell = when (cellAlign) {
+                    "center" -> alignedSlack / 2
+                    "end" -> alignedSlack
+                    else -> 0.0
+                }
             }
         }
     }

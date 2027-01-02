@@ -23,6 +23,7 @@ internal fun HtmlConverter.applyExtraCss(
     applyWordBreak(draft, take, invalid)
     applyTextDecoration(draft, take, invalid)
     applyListAndControl(draft, take, invalid)
+    applyInteractionCss(draft, take, invalid)
 }
 
 /** `vertical-align` keyword as the typed enum the inline-flow reads. */

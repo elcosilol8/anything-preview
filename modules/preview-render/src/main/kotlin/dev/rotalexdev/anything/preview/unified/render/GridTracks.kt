@@ -16,10 +16,29 @@ import kotlin.math.max
  * `repeat(n, …)`, `minmax(a, b)` with `a` a length/percentage/`auto`
  * and `b` an `fr`/length/percentage/`auto`, `fit-content(bound)` as
  * `minmax(auto, bound)`, a mixed `calc(fraction% ± dp)` bound, `none`,
- * and named lines (`[name …]`, resolved by placement, including
- * inside `repeat()`). Anything else — `repeat(auto-fill, …)`,
- * negative sizes — makes the whole template unreadable and the
- * caller degrades to the uniform-track behavior instead of guessing.
+ * named lines (`[name …]`, resolved by placement, including inside
+ * `repeat()`), and one `repeat(auto-fill|auto-fit, …)` whose pattern
+ * tracks each carry a definite counting size (a length/percentage, or
+ * the definite minimum of a `minmax()` — `minmax(100px, 1fr)` counts
+ * as 100). Anything else — a second auto-repeat, an auto-repeat
+ * pattern with no definite size (`auto`, a plain `fr`), negative
+ * sizes — makes the whole template unreadable and the caller
+ * degrades to the uniform-track behavior instead of guessing.
+ *
+ * Auto-repeat expansion happens in [expandAutoRepeat] once the axis
+ * extent and gap are known: the repetition count is the largest
+ * positive integer whose pattern tracks, the other declared tracks
+ * (definite sizes, flexible/content tracks at their definite floor
+ * or zero) and the gaps between all of them fit the extent. An
+ * indefinite extent degrades, declared, to exactly one repetition.
+ * `auto-fill` keeps every expanded track; `auto-fit` additionally
+ * collapses the expanded tracks placement left empty (see
+ * [collapseAutoFitTracks]): they size to zero and the gutters on
+ * either side of a collapsed track collapse with them.
+ * `subgrid [name …]…` is not a track list: [parseSubgridTemplate]
+ * reads it and [GridLayout] inherits the parent grid\'s sized tracks
+ * (see [SubgridAxis]); without a parent context it degrades to auto
+ * tracks there.
  */
 
 /** One bound of a `minmax()`, or the floor of a flexible track. */
@@ -41,6 +60,8 @@ internal data class TrackBound(val kind: TrackBoundKind, val value: Double = 0.0
  * (a plain `1fr` carries the CSS `minmax(auto, 1fr)` floor, so
  * [floor] is [TrackBoundKind.AUTO] there). A non-flexible `minmax()`
  * keeps its minimum as [fixed]/[percent]/[auto] plus a growth [cap].
+ * [collapsed] marks an empty `auto-fit` track: it sizes to zero and
+ * its neighbouring gutters collapse (see [gapBeforeTrack]).
  */
 internal data class GridTrack(
     val fixed: Double? = null,
@@ -49,6 +70,7 @@ internal data class GridTrack(
     val auto: Boolean = false,
     val floor: TrackBound? = null,
     val cap: TrackBound? = null,
+    val collapsed: Boolean = false,
 ) {
     val isFlexible: Boolean get() = fr > 0.0
 }
@@ -77,51 +99,224 @@ private val AREA_NAME: Regex = Regex("""^-?[A-Za-z_][A-Za-z0-9_-]*$""")
 
 /**
  * Parses a track-list string. Null when unreadable; an empty list for
- * `none` (a valid template with no explicit tracks).
+ * `none` (a valid template with no explicit tracks). An auto-repeat
+ * read through here has no extent to expand against, so it degrades
+ * to one repetition, declared (the `gridAutoColumns`/`gridAutoRows`
+ * path); templates go through [expandAutoRepeat] instead.
  */
 internal fun parseGridTracks(value: String?): List<GridTrack>? = parseGridTemplate(value)?.tracks
 
-/** A parsed track list plus its named lines (name to 0-based line indexes). */
-internal data class GridTemplate(val tracks: List<GridTrack>, val lineNames: Map<String, List<Int>>)
+/** Which auto-repeat a template carries: keep empty tracks, or collapse them. */
+internal enum class AutoRepeatKind { FILL, FIT }
+
+/**
+ * A parsed track list plus its named lines (name to 0-based line
+ * indexes). When the list carries an auto-repeat, [tracks] and
+ * [lineNames] hold the expansion at [autoRepeatRepetitions]
+ * repetitions (one until [expandAutoRepeat] runs).
+ */
+internal data class GridTemplate(
+    val tracks: List<GridTrack>,
+    val lineNames: Map<String, List<Int>>,
+    val autoRepeat: GridAutoRepeat? = null,
+    val autoRepeatRepetitions: Int = 0,
+)
+
+/** Tracks and line names accumulated for one stretch of a track list. */
+internal class TrackListParts {
+    val tracks: MutableList<GridTrack> = mutableListOf()
+    val lineNames: MutableMap<String, MutableList<Int>> = mutableMapOf()
+
+    fun addNames(token: String): Boolean {
+        val names = bracketNames(token) ?: return false
+        for (name in names) lineNames.getOrPut(name) { mutableListOf() } += tracks.size
+        return true
+    }
+
+    fun addRepeat(repeat: RepeatExpansion): Boolean {
+        repeat(repeat.count ?: 1) {
+            for ((name, lines) in repeat.lineNames) {
+                for (line in lines) lineNames.getOrPut(name) { mutableListOf() } += tracks.size + line
+            }
+            tracks += repeat.tracks
+        }
+        return tracks.size <= MAX_TRACKS
+    }
+
+    fun addTrack(track: GridTrack): Boolean {
+        tracks += track
+        return tracks.size <= MAX_TRACKS
+    }
+}
+
+/**
+ * One `repeat(auto-fill|auto-fit, …)` in a template: the tracks and
+ * line names before it, its pattern (line names relative to the
+ * pattern start), and the tracks after it (line names relative to
+ * the first line after the repeat). [expand] rebuilds the whole
+ * list at any repetition count, line names included per iteration.
+ */
+internal class GridAutoRepeat(
+    val kind: AutoRepeatKind,
+    private val prefix: TrackListParts,
+    private val pattern: RepeatExpansion,
+    private val suffix: TrackListParts,
+) {
+    fun expand(count: Int): GridTemplate {
+        val tracks = prefix.tracks + List(count) { pattern.tracks }.flatten() + suffix.tracks
+        val lineNames = mutableMapOf<String, MutableList<Int>>()
+        fun record(names: Map<String, List<Int>>, offset: Int) {
+            for ((name, lines) in names) {
+                for (line in lines) lineNames.getOrPut(name) { mutableListOf() } += offset + line
+            }
+        }
+        record(prefix.lineNames, 0)
+        repeat(count) { iteration -> record(pattern.lineNames, prefix.tracks.size + iteration * pattern.tracks.size) }
+        record(suffix.lineNames, prefix.tracks.size + count * pattern.tracks.size)
+        return GridTemplate(tracks, lineNames, this, count)
+    }
+
+    /** Track indexes the pattern occupies at [count] repetitions. */
+    fun repeatedRange(count: Int): IntRange = prefix.tracks.size until prefix.tracks.size + count * pattern.tracks.size
+
+    /**
+     * Repetitions that fit [extent] with [gap] between tracks: the
+     * largest positive count whose pattern, the other declared
+     * tracks and every gap fit, capped so the list stays within
+     * [MAX_TRACKS]. One when even a single pattern overflows.
+     */
+    fun repetitionCount(extent: Double, gap: Double): Int {
+        val patternSize = pattern.tracks.sumOf { patternCountingSize(it, extent) ?: 0.0 }
+        val other = prefix.tracks + suffix.tracks
+        val otherSize = other.sumOf { definiteFloorSize(it, extent) ?: 0.0 }
+        val maxCount = max(1, (MAX_TRACKS - other.size) / pattern.tracks.size)
+        val perRepeat = patternSize + max(0.0, gap) * pattern.tracks.size
+        if (perRepeat <= 0.0) return maxCount
+        val budget = extent - otherSize - max(0.0, gap) * (other.size - 1)
+        return kotlin.math.floor((budget + COUNT_EPSILON) / perRepeat).toInt().coerceIn(1, maxCount)
+    }
+}
+
+private const val COUNT_EPSILON: Double = 1e-9
+
+/**
+ * Expands [template]'s auto-repeat (if any) against the axis
+ * [extent] and [gap]. An indefinite extent keeps the declared
+ * one-repetition degradation; a template without an auto-repeat
+ * passes through unchanged.
+ */
+internal fun expandAutoRepeat(template: GridTemplate?, extent: Double?, gap: Double): GridTemplate? {
+    val auto = template?.autoRepeat ?: return template
+    if (extent == null) return template
+    val count = auto.repetitionCount(extent, gap)
+    return if (count == template.autoRepeatRepetitions) template else auto.expand(count)
+}
+
+/**
+ * [template]'s tracks with its empty `auto-fit` tracks marked
+ * collapsed: expanded tracks no item occupies (placement already
+ * ran against the expanded count, so an item spanning a track
+ * keeps it). `auto-fill` and plain templates pass through.
+ */
+internal fun collapseAutoFitTracks(template: GridTemplate?, occupied: Set<Int>): List<GridTrack>? {
+    val auto = template?.autoRepeat ?: return template?.tracks
+    if (auto.kind != AutoRepeatKind.FIT) return template.tracks
+    val range = auto.repeatedRange(template.autoRepeatRepetitions)
+    return template.tracks.mapIndexed { index, track ->
+        if (index in range && index !in occupied) track.copy(collapsed = true) else track
+    }
+}
+
+/** The gutter before track [index]: zero beside a collapsed track. */
+internal fun gapBeforeTrack(tracks: List<GridTrack>?, index: Int, gap: Double): Double = when {
+    index <= 0 -> 0.0
+    tracks?.getOrNull(index)?.collapsed == true -> 0.0
+    tracks?.getOrNull(index - 1)?.collapsed == true -> 0.0
+    else -> gap
+}
+
+/** Total gutter size across [tracks], collapsed gutters excluded. */
+internal fun trackGapTotal(tracks: List<GridTrack>, gap: Double): Double =
+    tracks.indices.sumOf { gapBeforeTrack(tracks, it, gap) }
+
+/** Non-collapsed tracks among the first [count]; [count] without a list. */
+internal fun liveTrackCount(tracks: List<GridTrack>?, count: Int): Int =
+    tracks?.take(count)?.count { !it.collapsed } ?: count
 
 /**
  * Parses a track list keeping `[name …]` line names at their line
  * position (line 0 before the first track), expanding names inside
- * `repeat()` once per iteration. Null when unreadable.
+ * `repeat()` once per iteration. At most one auto-repeat is
+ * readable; it starts at one repetition until [expandAutoRepeat].
+ * Null when unreadable.
  */
 internal fun parseGridTemplate(value: String?): GridTemplate? {
     val text = value?.trim().orEmpty()
     if (text.isEmpty()) return null
     if (text.equals("none", ignoreCase = true)) return GridTemplate(emptyList(), emptyMap())
-    val tracks = mutableListOf<GridTrack>()
-    val lineNames = mutableMapOf<String, MutableList<Int>>()
-    fun recordNames(token: String, atLine: Int): Boolean {
-        val names = bracketNames(token) ?: return false
-        for (name in names) lineNames.getOrPut(name) { mutableListOf() } += atLine
-        return true
-    }
+    val prefix = TrackListParts()
+    var current = prefix
+    var autoKind: AutoRepeatKind? = null
+    var pattern: RepeatExpansion? = null
     for (token in splitTrackTokens(text)) {
         when {
-            token.startsWith("[") -> if (!recordNames(token, tracks.size)) return null
+            token.startsWith("[") -> if (!current.addNames(token)) return null
             token.lowercase().startsWith("repeat(") -> {
                 val repeat = expandRepeatToken(token) ?: return null
-                repeat(repeat.count) {
-                    for ((name, lines) in repeat.lineNames) {
-                        for (line in lines) {
-                            lineNames.getOrPut(name) { mutableListOf() } += tracks.size + line
-                        }
-                    }
-                    tracks += repeat.tracks
+                if (repeat.autoKind != null) {
+                    if (autoKind != null) return null
+                    autoKind = repeat.autoKind
+                    pattern = repeat
+                    current = TrackListParts()
+                } else if (!current.addRepeat(repeat)) {
+                    return null
                 }
-                if (tracks.size > MAX_TRACKS) return null
             }
-            else -> {
-                tracks += parseGridTrack(token) ?: return null
-                if (tracks.size > MAX_TRACKS) return null
-            }
+            else -> if (!current.addTrack(parseGridTrack(token) ?: return null)) return null
         }
     }
-    return tracks.takeIf { it.isNotEmpty() }?.let { GridTemplate(it, lineNames) }
+    val kind = autoKind ?: return prefix.tracks.takeIf { it.isNotEmpty() }
+        ?.let { GridTemplate(it, prefix.lineNames) }
+    val autoPattern = pattern ?: return null
+    if (prefix.tracks.size + autoPattern.tracks.size + current.tracks.size > MAX_TRACKS) return null
+    return GridAutoRepeat(kind, prefix, autoPattern, current).expand(1)
+}
+
+/**
+ * A declared `subgrid` axis: the line names it declares, in order —
+ * the first bracket group names line 0, the next line 1, and so on up
+ * to the spanned track count — and how many bracket groups were
+ * declared ([lineCount], 0 for a bare `subgrid`). Names past the
+ * spanned range are dropped by the caller, declared.
+ */
+internal data class SubgridTemplate(val lineNames: Map<String, List<Int>>, val lineCount: Int) {
+    /**
+     * Auto tracks to degrade to without a parent grid context: the
+     * declared lines imply one fewer track, a bare `subgrid` implies
+     * a single auto track (explicit placements still grow implicit
+     * auto tracks beyond it).
+     */
+    val degradedTrackCount: Int get() = max(1, lineCount - 1)
+}
+
+/**
+ * Parses `subgrid` optionally followed by `[name …]` line-name
+ * groups (`subgrid [start] [mid] [end]`). Null when the value is not
+ * a subgrid declaration — including `subgrid` mixed with track sizes,
+ * which is unreadable as a template and degrades as one.
+ */
+internal fun parseSubgridTemplate(value: String?): SubgridTemplate? {
+    val text = value?.trim().orEmpty()
+    if (text.isEmpty()) return null
+    val tokens = splitTrackTokens(text)
+    if (!tokens.first().equals("subgrid", ignoreCase = true)) return null
+    val lineNames = mutableMapOf<String, MutableList<Int>>()
+    for ((line, token) in tokens.drop(1).withIndex()) {
+        if (!token.startsWith("[")) return null
+        val names = bracketNames(token) ?: return null
+        for (name in names) lineNames.getOrPut(name) { mutableListOf() } += line
+    }
+    return SubgridTemplate(lineNames, lineCount = tokens.size - 1)
 }
 
 /** The names inside a `[name …]` token; null when malformed. */
@@ -132,15 +327,33 @@ private fun bracketNames(token: String): List<String>? {
     return names.takeIf { it.isNotEmpty() && it.all { name -> AREA_NAME.matches(name) } }
 }
 
-/** One `repeat(n, …)` expansion: its tracks, inner line names, count. */
-private class RepeatExpansion(val tracks: List<GridTrack>, val lineNames: Map<String, List<Int>>, val count: Int)
+/**
+ * One `repeat(…)` pattern: its tracks and inner line names, plus
+ * either a fixed [count] or an [autoKind] whose count expansion
+ * decides later. Exactly one of the two is set.
+ */
+internal class RepeatExpansion(
+    val tracks: List<GridTrack>,
+    val lineNames: Map<String, List<Int>>,
+    val count: Int?,
+    val autoKind: AutoRepeatKind?,
+)
 
 private fun expandRepeatToken(token: String): RepeatExpansion? {
     if (!token.endsWith(")")) return null
     val inner = token.substring(token.indexOf('(') + 1, token.length - 1)
     val comma = topLevelComma(inner) ?: return null
-    val count = inner.substring(0, comma).trim().toIntOrNull()?.takeIf { it in 1..MAX_TRACKS }
-        ?: return null
+    val head = inner.substring(0, comma).trim().lowercase()
+    val autoKind = when (head) {
+        "auto-fill" -> AutoRepeatKind.FILL
+        "auto-fit" -> AutoRepeatKind.FIT
+        else -> null
+    }
+    val count = if (autoKind == null) {
+        head.toIntOrNull()?.takeIf { it in 1..MAX_TRACKS } ?: return null
+    } else {
+        null
+    }
     val tracks = mutableListOf<GridTrack>()
     val lineNames = mutableMapOf<String, MutableList<Int>>()
     for (part in splitTrackTokens(inner.substring(comma + 1))) {
@@ -153,9 +366,29 @@ private fun expandRepeatToken(token: String): RepeatExpansion? {
             else -> tracks += parseGridTrack(part) ?: return null
         }
     }
-    if (tracks.isEmpty() || tracks.size * count > MAX_TRACKS) return null
-    return RepeatExpansion(tracks, lineNames, count)
+    if (tracks.isEmpty() || tracks.size * (count ?: 1) > MAX_TRACKS) return null
+    // An auto-repeat pattern must carry a definite counting size per
+    // track (the CSS fixed-size requirement, leniently read: a
+    // definite cap counts where no definite floor exists).
+    if (autoKind != null && tracks.any { patternCountingSize(it, 0.0) == null }) return null
+    return RepeatExpansion(tracks, lineNames, count, autoKind)
 }
+
+/**
+ * A track's definite floor size at [extent]: its length/percentage,
+ * or the definite minimum of a `minmax()`. Null for content-sized
+ * tracks and plain `fr` (floor `auto`).
+ */
+private fun definiteFloorSize(track: GridTrack, extent: Double): Double? = when {
+    track.fixed != null && track.percent != null -> (extent * track.percent + track.fixed).coerceAtLeast(0.0)
+    track.fixed != null -> track.fixed
+    track.percent != null -> extent * track.percent
+    else -> track.floor?.resolve(extent)
+}
+
+/** Counting size of an auto-repeat pattern track; see [expandRepeatToken]. */
+private fun patternCountingSize(track: GridTrack, extent: Double): Double? =
+    definiteFloorSize(track, extent) ?: track.cap?.resolve(extent)
 
 /**
  * Resolves a named-line reference (`name`, `name 2`, `2 name`,
@@ -511,6 +744,8 @@ private fun areaAxis(
  * space (maximize), and flexible tracks share what remains by weight
  * with their floors freezing first (the `minmax()` floor, or content
  * for a plain `fr`). Overflow is kept, never shrunk below a floor/base.
+ * Collapsed `auto-fit` tracks size to zero, take no share of any
+ * distribution, and their gutters do not count against the extent.
  */
 internal fun sizeGridTracks(
     tracks: List<GridTrack>,
@@ -519,7 +754,9 @@ internal fun sizeGridTracks(
     contributions: List<TrackContribution>,
 ): DoubleArray {
     val content = contentSizes(tracks.size, contributions)
-    val sizes = DoubleArray(tracks.size) { index -> baseSize(tracks[index], content[index], extent) }
+    val sizes = DoubleArray(tracks.size) { index ->
+        if (tracks[index].collapsed) 0.0 else baseSize(tracks[index], content[index], extent)
+    }
     distributeSpanDeficits(tracks, sizes, gap, contributions)
     if (extent != null) {
         // Maximize before expanding flexible tracks (CSS order): a
@@ -531,7 +768,9 @@ internal fun sizeGridTracks(
         // Indefinite axis: a flexible track is its floor, raised to
         // content when the floor is a definite minimum below it.
         for (index in tracks.indices) {
-            if (tracks[index].isFlexible) sizes[index] = max(sizes[index], content[index])
+            if (tracks[index].isFlexible && !tracks[index].collapsed) {
+                sizes[index] = max(sizes[index], content[index])
+            }
         }
     }
     return sizes
@@ -578,10 +817,13 @@ private fun distributeSpanDeficits(
     for (contribution in contributions.filter { it.span > 1 }.sortedBy { it.span }) {
         val range = contribution.start until minOf(contribution.start + contribution.span, tracks.size)
         if (range.isEmpty()) continue
-        val available = range.sumOf { sizes[it] } + gap * (contribution.span - 1)
+        val available = range.sumOf { sizes[it] } +
+            (range.first + 1..range.last).sumOf { gapBeforeTrack(tracks, it, gap) }
         val deficit = contribution.size - available
         if (deficit <= 0.0) continue
-        val eligible = range.filter { index -> tracks[index].auto || tracks[index].isFlexible }
+        val eligible = range.filter { index ->
+            !tracks[index].collapsed && (tracks[index].auto || tracks[index].isFlexible)
+        }
         if (eligible.isEmpty()) continue
         val extra = deficit / eligible.size
         for (index in eligible) sizes[index] += extra
@@ -595,9 +837,9 @@ private fun distributeSpanDeficits(
  * `minmax(200px, 1fr) 1fr` in 300dp is 200/100, not 250/50.
  */
 private fun distributeFlexible(tracks: List<GridTrack>, sizes: DoubleArray, gap: Double, extent: Double) {
-    val flexible = tracks.indices.filter { tracks[it].isFlexible }
+    val flexible = tracks.indices.filter { tracks[it].isFlexible && !tracks[it].collapsed }
     if (flexible.isEmpty()) return
-    val gaps = gap * max(0, tracks.size - 1)
+    val gaps = trackGapTotal(tracks, gap)
     val nonFlexible = tracks.indices.filter { !tracks[it].isFlexible }.sumOf { sizes[it] }
     var remaining = extent - gaps - nonFlexible
     val unfrozen = flexible.toMutableList()
@@ -619,11 +861,11 @@ private fun distributeFlexible(tracks: List<GridTrack>, sizes: DoubleArray, gap:
 
 /** Leftover space grows non-flexible `minmax()` tracks toward their caps, evenly. */
 private fun growCappedTracks(tracks: List<GridTrack>, sizes: DoubleArray, gap: Double, extent: Double) {
-    var leftover = extent - gap * max(0, tracks.size - 1) - sizes.sum()
+    var leftover = extent - trackGapTotal(tracks, gap) - sizes.sum()
     if (leftover <= 0.0) return
     val capped = tracks.indices.filter { index ->
         val cap = tracks[index].cap?.resolve(extent)
-        cap != null && cap > sizes[index]
+        !tracks[index].collapsed && cap != null && cap > sizes[index]
     }.toMutableList()
     while (leftover > 0.0 && capped.isNotEmpty()) {
         val share = leftover / capped.size

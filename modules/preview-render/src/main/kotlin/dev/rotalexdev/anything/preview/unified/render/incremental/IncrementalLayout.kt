@@ -15,7 +15,10 @@ import dev.rotalexdev.anything.preview.unified.render.PlacedChild
 import dev.rotalexdev.anything.preview.unified.render.PlacedNode
 import dev.rotalexdev.anything.preview.unified.render.Point
 import dev.rotalexdev.anything.preview.unified.render.Size
+import dev.rotalexdev.anything.preview.unified.render.SubgridAxis
+import dev.rotalexdev.anything.preview.unified.render.SubgridContext
 import dev.rotalexdev.anything.preview.unified.render.TextMeasurer
+import dev.rotalexdev.anything.preview.unified.render.deflatedBy
 import dev.rotalexdev.anything.preview.unified.render.formsAbsoluteContainingBlock
 import dev.rotalexdev.anything.preview.unified.render.formsFixedContainingBlock
 import dev.rotalexdev.anything.preview.unified.render.isOutOfFlow
@@ -25,7 +28,9 @@ import dev.rotalexdev.anything.preview.unified.render.resolveOutOfFlow
 
 /**
  * Incremental layout (9A): measure results cached by
- * (subtree hash, constraints, environment fingerprint).
+ * (subtree hash, constraints, subgrid context, environment
+ * fingerprint) — the same subgrid item under different parent
+ * tracks is a different measure and must not hit.
  *
  * The stock [LayoutEngine] measures recursively with no memo, so a
  * one-character edit re-measures the whole tree. This engine applies
@@ -74,7 +79,12 @@ public class IncrementalLayoutEngine(
         require(maxCacheEntries > 0) { "maxCacheEntries must be > 0" }
     }
 
-    private data class MeasureKey(val subtree: SubtreeHash, val constraints: Constraints, val fingerprint: String)
+    private data class MeasureKey(
+        val subtree: SubtreeHash,
+        val constraints: Constraints,
+        val subgrid: SubgridContext?,
+        val fingerprint: String,
+    )
 
     private val fingerprint: String =
         "registry=$registryVersion;density=$density;fontScale=$fontScale;" +
@@ -106,7 +116,7 @@ public class IncrementalLayoutEngine(
             fixedBlock = viewportSize,
             density = density,
             fontScale = fontScale,
-            measureChild = ::measureCached,
+            measureChild = { child, childConstraints -> measureCached(child, childConstraints) },
         )
         return measured.placeAt(Point.ZERO)
     }
@@ -125,13 +135,17 @@ public class IncrementalLayoutEngine(
             fixedBlock = measured.size,
             density = density,
             fontScale = fontScale,
-            measureChild = ::measureCached,
+            measureChild = { child, childConstraints -> measureCached(child, childConstraints) },
         )
     }
 
-    /** Cache-first recursive measure; root leftovers stay pending. */
-    private fun measureCached(node: UiNode, constraints: Constraints): MeasuredNode {
-        val key = MeasureKey(hasher.hash(node), constraints, fingerprint)
+    /**
+     * Cache-first recursive measure; root leftovers stay pending.
+     * [subgrid] is the parent grid's track context for this node
+     * alone (see LayoutEngine.measureNode) and part of the key.
+     */
+    private fun measureCached(node: UiNode, constraints: Constraints, subgrid: SubgridContext? = null): MeasuredNode {
+        val key = MeasureKey(hasher.hash(node), constraints, subgrid, fingerprint)
         cache[key]?.let { cached ->
             cacheHits++
             reusedNodes += node.nodeCount
@@ -139,7 +153,7 @@ public class IncrementalLayoutEngine(
         }
         cacheMisses++
         measuredNodes++
-        val measured = measureUncached(node, constraints)
+        val measured = measureUncached(node, constraints, subgrid)
         cache[key] = measured
         while (cache.size > maxCacheEntries) {
             val eldest = cache.entries.iterator()
@@ -164,11 +178,11 @@ public class IncrementalLayoutEngine(
         "reused=$reusedNodes cacheEntries=${cache.size}"
 
     /** Mirrors LayoutEngine.measure exactly; see class doc. */
-    private fun measureUncached(node: UiNode, constraints: Constraints): MeasuredNode {
+    private fun measureUncached(node: UiNode, constraints: Constraints, subgrid: SubgridContext?): MeasuredNode {
         val padding = node.paddingInsets
         val specified = applySizeSpec(node, constraints)
         val contentConstraints = specified.deflate(padding)
-        val scope = EngineScope()
+        val scope = EngineScope(subgrid.deflatedBy(padding))
         val content = registry.strategyFor(node).measure(node, contentConstraints, scope)
         val total = specified.constrain(
             Size(
@@ -206,7 +220,7 @@ public class IncrementalLayoutEngine(
                 fixedBlock = fixedBlock,
                 density = density,
                 fontScale = fontScale,
-                measureChild = ::measureCached,
+                measureChild = { child, childConstraints -> measureCached(child, childConstraints) },
             )
         } else {
             measured
@@ -256,13 +270,20 @@ public class IncrementalLayoutEngine(
         ).also { it.containingBlockResolved = cached.containingBlockResolved }
     }
 
-    private inner class EngineScope : MeasureScope {
+    private inner class EngineScope(override val subgridContext: SubgridContext?) : MeasureScope {
         override val density: Float get() = this@IncrementalLayoutEngine.density
         override val fontScale: Float get() = this@IncrementalLayoutEngine.fontScale
         override val textMeasurer: TextMeasurer get() = this@IncrementalLayoutEngine.textMeasurer
 
         override fun measure(child: UiNode, constraints: Constraints): MeasuredNode =
             this@IncrementalLayoutEngine.measureCached(child, constraints)
+
+        override fun measureWithSubgrid(
+            child: UiNode,
+            constraints: Constraints,
+            columns: SubgridAxis?,
+            rows: SubgridAxis?,
+        ): MeasuredNode = this@IncrementalLayoutEngine.measureCached(child, constraints, SubgridContext(columns, rows))
     }
 
     public companion object {

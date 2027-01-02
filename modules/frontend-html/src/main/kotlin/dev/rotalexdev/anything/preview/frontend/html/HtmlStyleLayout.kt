@@ -221,11 +221,8 @@ internal fun HtmlConverter.applyGap(
 
 /** Properties preserved verbatim as camelCase string props (declared, not interpreted). */
 internal val RAW_PROP_PROPERTIES: List<String> = listOf(
-    "cursor",
     "text-decoration",
     "list-style-type",
-    "pointer-events",
-    "user-select",
 )
 
 internal val BORDER_STYLES: Set<String> = setOf(

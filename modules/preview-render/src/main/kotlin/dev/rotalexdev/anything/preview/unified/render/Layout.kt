@@ -138,6 +138,57 @@ public class PlacedNode(
 }
 
 /**
+ * One axis of a CSS `subgrid` inheritance: the parent grid's already
+ * sized tracks over the range the subgrid item spans, in dp, plus the
+ * parent's effective gap on that axis and the parent's named lines in
+ * the spanned range, remapped to subgrid line indexes `0..span`. The
+ * subgrid lays its own items out against exactly these tracks, so its
+ * tracks align with the parent's; its own `gap` and content
+ * distribution on that axis do not apply.
+ */
+public data class SubgridAxis(
+    public val trackSizes: List<Double>,
+    public val gap: Double,
+    public val lineNames: Map<String, List<Int>> = emptyMap(),
+) {
+    init {
+        require(trackSizes.all { it.isFinite() && it >= 0.0 }) { "subgrid track sizes must be finite and >= 0" }
+        require(gap.isFinite() && gap >= 0.0) { "subgrid gap must be finite and >= 0" }
+    }
+}
+
+/**
+ * The subgrid axes a parent grid hands to one grid item, per axis:
+ * null on an axis the item does not declare `subgrid` on (or whose
+ * parent tracks are not sized yet). The context belongs to that one
+ * item's measure only — the engine scopes it to the item, so it never
+ * leaks to siblings or descendants; a nested subgrid gets a fresh
+ * context sliced from its own parent grid.
+ */
+public data class SubgridContext(public val columns: SubgridAxis? = null, public val rows: SubgridAxis? = null)
+
+/**
+ * This context shrunk by [padding]: the leading/trailing insets eat
+ * into the first/last inherited track so the remaining track
+ * boundaries stay aligned with the parent's (clamped at zero when an
+ * inset exceeds its track, declared).
+ */
+internal fun SubgridContext?.deflatedBy(padding: Insets): SubgridContext? {
+    if (this == null || padding == Insets.ZERO) return this
+    fun SubgridAxis.deflate(leading: Double, trailing: Double): SubgridAxis {
+        if (trackSizes.isEmpty() || (leading == 0.0 && trailing == 0.0)) return this
+        val sizes = trackSizes.toMutableList()
+        sizes[0] = max(0.0, sizes[0] - leading)
+        sizes[sizes.lastIndex] = max(0.0, sizes[sizes.lastIndex] - trailing)
+        return copy(trackSizes = sizes)
+    }
+    return SubgridContext(
+        columns = columns?.deflate(padding.left, padding.right),
+        rows = rows?.deflate(padding.top, padding.bottom),
+    )
+}
+
+/**
  * What a [LayoutStrategy] can do while measuring: measure children through
  * the engine (so their own padding/size-spec/strategy apply) and read the
  * environment (density, font scale, text measurement).
@@ -147,8 +198,33 @@ public interface MeasureScope {
     public val fontScale: Float
     public val textMeasurer: TextMeasurer
 
+    /**
+     * The [SubgridContext] the parent grid handed to the node being
+     * measured, for a grid strategy to consume on the axes it declares
+     * `subgrid`; null when there is no parent grid context (the
+     * subgrid then degrades to auto tracks, declared in [GridLayout]).
+     */
+    public val subgridContext: SubgridContext?
+        get() = null
+
     /** Measures [child] under [constraints] with the full engine rules. */
     public fun measure(child: UiNode, constraints: Constraints): MeasuredNode
+
+    /**
+     * Measures a grid item that declares `subgrid`, handing it the
+     * parent tracks it spans per axis (null where it does not declare
+     * subgrid or the parent tracks are not sized yet). The default
+     * drops the context — the child degrades to auto tracks on its
+     * subgrid axes — so a scope that cannot carry it still measures
+     * correctly, just without track alignment. The engines override
+     * this to scope the context to exactly this child's measure.
+     */
+    public fun measureWithSubgrid(
+        child: UiNode,
+        constraints: Constraints,
+        columns: SubgridAxis?,
+        rows: SubgridAxis?,
+    ): MeasuredNode = measure(child, constraints)
 }
 
 /**
@@ -591,7 +667,7 @@ public class LayoutEngine(
             fixedBlock = viewportSize,
             density = density,
             fontScale = fontScale,
-            measureChild = ::measureNode,
+            measureChild = { child, childConstraints -> measureNode(child, childConstraints) },
         )
         return measured.placeAt(Point.ZERO)
     }
@@ -611,16 +687,23 @@ public class LayoutEngine(
             fixedBlock = measured.size,
             density = density,
             fontScale = fontScale,
-            measureChild = ::measureNode,
+            measureChild = { child, childConstraints -> measureNode(child, childConstraints) },
         )
     }
 
-    /** Recursive measure; out-of-flow leftovers stay pending for the caller. */
-    private fun measureNode(node: UiNode, constraints: Constraints): MeasuredNode {
+    /**
+     * Recursive measure; out-of-flow leftovers stay pending for the
+     * caller. [subgrid] is the parent grid's track context for this
+     * node alone: it reaches the strategy through the scope (padding
+     * deflated, so track boundaries stay aligned) and is not passed
+     * to children — they start with no context unless this node's
+     * strategy hands them their own.
+     */
+    private fun measureNode(node: UiNode, constraints: Constraints, subgrid: SubgridContext? = null): MeasuredNode {
         val padding = node.paddingInsets
         val specified = applySizeSpec(node, constraints)
         val contentConstraints = specified.deflate(padding)
-        val scope = EngineScope()
+        val scope = EngineScope(subgrid.deflatedBy(padding))
         val content = registry.strategyFor(node).measure(node, contentConstraints, scope)
         val total = specified.constrain(
             Size(
@@ -668,7 +751,7 @@ public class LayoutEngine(
                 fixedBlock = fixedBlock,
                 density = density,
                 fontScale = fontScale,
-                measureChild = ::measureNode,
+                measureChild = { child, childConstraints -> measureNode(child, childConstraints) },
             )
         } else {
             measured
@@ -757,12 +840,19 @@ public class LayoutEngine(
         return effectiveMin to effectiveMax
     }
 
-    private inner class EngineScope : MeasureScope {
+    private inner class EngineScope(override val subgridContext: SubgridContext?) : MeasureScope {
         override val density: Float get() = this@LayoutEngine.density
         override val fontScale: Float get() = this@LayoutEngine.fontScale
         override val textMeasurer: TextMeasurer get() = this@LayoutEngine.textMeasurer
 
         override fun measure(child: UiNode, constraints: Constraints): MeasuredNode =
             this@LayoutEngine.measureNode(child, constraints)
+
+        override fun measureWithSubgrid(
+            child: UiNode,
+            constraints: Constraints,
+            columns: SubgridAxis?,
+            rows: SubgridAxis?,
+        ): MeasuredNode = this@LayoutEngine.measureNode(child, constraints, SubgridContext(columns, rows))
     }
 }

@@ -6,8 +6,12 @@ import dev.rotalexdev.anything.preview.unified.ir.SizeSpec
 
 /**
  * `width`/`height` plus the `min-`/`max-` clamps, then the `width`/
- * `height` attribute fallback for axes CSS did not declare. Fixed sizes
- * land provisionally; [applyBoxModel] rewrites them with the
+ * `height` attribute fallback for axes CSS did not declare. The logical
+ * `inline-size`/`block-size` family lands on the same axes first
+ * (horizontal-tb mapping, like the logical insets; `writing-mode` is
+ * not interpreted), so a physical declaration of the same axis wins,
+ * the cascade map keeping no source order between the aliases. Fixed
+ * sizes land provisionally; [applyBoxModel] rewrites them with the
  * box-sizing/min-max/aspect-ratio adjustment.
  */
 internal fun HtmlConverter.applySizes(
@@ -16,11 +20,25 @@ internal fun HtmlConverter.applySizes(
     take: (String) -> String?,
     invalid: (String, String, String) -> Unit,
 ) {
-    for ((property, isWidth) in listOf("width" to true, "height" to false)) {
+    for ((property, isWidth) in listOf(
+        "inline-size" to true,
+        "block-size" to false,
+        "width" to true,
+        "height" to false,
+    )) {
         applyDeclaredSize(draft, property, isWidth, take, invalid)
     }
-    for (property in listOf("min-width", "max-width", "min-height", "max-height")) {
-        applySizeConstraint(draft, property, take, invalid)
+    for ((property, target) in listOf(
+        "min-inline-size" to "min-width",
+        "max-inline-size" to "max-width",
+        "min-block-size" to "min-height",
+        "max-block-size" to "max-height",
+        "min-width" to "min-width",
+        "max-width" to "max-width",
+        "min-height" to "min-height",
+        "max-height" to "max-height",
+    )) {
+        applySizeConstraint(draft, property, target, take, invalid)
     }
     applyAttrSizeFallbacks(draft, declarations)
 }
@@ -63,20 +81,23 @@ internal fun setDeclaredSize(
     fixedDp: Double?,
     definite: Boolean = true,
 ) {
+    // A later alias declaration replaces the earlier one whole: a
+    // non-fixed spec clears any fixed dp the logical alias declared.
     if (isWidth) {
         draft.width = spec
-        if (fixedDp != null) draft.declaredWidthDp = fixedDp
-        if (definite) draft.widthAutoOrAbsent = false
+        draft.declaredWidthDp = fixedDp
+        draft.widthAutoOrAbsent = !definite
     } else {
         draft.height = spec
-        if (fixedDp != null) draft.declaredHeightDp = fixedDp
-        if (definite) draft.heightAutoOrAbsent = false
+        draft.declaredHeightDp = fixedDp
+        draft.heightAutoOrAbsent = !definite
     }
 }
 
 internal fun HtmlConverter.applySizeConstraint(
     draft: NodeDraft,
     property: String,
+    target: String,
     take: (String) -> String?,
     invalid: (String, String, String) -> Unit,
 ) {
@@ -92,15 +113,15 @@ internal fun HtmlConverter.applySizeConstraint(
         is CssSize.Dp -> if (size.value < 0.0) {
             invalid(property, value, "a non-negative length or percentage")
         } else {
-            draft.props[camelCase(property)] = PropValue.Dim(size.value, DimUnit.DP)
-            storeMinMaxDp(draft, property, size.value)
+            draft.props[camelCase(target)] = PropValue.Dim(size.value, DimUnit.DP)
+            storeMinMaxDp(draft, target, size.value)
         }
         is CssSize.Fraction -> if (size.value < 0.0) {
             invalid(property, value, "a non-negative length or percentage")
         } else {
-            draft.props[camelCase(property)] = PropValue.Dim(size.value, DimUnit.FRACTION)
+            draft.props[camelCase(target)] = PropValue.Dim(size.value, DimUnit.FRACTION)
         }
-        is CssSize.Mixed -> draft.props[camelCase(property)] = size.toPropValue()!!
+        is CssSize.Mixed -> draft.props[camelCase(target)] = size.toPropValue()!!
         else -> invalid(property, value, "a non-negative length or percentage")
     }
 }
@@ -123,14 +144,14 @@ internal fun storeMinMaxDp(draft: NodeDraft, property: String, value: Double) {
 
 /** Attribute sizes apply only on axes CSS did not declare at all. */
 internal fun applyAttrSizeFallbacks(draft: NodeDraft, declarations: Map<String, String>) {
-    if ("width" !in declarations && draft.attrWidth != null) {
+    if ("width" !in declarations && "inline-size" !in declarations && draft.attrWidth != null) {
         draft.width = draft.attrWidth
         (draft.attrWidth as? SizeSpec.Fixed)?.let {
             draft.declaredWidthDp = it.dp
             draft.widthAutoOrAbsent = false
         }
     }
-    if ("height" !in declarations && draft.attrHeight != null) {
+    if ("height" !in declarations && "block-size" !in declarations && draft.attrHeight != null) {
         draft.height = draft.attrHeight
         (draft.attrHeight as? SizeSpec.Fixed)?.let {
             draft.declaredHeightDp = it.dp

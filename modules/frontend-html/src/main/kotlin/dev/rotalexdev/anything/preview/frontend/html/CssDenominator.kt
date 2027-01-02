@@ -58,8 +58,11 @@ public data class CssPropertyProbe(public val name: String, public val group: St
  * containing-block flag);
  * others change geometry here (margin-auto centering, aspect-ratio
  * derivation, box-sizing spec adjustment, order sorting, absolute
- * min/max clamping). Coverage stays UNPROVEN until oracle evidence
- * exists; a supported share is not a fidelity level.
+ * min/max clamping). Logical sizes/overflow map to the physical axes
+ * (horizontal-tb; `writing-mode` is unsupported), and the interaction
+ * keywords (cursor/pointer-events/user-select/resize) land as typed
+ * enum props the renderer does not consume yet. Coverage stays
+ * UNPROVEN until oracle evidence exists; a supported share is not a fidelity level.
  */
 public object CssDenominator {
     /** Every denominator property with its group and probe value. */
@@ -430,4 +433,8 @@ internal val INTERPRETED_CSS_PROPERTIES: Set<String> = setOf(
     "flex-flow", "place-items", "place-content", "place-self",
     "justify-items", "justify-self",
     "hyphens", "text-align-last", "line-clamp",
+    "inline-size", "block-size",
+    "min-inline-size", "max-inline-size", "min-block-size", "max-block-size",
+    "overflow-block", "overflow-inline",
+    "cursor", "pointer-events", "user-select", "resize",
 )

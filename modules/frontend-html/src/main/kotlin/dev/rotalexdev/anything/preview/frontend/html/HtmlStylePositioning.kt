@@ -31,7 +31,7 @@ internal fun HtmlConverter.applyPositioning(
     applyInsetShorthand(draft, take, invalid)
     applyLogicalInsets(draft, take, invalid)
     applyOffsetLonghands(draft, take, invalid)
-    applyOverflow(draft, take)
+    applyOverflow(draft, take, invalid)
     take("z-index")?.let { value ->
         val zIndex = parseCssNumber(value)
         if (zIndex == null || zIndex % 1.0 != 0.0) {
@@ -107,14 +107,55 @@ internal fun HtmlConverter.applyOffsetLonghands(
     }
 }
 
-internal fun HtmlConverter.applyOverflow(draft: NodeDraft, take: (String) -> String?) {
-    val overflow = take("overflow") ?: take("overflow-y") ?: take("overflow-x")
-    if (overflow != null) {
-        val value = overflow.trim().lowercase()
-        draft.props["overflow"] = PropValue.Str(value)
-        if ((value == "auto" || value == "scroll") && draft.kind in RESHAPABLE_KINDS) {
-            draft.kind = NodeKinds.Scroll
+internal val OVERFLOW_KEYWORDS: Set<String> = setOf("visible", "hidden", "clip", "scroll", "auto")
+
+/**
+ * Overflow per axis as `overflowX`/`overflowY` props plus the combined
+ * `overflow` prop the renderer reads, reshaping a container to scroll
+ * when either axis scrolls. The shorthand takes one keyword (both
+ * axes) or two (`overflow: <x> <y>`); the logical `overflow-inline`/
+ * `overflow-block` map to x/y (horizontal-tb, like the logical
+ * insets) and physical longhands win over them. An unreadable keyword
+ * warns and stays raw, axis by axis.
+ */
+internal fun HtmlConverter.applyOverflow(
+    draft: NodeDraft,
+    take: (String) -> String?,
+    invalid: (String, String, String) -> Unit,
+) {
+    var overflowX: String? = null
+    var overflowY: String? = null
+    take("overflow")?.let { value ->
+        val keywords = value.trim().lowercase().split(Regex("\\s+")).filter { it.isNotEmpty() }
+        if (keywords.size in 1..2 && keywords.all { it in OVERFLOW_KEYWORDS }) {
+            overflowX = keywords[0]
+            overflowY = keywords.getOrNull(1) ?: keywords[0]
+        } else {
+            invalid("overflow", value, "one or two of visible, hidden, clip, scroll, auto")
         }
+    }
+    for ((property, isX) in listOf(
+        "overflow-inline" to true,
+        "overflow-block" to false,
+        "overflow-x" to true,
+        "overflow-y" to false,
+    )) {
+        take(property)?.let { value ->
+            val keyword = value.trim().lowercase()
+            if (keyword in OVERFLOW_KEYWORDS) {
+                if (isX) overflowX = keyword else overflowY = keyword
+            } else {
+                invalid(property, value, "visible, hidden, clip, scroll or auto")
+            }
+        }
+    }
+    overflowX?.let { draft.props["overflowX"] = PropValue.Str(it) }
+    overflowY?.let { draft.props["overflowY"] = PropValue.Str(it) }
+    val combined = overflowY ?: overflowX
+    if (combined != null) {
+        draft.props["overflow"] = PropValue.Str(combined)
+        val scrolls = overflowX in setOf("auto", "scroll") || overflowY in setOf("auto", "scroll")
+        if (scrolls && draft.kind in RESHAPABLE_KINDS) draft.kind = NodeKinds.Scroll
     }
 }
 
