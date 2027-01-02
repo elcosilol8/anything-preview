@@ -30,12 +30,6 @@ internal data class BorderSidePaint(val width: Double, val style: String, val co
 private val BORDER_SIDE_NAMES: List<String> = listOf("Top", "Right", "Bottom", "Left")
 
 /**
- * Paints the node's border: per-side props when a frontend declared
- * them, else the uniform `Style.border` stroke. Either way the paint
- * stays inside [bounds] (a centered stroke would spill half its
- * width outside the border box, which CSS never does).
- */
-/**
  * The node's per-corner radii from the typed `border*Radius` props
  * (elliptical `…Vertical` included); [fallback] uniform when no
  * corner is declared. A declared corner set is complete — the
@@ -59,6 +53,12 @@ internal fun CornerRadii.shrunkBy(amount: Double): CornerRadii {
     return CornerRadii(shrink(topLeft), shrink(topRight), shrink(bottomRight), shrink(bottomLeft))
 }
 
+/**
+ * Paints the node's border: per-side props when a frontend declared
+ * them, else the uniform `Style.border` stroke. Either way the paint
+ * stays inside [bounds] (a centered stroke would spill half its
+ * width outside the border box, which CSS never does).
+ */
 internal fun DisplayListBuilder.paintBorder(node: UiNode, bounds: Bounds, corner: Double) {
     val sides = borderSides(node)
     if (sides == null) {
