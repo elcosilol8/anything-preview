@@ -115,22 +115,44 @@ internal fun parseUrlTarget(token: String): String? {
  */
 private fun applyListStyleShorthand(draft: NodeDraft, value: String): Boolean {
     val tokens = splitValueTokens(value.trim())
-    var type: String? = null
-    var marker: String? = null
-    var position: String? = null
-    var image: String? = null
-    var imageDeclared = false
+    val shorthand = ListStyleShorthand()
     var noneCount = 0
     var valid = tokens.isNotEmpty() && tokens.size <= 3
     for (token in tokens) {
         if (!valid) break
+        if (token.lowercase() == "none") {
+            noneCount++
+        } else {
+            shorthand.consume(token)
+            valid = shorthand.valid
+        }
+    }
+    if (valid) valid = shorthand.resolveNone(noneCount)
+    if (!valid) return false
+    shorthand.applyTo(draft)
+    return true
+}
+
+/** The components collected from one `list-style` shorthand value. */
+private class ListStyleShorthand {
+    private var type: String? = null
+    private var marker: String? = null
+    private var position: String? = null
+    private var image: String? = null
+    private var imageDeclared: Boolean = false
+
+    /** False once a token is duplicated or unreadable. */
+    var valid: Boolean = true
+        private set
+
+    /** Classifies one non-`none` token as position, image, type or marker. */
+    fun consume(token: String) {
         val keyword = token.lowercase()
         when {
             keyword == "inside" || keyword == "outside" -> {
                 valid = position == null
                 position = keyword
             }
-            keyword == "none" -> noneCount++
             keyword.startsWith("url(") -> {
                 image = parseUrlTarget(token)
                 valid = !imageDeclared && image != null
@@ -146,33 +168,41 @@ private fun applyListStyleShorthand(draft: NodeDraft, value: String): Boolean {
             }
         }
     }
-    repeat(noneCount) {
-        when {
-            type == null && marker == null && !imageDeclared -> {
-                type = "none"
-                imageDeclared = true
+
+    /** Places each bare `none` into the type/image slots still unset. */
+    fun resolveNone(noneCount: Int): Boolean {
+        repeat(noneCount) {
+            when {
+                type == null && marker == null && !imageDeclared -> {
+                    type = "none"
+                    imageDeclared = true
+                }
+                type == null && marker == null -> type = "none"
+                !imageDeclared -> imageDeclared = true
+                else -> valid = false
             }
-            type == null && marker == null -> type = "none"
-            !imageDeclared -> imageDeclared = true
-            else -> valid = false
         }
+        return valid
     }
-    if (!valid) return false
-    draft.listStyleType = type ?: if (marker == null) "disc" else null
-    draft.listStyleMarker = marker
-    draft.props["listStyleType"] = if (marker != null) {
-        PropValue.Str(marker)
-    } else {
-        PropValue.EnumVal("ListStyleType", pascalCase(draft.listStyleType ?: "disc"))
+
+    /** Writes the resolved components (initial values where unset) to [draft]. */
+    fun applyTo(draft: NodeDraft) {
+        val markerValue = marker
+        draft.listStyleType = type ?: if (markerValue == null) "disc" else null
+        draft.listStyleMarker = markerValue
+        draft.props["listStyleType"] = if (markerValue != null) {
+            PropValue.Str(markerValue)
+        } else {
+            PropValue.EnumVal("ListStyleType", pascalCase(draft.listStyleType ?: "disc"))
+        }
+        draft.listStylePosition = position ?: "outside"
+        draft.props["listStylePosition"] =
+            PropValue.EnumVal("ListStylePosition", enumName(draft.listStylePosition ?: "outside"))
+        draft.listStyleImage = image
+        draft.listStyleImageDeclared = true
+        draft.props["listStyleImage"] = image?.let { PropValue.Str(it) }
+            ?: PropValue.EnumVal("ListStyleImage", "None")
     }
-    draft.listStylePosition = position ?: "outside"
-    draft.props["listStylePosition"] =
-        PropValue.EnumVal("ListStylePosition", enumName(draft.listStylePosition ?: "outside"))
-    draft.listStyleImage = image
-    draft.listStyleImageDeclared = true
-    draft.props["listStyleImage"] = image?.let { PropValue.Str(it) }
-        ?: PropValue.EnumVal("ListStyleImage", "None")
-    return true
 }
 
 /**

@@ -103,25 +103,7 @@ internal fun HtmlConverter.applyCss(
     // `quotes` and the `list-style` family inherit: declared values on
     // this element replace the inherited ones for its subtree (and for
     // its generated boxes, which read the same resolved style).
-    childInherited = childInherited.copy(
-        quotes = draft.quotesPairs ?: childInherited.quotes,
-        listStyleType = if (draft.listStyleType != null || draft.listStyleMarker != null) {
-            draft.listStyleType
-        } else {
-            childInherited.listStyleType
-        },
-        listStyleMarker = if (draft.listStyleType != null || draft.listStyleMarker != null) {
-            draft.listStyleMarker
-        } else {
-            childInherited.listStyleMarker
-        },
-        listStylePosition = draft.listStylePosition ?: childInherited.listStylePosition,
-        listStyleImage = if (draft.listStyleImageDeclared) {
-            draft.listStyleImage
-        } else {
-            childInherited.listStyleImage
-        },
-    )
+    childInherited = childInherited.withDeclaredQuotesAndListStyle(draft)
     // Last: box-sizing/aspect-ratio/min-max/margin-auto need the final
     // padding, border, sizes and author align-self.
     applyBoxModel(draft, declarations, ::take, ::invalid)
@@ -130,6 +112,23 @@ internal fun HtmlConverter.applyCss(
     }
     preserveRawDeclarations(draft, declarations, consumed)
     return childInherited
+}
+
+/**
+ * The child style with this element's declared `quotes` and
+ * `list-style` components replacing the inherited ones for its
+ * subtree (and for its generated boxes, which read the same
+ * resolved style).
+ */
+private fun InheritedStyle.withDeclaredQuotesAndListStyle(draft: NodeDraft): InheritedStyle {
+    val listStyleDeclared = draft.listStyleType != null || draft.listStyleMarker != null
+    return copy(
+        quotes = draft.quotesPairs ?: quotes,
+        listStyleType = if (listStyleDeclared) draft.listStyleType else listStyleType,
+        listStyleMarker = if (listStyleDeclared) draft.listStyleMarker else listStyleMarker,
+        listStylePosition = draft.listStylePosition ?: listStylePosition,
+        listStyleImage = if (draft.listStyleImageDeclared) draft.listStyleImage else listStyleImage,
+    )
 }
 
 /**
