@@ -33,11 +33,7 @@ internal fun applyInteractionCss(
  * (`pan-x`/`pan-left`/`pan-right`), at most one y-pan keyword
  * (`pan-y`/`pan-up`/`pan-down`) and `pinch-zoom`, in author order.
  */
-internal fun applyTouchAction(
-    draft: NodeDraft,
-    take: (String) -> String?,
-    invalid: (String, String, String) -> Unit,
-) {
+internal fun applyTouchAction(draft: NodeDraft, take: (String) -> String?, invalid: (String, String, String) -> Unit) {
     take("touch-action")?.let { value ->
         val tokens = value.trim().lowercase().split(Regex("\\s+")).filter { it.isNotEmpty() }
         val valid = when {

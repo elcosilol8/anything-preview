@@ -149,11 +149,11 @@ internal fun HtmlConverter.scrollBoxToken(property: String, token: String, draft
         return PropValue.EnumVal("ScrollPadding", "Auto")
     }
     return when (val size = parseCssSize(token, viewport, draft.fontSizeDp)) {
-        is CssSize.Dp -> size.value
-            .takeIf { property == "scroll-margin" || it >= 0.0 }
+        is CssSize.Dp ->
+            size.value.takeIf { property == "scroll-margin" || it >= 0.0 }
             ?.let { PropValue.Dim(it, DimUnit.DP) }
-        is CssSize.Fraction -> size.value
-            .takeIf { property == "scroll-padding" && it >= 0.0 }
+        is CssSize.Fraction ->
+            size.value.takeIf { property == "scroll-padding" && it >= 0.0 }
             ?.let { PropValue.Dim(it, DimUnit.FRACTION) }
         is CssSize.Mixed -> size.takeIf { property == "scroll-padding" && it.fraction >= 0.0 }?.toPropValue()
         else -> null

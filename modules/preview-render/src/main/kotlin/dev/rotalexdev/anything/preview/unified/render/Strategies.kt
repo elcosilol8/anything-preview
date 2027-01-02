@@ -1286,11 +1286,7 @@ public object GridLayout : LayoutStrategy {
      * single-row contributions size their row, spanned deficits
      * distribute evenly over the spanned rows.
      */
-    private fun computeRowHeights(
-        contributions: List<TrackContribution>,
-        rows: Int,
-        rowGap: Double,
-    ): DoubleArray {
+    private fun computeRowHeights(contributions: List<TrackContribution>, rows: Int, rowGap: Double): DoubleArray {
         val rowHeights = DoubleArray(rows)
         for (contribution in contributions) {
             if (contribution.span == 1 && contribution.start in 0 until rows) {
@@ -1728,11 +1724,7 @@ public object GridLayout : LayoutStrategy {
      * remapped to subgrid line indexes `0..span` (names lowercased,
      * as placement reads them).
      */
-    private fun remappedLineNames(
-        lineNames: Map<String, List<Int>>,
-        start: Int,
-        span: Int,
-    ): Map<String, List<Int>> {
+    private fun remappedLineNames(lineNames: Map<String, List<Int>>, start: Int, span: Int): Map<String, List<Int>> {
         val names = mutableMapOf<String, MutableList<Int>>()
         for ((name, lines) in lineNames) {
             val kept = lines.filter { it in start..start + span }.map { it - start }
