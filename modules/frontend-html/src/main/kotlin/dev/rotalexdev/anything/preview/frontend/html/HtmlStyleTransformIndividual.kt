@@ -3,11 +3,9 @@ package dev.rotalexdev.anything.preview.frontend.html
 import dev.rotalexdev.anything.preview.unified.ir.PropValue
 import dev.rotalexdev.anything.preview.unified.ir.Viewport
 
-/**
- * The individual transform properties (`translate`/`rotate`/`scale`),
- * `skew` functions, and CSS angles — split from HtmlStyleTransform.kt
- * for the per-file function limit; same typed vocabulary.
- */
+// The individual transform properties (`translate`/`rotate`/`scale`),
+// `skew` functions, and CSS angles — split from HtmlStyleTransform.kt
+// for the per-file function limit; same typed vocabulary.
 
 /**
  * The declared individual properties as function maps in CSS order
