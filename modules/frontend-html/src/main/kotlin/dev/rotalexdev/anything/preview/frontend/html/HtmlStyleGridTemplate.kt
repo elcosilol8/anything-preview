@@ -103,7 +103,8 @@ internal fun parseGridTemplateShorthand(value: String, allowAutoFlow: Boolean): 
     }
     val hasAreas = '"' in left || '\'' in left
     // A bare track list without a slash is not a valid shorthand.
-    if (!hasAreas && (right == null || (left.isEmpty() && right.isEmpty()))) return null
+    val bothEmpty = left.isEmpty() && right.isNullOrEmpty()
+    if (!hasAreas && (right == null || bothEmpty)) return null
     return if (hasAreas) {
         parseAreaRows(left)?.let { areaRows ->
             GridTemplateShorthand(
