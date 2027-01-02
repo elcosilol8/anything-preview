@@ -145,11 +145,7 @@ internal fun applyDirection(draft: NodeDraft, take: (String) -> String?, invalid
  * the renderer's `breakAll` flag: lines may break inside words to fill
  * the measure instead of moving the whole word down.
  */
-internal fun applyWordBreak(
-    draft: NodeDraft,
-    take: (String) -> String?,
-    invalid: (String, String, String) -> Unit,
-) {
+internal fun applyWordBreak(draft: NodeDraft, take: (String) -> String?, invalid: (String, String, String) -> Unit) {
     take("word-break")?.let { value ->
         val keyword = value.trim().lowercase()
         if (keyword in setOf("normal", "break-all", "keep-all", "break-word")) {

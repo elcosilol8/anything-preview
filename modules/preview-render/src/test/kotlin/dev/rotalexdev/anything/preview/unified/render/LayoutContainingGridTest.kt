@@ -51,8 +51,7 @@ class LayoutContainingGridTest {
         children = children,
     )
 
-    private fun positioned(keyword: String): Map<String, PropValue> =
-        mapOf("position" to PropValue.Str(keyword))
+    private fun positioned(keyword: String): Map<String, PropValue> = mapOf("position" to PropValue.Str(keyword))
 
     private fun offsets(vararg entries: Pair<String, Double>): Map<String, PropValue> =
         entries.associate { (side, dp) -> side to PropValue.Dim(dp, DimUnit.DP) }
@@ -482,11 +481,7 @@ class LayoutContainingGridTest {
 
     // -- grid placement ------------------------------------------------------
 
-    private fun gridItem(
-        id: String,
-        props: Map<String, PropValue> = emptyMap(),
-        height: Double = 20.0,
-    ): UiNode = node(
+    private fun gridItem(id: String, props: Map<String, PropValue> = emptyMap(), height: Double = 20.0): UiNode = node(
         NodeKinds.Box,
         id = id,
         props = props,

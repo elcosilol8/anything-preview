@@ -176,10 +176,8 @@ public class FastTextMeasurer(public val charWidthFactor: Double = 0.50) : TextM
                 1
             }
             lines += paragraphLines
-            widest = max(
-                widest,
-                if (noWrap) paragraphWidth else minOf(paragraphWidth, if (maxWidth.isFinite()) maxWidth else paragraphWidth),
-            )
+            val cappedWidth = if (maxWidth.isFinite()) maxWidth else paragraphWidth
+            widest = max(widest, if (noWrap) paragraphWidth else minOf(paragraphWidth, cappedWidth))
         }
         val cappedLines = minOf(lines, paint.maxLines)
         return Size(widest, cappedLines * paint.effectiveLineHeight)

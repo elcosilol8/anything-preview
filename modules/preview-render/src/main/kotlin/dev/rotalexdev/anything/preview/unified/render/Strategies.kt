@@ -158,8 +158,7 @@ internal fun UiNode.alignSelfCross(horizontal: Boolean): CrossAlignment? =
  * position approximation for an axis that declares no offset.
  * `sticky` never arrives here: it stays in flow.
  */
-internal fun placeOutOfFlowChildren(children: List<UiNode>): List<PlacedChild> =
-    children
+internal fun placeOutOfFlowChildren(children: List<UiNode>): List<PlacedChild> = children
         .sortedBy { it.propDp("zIndex") ?: 0.0 }
         .map { child ->
             PlacedChild(

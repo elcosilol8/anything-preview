@@ -99,6 +99,7 @@ public class MeasuredNode(
      * a box whose containing block was a nearer positioned ancestor.
      */
     internal var containingBlockResolved: Boolean = false
+
     /** Resolves this subtree to absolute [PlacedNode]s with [origin] as top-left. */
     public fun placeAt(origin: Point): PlacedNode = PlacedNode(
         node = node,

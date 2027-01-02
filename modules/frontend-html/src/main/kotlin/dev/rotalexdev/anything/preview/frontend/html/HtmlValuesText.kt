@@ -67,8 +67,7 @@ internal fun splitValueTokens(value: String): List<String> {
 internal fun collapseWhitespace(text: String): String = text.replace(WHITESPACE_RUN, " ").trim()
 
 /** Modes that preserve spaces and forced breaks (`pre` family). */
-internal fun preservesWhitespace(whiteSpace: String?): Boolean =
-    whiteSpace in setOf("pre", "pre-wrap", "break-spaces")
+internal fun preservesWhitespace(whiteSpace: String?): Boolean = whiteSpace in setOf("pre", "pre-wrap", "break-spaces")
 
 /**
  * Text as CSS white-space processing leaves it for [whiteSpace]:
