@@ -209,7 +209,8 @@ internal fun declaredFontVariant(
         val tokens = splitValueTokens(value.trim().lowercase())
         val entries = tokens.map { FONT_VARIANT_KEYWORDS[it] }
         val standalone = tokens.size == 1 && tokens[0] in setOf("normal", "none")
-        if (tokens.isEmpty() || entries.any { it == null } || (!standalone && "Normal" in entries)) {
+        val normalMixed = !standalone && "Normal" in entries
+        if (tokens.isEmpty() || entries.any { it == null } || normalMixed) {
             invalid("font-variant", value, "normal, none, or variant keywords like small-caps")
         } else {
             variant = entries.filterNotNull()
