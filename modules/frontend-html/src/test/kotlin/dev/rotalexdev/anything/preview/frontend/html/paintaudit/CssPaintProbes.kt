@@ -208,8 +208,9 @@ private val PAINT_PROBE_CONTEXTS: Map<String, String> = mapOf(
 )
 
 /** One enabling scene with [style] on its target element. */
-internal fun paintProbeDocument(context: String, style: String): String =
-    paintProbeFlexGridDocument(context, style) ?: paintProbeFlowDocument(context, style)
+internal fun paintProbeDocument(context: String, style: String): String = paintProbeFlexGridDocument(context, style)
+        ?: paintProbeFlowDocument(context, style)
+        ?: paintProbeSpecialDocument(context, style)
 
 /** Flex/grid enabling scenes; null for the flow scenes. */
 private fun paintProbeFlexGridDocument(context: String, style: String): String? = when (context) {
@@ -241,8 +242,8 @@ private fun paintProbeFlexGridDocument(context: String, style: String): String? 
     else -> null
 }
 
-/** Flow/text/table/scroll enabling scenes. */
-private fun paintProbeFlowDocument(context: String, style: String): String = when (context) {
+/** Flow/text/table/scroll enabling scenes; null for the special ones. */
+private fun paintProbeFlowDocument(context: String, style: String): String? = when (context) {
     "tab" -> "<div style=\"white-space:pre;background:#eeeeee;$style\">a\tb\tc</div>"
     "grid" ->
         """<div style="display:grid;width:300px;height:160px;background:#eeeeee;$style">
@@ -278,6 +279,11 @@ private fun paintProbeFlowDocument(context: String, style: String): String = whe
         <p>Uno dos tres cuatro cinco seis</p><p style="background:#cc8888;$style">Titulo ancho</p>
         <p>Alpha beta gamma delta epsilon zeta eta theta iota kappa lambda mu nu xi omicron pi rho</p>
         <p>Uno dos tres cuatro cinco seis siete ocho nueve diez once doce</p></div>"""
+    else -> null
+}
+
+/** SVG/media/form/motion enabling scenes and the default box. */
+private fun paintProbeSpecialDocument(context: String, style: String): String = when (context) {
     "svg" -> """<svg width="200" height="120"><rect x="10" y="10" width="120" height="70" style="$style"/></svg>"""
     "img" ->
         """<div style="width:220px;height:140px;background:#eeeeee">
