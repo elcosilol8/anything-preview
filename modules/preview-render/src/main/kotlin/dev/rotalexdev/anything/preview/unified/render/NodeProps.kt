@@ -1,5 +1,6 @@
 package dev.rotalexdev.anything.preview.unified.render
 
+import dev.rotalexdev.anything.preview.unified.ir.Bounds
 import dev.rotalexdev.anything.preview.unified.ir.DimUnit
 import dev.rotalexdev.anything.preview.unified.ir.Insets
 import dev.rotalexdev.anything.preview.unified.ir.PropValue
@@ -22,7 +23,18 @@ import dev.rotalexdev.anything.preview.unified.ir.UiNode
  * | `color` | Color | text/icon tint |
  * | `bold`, `italic` | Bool | text style |
  * | `maxLines`, `ellipsis` | Num, Bool | text truncation |
+ * | `lineClamp` | Num | CSS `line-clamp`: inline-flow keeps at most this
+ * many line boxes (with ellipsis on the last kept text run); the frontend
+ * also emits `maxLines` so a lone text node truncates the same way |
  * | `textAlign` | EnumVal/Str | start/center/end |
+ * | `textAlignLast` | EnumVal/Str | CSS `text-align-last`: last-line (and
+ * pre-forced-break line) alignment in inline-flow; `auto` = `textAlign` |
+ * | `textIndent` | Num/Dim | CSS `text-indent` in dp (percentages resolve
+ * in the frontend): first line of the block shifts by it, negative =
+ * hanging indent; layout wraps the first line against the remaining
+ * width and paint shifts it inside the bounds |
+ * | `hyphens` | EnumVal/Str | CSS `hyphens`: none/manual/auto (`auto`
+ * breaks at soft hyphens only; no dictionary ships) |
  * | `src` | Ref/Str | image/icon source |
  * | `contentScale` | EnumVal/Str | fit/crop/stretch/inside/none |
  * | `checked` | Bool | checkbox/switch/radio state |
@@ -41,6 +53,17 @@ import dev.rotalexdev.anything.preview.unified.ir.UiNode
  * and never reach placement) |
  * | `gridAutoFlow` (alias `autoFlow`) | Str | `row`/`column`, optionally
  * `dense` (`row dense`, `column dense`, bare `dense` = row dense) |
+ * | `gridTemplateColumns`, `gridTemplateRows` | Str | CSS track lists
+ * (`px`/`dp`/`%`/`fr`/`auto`/`repeat(n, …)`/`minmax(a, b)`/`none`);
+ * per-track sizing, unreadable templates degrade to uniform tracks |
+ * | `gridAutoColumns`, `gridAutoRows` | Str | track size(s) for implicit
+ * tracks created beyond the template/areas |
+ * | `gridTemplateAreas` | Str | quoted area rows (`'head head' 'side main'`);
+ * defines the explicit grid shape, non-rectangular names are dropped |
+ * | `gridArea` | Str | item placement: an area name, or numeric
+ * `row / column / rowEnd / columnEnd` (lines, `span N`, `auto`); explicit
+ * start/span props win per axis (the HTML frontend also emits the parsed
+ * `gridAreaName` or start/span decomposition beside it) |
  * | `alignSelf` | EnumVal/Str | per-child stack/flex alignment override |
  * | `inline` | Bool | inline-level child inside an `inline-flow` container |
  * | `lineBreak` | Bool | forced line break inside `inline-flow` (`<br>`) |
@@ -59,14 +82,38 @@ import dev.rotalexdev.anything.preview.unified.ir.UiNode
  * a preview, so it keeps its static position and its offsets act as the
  * stick thresholds they are, not as a shift), `absolute` leaves the flow
  * and places against its containing block — the padding box of the
- * nearest positioned ancestor, or the viewport (initial containing
- * block) when there is none — and `fixed` leaves the flow and places
- * against the viewport. A standalone `measure` without a viewport
- * resolves both against the measured root's box instead, declared.
- * Transformed/filtered ancestors also form containing blocks in CSS;
- * the IR carries no such flag, so only positioned ancestors count here |
+ * nearest ancestor that forms one (positioned, transformed, or flagged
+ * `formsContainingBlock`), or the viewport (initial containing block)
+ * when there is none — and `fixed` leaves the flow and places against
+ * the viewport, unless a transformed/flagged ancestor captures it (a
+ * merely positioned ancestor never does). A standalone `measure`
+ * without a viewport resolves leftovers against the measured root's
+ * box instead, declared |
  * | `top`/`right`/`bottom`/`left` | Dim | positioning offsets; a fraction
  * Dim resolves against the containing block extent on that axis |
+ * | `transform` | ListVal of MapVal | CSS transform functions in declared
+ * order, one map per function: `fn` Str (`translate`/`scale`/`rotate`/
+ * `matrix`); translate carries `x`/`y` Dim (a fraction resolves against
+ * the node's own width/height, the CSS reference box), scale carries
+ * `x`/`y` Num factors, rotate carries `deg` Num (clockwise), matrix
+ * carries `a`/`b`/`c`/`d`/`e`/`f` Num (CSS `matrix(a,b,c,d,e,f)`,
+ * `e`/`f` in dp). An empty list is `transform: none`. Any non-empty
+ * list — even an identity one like `scale(1)` — forms a containing
+ * block for `absolute` and `fixed` descendants, and paint wraps the
+ * node and its descendants in the composed [Affine]. Layout bounds
+ * stay the untransformed box: the transform is paint-time, so the
+ * containing block is that box and percentage offsets resolve against
+ * it pre-transform, as in CSS layout |
+ * | `transformOriginX`/`transformOriginY` | Dim | transform origin offset
+ * from the node's top-left; a fraction resolves against its own
+ * width/height. Undeclared means center (the CSS initial `50% 50%`) |
+ * | `formsContainingBlock` | Bool | this node forms a containing block
+ * for `absolute` and `fixed` descendants without a painted transform:
+ * CSS `filter` other than `none`, or `will-change: transform`/`filter`.
+ * The flag is the whole effect here — no filter is painted |
+ * | `filter`, `willChange` | Str | the declared CSS values, kept for
+ * inspectors; only the `formsContainingBlock` flag above affects
+ * layout, and neither paints |
  * | `anchors` | MapVal | QML anchors (`fill`/`centerIn`/`left`/`right`/
  * `top`/`bottom`/`horizontalCenter`/`verticalCenter`/`baseline` =
  * `parent…` or `<siblingId>.<line>` strings,
@@ -226,11 +273,107 @@ internal fun UiNode.isOutOfFlow(): Boolean = positionKeyword() in setOf("absolut
 
 /**
  * True when this node is positioned (`relative`/`absolute`/`fixed`/
- * `sticky`), so it forms the containing block for absolutely positioned
- * descendants. CSS also makes transformed/filtered ancestors containing
- * blocks; the IR has no such flag, so positioned is the whole rule here.
+ * `sticky`). Positioned alone forms the containing block for
+ * `absolute` descendants only; see [formsFixedContainingBlock] for the
+ * ancestors that also capture `fixed`.
  */
 internal fun UiNode.isPositioned(): Boolean = positionKeyword() != "static"
+
+/** Transform function names the paint pass composes; see the `transform` row above. */
+private val TRANSFORM_FUNCTIONS: Set<String> = setOf("translate", "scale", "rotate", "matrix")
+
+/**
+ * True when this node declares a transform other than `none` (a
+ * non-empty `transform` list with at least one known function). An
+ * identity transform still counts: CSS forms the containing block from
+ * the declaration, not from the resulting matrix.
+ */
+internal fun UiNode.hasTransform(): Boolean = props.list("transform").orEmpty().any { entry ->
+    (entry as? PropValue.MapVal)?.entries?.get("fn")
+        ?.let { (it as? PropValue.Str)?.value } in TRANSFORM_FUNCTIONS
+}
+
+/**
+ * True when this node forms a containing block for `fixed` descendants
+ * (and therefore also for `absolute` ones): a transform, or the
+ * `formsContainingBlock` flag a frontend sets for `filter` other than
+ * `none` / `will-change: transform`/`filter`. A merely positioned
+ * ancestor is not one — `fixed` inside it still anchors to the
+ * viewport.
+ */
+internal fun UiNode.formsFixedContainingBlock(): Boolean = hasTransform() || propBool("formsContainingBlock") == true
+
+/** True when this node forms the containing block for `absolute` descendants. */
+internal fun UiNode.formsAbsoluteContainingBlock(): Boolean = isPositioned() || formsFixedContainingBlock()
+
+/**
+ * The paint-time [Affine] of this node's `transform` list composed in
+ * declared order around its transform origin (default center), in
+ * viewport coordinates for a node laid out at [bounds]. Null when the
+ * node declares no transform (`none`/absent/malformed entries only).
+ * Percentage translates and origins resolve against the node's own
+ * size, the CSS reference box; layout bounds are untouched.
+ */
+internal fun UiNode.transformAffine(bounds: Bounds, density: Float = 1f, fontScale: Float = 1f): Affine? {
+    val functions = props.list("transform").orEmpty()
+        .mapNotNull { entry -> (entry as? PropValue.MapVal)?.entries }
+        .mapNotNull { fields -> transformFunctionAffine(fields, bounds, density, fontScale) }
+    if (functions.isEmpty()) return null
+    // CSS list order: `transform: A B` is the matrix product A * B, so
+    // B applies to points first. Folding left with Affine.times (outer
+    // * inner applies inner first) builds exactly that product.
+    val composed = functions.fold(Affine.IDENTITY) { acc, function -> acc * function }
+    val origin = Point(
+        x = bounds.x + (
+            resolveDimProp("transformOriginX", density, fontScale, bounds.width)
+                ?: bounds.width / 2
+            ),
+        y = bounds.y + (
+            resolveDimProp("transformOriginY", density, fontScale, bounds.height)
+                ?: bounds.height / 2
+            ),
+    )
+    return Affine.translate(origin.x, origin.y) * composed *
+        Affine.translate(-origin.x, -origin.y)
+}
+
+/** One `transform` list entry as an [Affine]; null for unknown/malformed entries. */
+private fun transformFunctionAffine(
+    fields: Map<String, PropValue>,
+    bounds: Bounds,
+    density: Float,
+    fontScale: Float,
+): Affine? {
+    fun num(key: String): Double? = (fields[key] as? PropValue.Num)?.value
+    fun dim(key: String, basis: Double): Double? = when (val value = fields[key]) {
+        is PropValue.Num -> value.value
+        is PropValue.Dim -> if (value.unit == DimUnit.FRACTION) {
+            value.value * basis
+        } else {
+            value.toDp(density, fontScale)
+        }
+        else -> null
+    }
+    return when ((fields["fn"] as? PropValue.Str)?.value) {
+        "translate" -> Affine.translate(
+            dim("x", bounds.width) ?: 0.0,
+            dim("y", bounds.height) ?: 0.0,
+        )
+        "scale" -> {
+            val x = num("x") ?: return null
+            Affine.scale(x, num("y") ?: x)
+        }
+        "rotate" -> num("deg")?.let { Affine.rotate(it) }
+        "matrix" -> {
+            val a = num("a") ?: return null
+            val b = num("b") ?: return null
+            val c = num("c") ?: return null
+            val d = num("d") ?: return null
+            Affine(a, b, c, d, num("e") ?: 0.0, num("f") ?: 0.0)
+        }
+        else -> null
+    }
+}
 
 /**
  * One positioning offset (`top`/`right`/`bottom`/`left`) in dp, a

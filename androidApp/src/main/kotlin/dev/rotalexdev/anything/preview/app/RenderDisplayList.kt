@@ -32,6 +32,7 @@ import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextIndent
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.dp
@@ -168,6 +169,15 @@ private class DisplayListPainter(
                 fontStyle = if (command.paint.italic) FontStyle.Italic else FontStyle.Normal,
                 textAlign = command.paint.align.toTextAlign(),
                 lineHeight = lineHeightSp,
+                // CSS text-indent: first line shifts inside the bounds
+                // layout already measured for it (negative = hanging).
+                textIndent = if (command.paint.firstLineIndent != 0.0) {
+                    TextIndent(
+                        firstLine = (command.paint.firstLineIndent.toFloat() * pxPerDp / fontScale).sp,
+                    )
+                } else {
+                    null
+                },
             ),
             overflow = if (command.paint.ellipsis) TextOverflow.Ellipsis else TextOverflow.Clip,
             maxLines = command.paint.maxLines,

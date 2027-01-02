@@ -96,7 +96,8 @@ public class MeasuredNode(
      * its containing block (see ContainingBlock.kt). Strategies append
      * out-of-flow children as unresolved placeholders; the engine flips
      * this when it resolves them, so a higher ancestor never re-places
-     * a box whose containing block was a nearer positioned ancestor.
+     * a box whose containing block was a nearer ancestor (positioned,
+     * transformed, or flagged `formsContainingBlock`).
      */
     internal var containingBlockResolved: Boolean = false
 
@@ -162,8 +163,8 @@ public interface MeasureScope {
  * Out-of-flow children (`position: absolute`/`fixed`) never contribute to
  * the size and are not measured against this node: append them with
  * [placeOutOfFlowChildren] and the engine measures and places them
- * against their containing block (nearest positioned ancestor, or the
- * viewport). A strategy invoked without the engine therefore leaves
+ * against their containing block (nearest ancestor that forms one, or
+ * the viewport). A strategy invoked without the engine therefore leaves
  * them as zero-size placeholders, declared.
  */
 public fun interface LayoutStrategy {
@@ -197,20 +198,40 @@ public class DeterministicTextMeasurer : TextMeasurer {
     override fun measure(text: String, paint: TextPaint, maxWidth: Double): Size {
         if (text.isEmpty()) return Size(0.0, paint.effectiveLineHeight)
         val lines = wrap(text, paint, maxWidth)
-        val width = lines.maxOf { lineWidth(it, paint) }
+        // The first line carries the indent inside the measured width;
+        // a negative (hanging) indent makes that line wider than the
+        // rest instead of pushing the block's width out.
+        val width = lines.mapIndexed { index, line ->
+            lineWidth(line, paint) + if (index == 0) paint.firstLineIndent else 0.0
+        }.max()
         return Size(width, lines.size * paint.effectiveLineHeight)
     }
 
     override fun wrap(text: String, paint: TextPaint, maxWidth: Double): List<String> {
         if (text.isEmpty()) return listOf("")
         val lines = mutableListOf<String>()
-        for (paragraph in text.split('\n')) {
-            wrapParagraph(paragraph, paint, maxWidth, lines)
+        for ((index, paragraph) in text.split('\n').withIndex()) {
+            // `text-indent` narrows (or, negative, widens) only the
+            // block's first line; an indent at least the line width
+            // still leaves one em so words hard-break instead of
+            // collapsing to a glyph per line — declared approximation.
+            val firstLineWidth = if (index == 0 && maxWidth.isFinite() && paint.firstLineIndent != 0.0) {
+                max(paint.fontSize, maxWidth - paint.firstLineIndent)
+            } else {
+                maxWidth
+            }
+            wrapParagraph(paragraph, paint, maxWidth, firstLineWidth, lines)
         }
         if (lines.size <= paint.maxLines) return lines
         val kept = lines.take(paint.maxLines).toMutableList()
         if (paint.ellipsis && kept.isNotEmpty()) {
-            kept[kept.lastIndex] = ellipsize(kept.last(), paint, maxWidth)
+            // A single kept line is also the indented first line.
+            val lastWidth = if (kept.size == 1 && maxWidth.isFinite()) {
+                max(paint.fontSize, maxWidth - paint.firstLineIndent)
+            } else {
+                maxWidth
+            }
+            kept[kept.lastIndex] = ellipsize(kept.last(), paint, lastWidth)
         }
         return kept
     }
@@ -232,7 +253,21 @@ public class DeterministicTextMeasurer : TextMeasurer {
         return candidate + "…"
     }
 
-    private fun wrapParagraph(paragraph: String, paint: TextPaint, maxWidth: Double, out: MutableList<String>) {
+    /**
+     * One greedy-wrap token: a word, or one soft-hyphen segment of a
+     * word. [spaceBefore] joins it to the previous token with a space;
+     * [hyphenAfter] marks a soft-hyphen break opportunity right after
+     * it, painted as `-` only when the break is taken.
+     */
+    private class WrapToken(val text: String, val spaceBefore: Boolean, val hyphenAfter: Boolean)
+
+    private fun wrapParagraph(
+        paragraph: String,
+        paint: TextPaint,
+        maxWidth: Double,
+        firstLineWidth: Double,
+        out: MutableList<String>,
+    ) {
         when (paint.whiteSpace) {
             // No soft wrapping: the paragraph is one line however wide.
             WhiteSpace.NoWrap, WhiteSpace.Pre -> {
@@ -240,7 +275,7 @@ public class DeterministicTextMeasurer : TextMeasurer {
                 return
             }
             WhiteSpace.PreWrap, WhiteSpace.BreakSpaces -> {
-                wrapPreserving(paragraph, paint, maxWidth, out)
+                wrapPreserving(paragraph, paint, maxWidth, firstLineWidth, out)
                 return
             }
             WhiteSpace.Normal, WhiteSpace.PreLine -> Unit
@@ -251,10 +286,13 @@ public class DeterministicTextMeasurer : TextMeasurer {
         }
         if (paint.breakAll && maxWidth.isFinite()) {
             var line = StringBuilder()
+            var lineMax = firstLineWidth
             for (char in paragraph) {
-                if (line.isNotEmpty() && lineWidth(line.toString() + char, paint) > maxWidth) {
+                if (char == SOFT_HYPHEN) continue
+                if (line.isNotEmpty() && lineWidth(line.toString() + char, paint) > lineMax) {
                     out += line.toString()
                     line = StringBuilder()
+                    lineMax = maxWidth
                     if (char == ' ') continue
                 }
                 line.append(char)
@@ -275,50 +313,97 @@ public class DeterministicTextMeasurer : TextMeasurer {
         val leading = paragraph.takeWhile { it == ' ' }
         val lines = mutableListOf<String>()
         var line = StringBuilder()
+        var lineMax = firstLineWidth
+        var lineEndsHyphen = false
         fun flush() {
-            lines += line.toString()
+            lines += line.toString() + if (lineEndsHyphen) "-" else ""
             line = StringBuilder()
+            lineMax = maxWidth
+            lineEndsHyphen = false
         }
-        for (word in paragraph.trimStart(' ').split(' ')) {
-            var remaining = word
-            // Hard-break words wider than a whole line.
-            while (remaining.isNotEmpty() && lineWidth(remaining, paint) > maxWidth) {
-                if (line.isNotEmpty()) flush()
-                val cut = fittingPrefix(remaining, paint, maxWidth)
+        for (token in wrapTokens(paragraph.trimStart(' '), paint)) {
+            var remaining = token.text
+            // Hard-break tokens wider than a whole line.
+            while (remaining.isNotEmpty() && lineWidth(remaining, paint) > lineMax) {
+                if (line.isNotEmpty()) {
+                    flush()
+                    continue
+                }
+                val cut = fittingPrefix(remaining, paint, lineMax)
                 lines += remaining.take(cut)
                 remaining = remaining.drop(cut)
+                lineMax = maxWidth
             }
+            val separator = if (line.isEmpty() || !token.spaceBefore) "" else " "
             when {
                 line.isEmpty() -> line.append(remaining)
-                lineWidth(line.toString() + " " + remaining, paint) <= maxWidth ->
-                    line.append(' ').append(remaining)
+                lineWidth(line.toString() + separator + remaining, paint) <= lineMax ->
+                    line.append(separator).append(remaining)
                 else -> {
                     flush()
                     line.append(remaining)
                 }
             }
+            lineEndsHyphen = token.hyphenAfter
         }
+        // The final line never takes the soft-hyphen break.
+        lineEndsHyphen = false
         flush()
         if (leading.isNotEmpty()) lines[0] = leading + lines[0]
         out += lines
     }
 
     /**
+     * Greedy tokens for [text] (leading spaces already stripped):
+     * words split on spaces, and — unless `hyphens: none` — each word
+     * also splits at its soft hyphens into segments that join without
+     * a space. Soft hyphens never reach the output text; a taken break
+     * paints `-` instead (see [wrapParagraph]).
+     */
+    private fun wrapTokens(text: String, paint: TextPaint): List<WrapToken> {
+        val tokens = mutableListOf<WrapToken>()
+        for ((wordIndex, word) in text.split(' ').withIndex()) {
+            val segments = if (paint.hyphens == Hyphens.None) {
+                listOf(word.replace(SOFT_HYPHEN.toString(), ""))
+            } else {
+                word.split(SOFT_HYPHEN).filter { it.isNotEmpty() }.ifEmpty { listOf("") }
+            }
+            for ((segmentIndex, segment) in segments.withIndex()) {
+                tokens += WrapToken(
+                    text = segment,
+                    spaceBefore = wordIndex > 0 && segmentIndex == 0,
+                    hyphenAfter = segmentIndex < segments.lastIndex,
+                )
+            }
+        }
+        return tokens
+    }
+
+    /**
      * Soft-wrap keeping every space: tokens are space runs and words.
      * `pre-wrap` lets a space run hang at the wrap point (it does not
      * start the next line); `break-spaces` keeps the run on the line
-     * it ends and breaks after it.
+     * it ends and breaks after it. The first line wraps against
+     * [firstLineWidth] (`text-indent`), the rest against [maxWidth].
      */
-    private fun wrapPreserving(paragraph: String, paint: TextPaint, maxWidth: Double, out: MutableList<String>) {
+    private fun wrapPreserving(
+        paragraph: String,
+        paint: TextPaint,
+        maxWidth: Double,
+        firstLineWidth: Double,
+        out: MutableList<String>,
+    ) {
         if (paragraph.isEmpty()) {
             out += ""
             return
         }
         val breakSpaces = paint.whiteSpace == WhiteSpace.BreakSpaces
         var line = StringBuilder()
+        var lineMax = firstLineWidth
         fun flush() {
             out += line.toString()
             line = StringBuilder()
+            lineMax = maxWidth
         }
         var index = 0
         while (index < paragraph.length) {
@@ -330,13 +415,13 @@ public class DeterministicTextMeasurer : TextMeasurer {
             while (token.isNotEmpty()) {
                 val candidate = line.toString() + token
                 when {
-                    lineWidth(candidate, paint) <= maxWidth -> {
+                    lineWidth(candidate, paint) <= lineMax -> {
                         line.append(token)
                         token = ""
                     }
                     spaces && !breakSpaces -> {
                         // Hanging spaces: fill what fits, wrap, drop rest.
-                        val remaining = maxWidth - lineWidth(line.toString(), paint)
+                        val remaining = lineMax - lineWidth(line.toString(), paint)
                         val room = if (remaining <= 0.0) 0 else fittingPrefix(token, paint, remaining)
                         line.append(token.take(room))
                         flush()
@@ -344,7 +429,7 @@ public class DeterministicTextMeasurer : TextMeasurer {
                     }
                     line.isNotEmpty() -> flush()
                     else -> {
-                        val cut = fittingPrefix(token, paint, maxWidth)
+                        val cut = fittingPrefix(token, paint, lineMax)
                         line.append(token.take(cut))
                         token = token.drop(cut)
                         if (token.isNotEmpty()) flush()
@@ -365,6 +450,9 @@ public class DeterministicTextMeasurer : TextMeasurer {
     private companion object {
         /** Medium/bold sans glyphs run a few percent wider than regular. */
         const val BOLD_WIDENING: Double = 1.06
+
+        /** U+00AD: a break opportunity, rendered only when taken. */
+        const val SOFT_HYPHEN: Char = '\u00AD'
     }
 }
 
@@ -486,9 +574,10 @@ public class LayoutEngine(
     /**
      * Lays [root] out in [viewport]; the root may use the full viewport
      * size. Out-of-flow descendants resolve against their containing
-     * block: the nearest positioned ancestor, the viewport for `fixed`
-     * and for `absolute` with no positioned ancestor (the initial
-     * containing block).
+     * block: the nearest positioned/transformed/flagged ancestor for
+     * `absolute`, the nearest transformed/flagged ancestor for `fixed`,
+     * and the viewport (the initial containing block) for whatever no
+     * ancestor captures.
      */
     public fun layout(root: UiNode, viewport: Viewport): PlacedNode {
         val constraints = Constraints(
@@ -510,10 +599,9 @@ public class LayoutEngine(
     /**
      * Measures [node] under [constraints] (padding and size spec
      * applied). A standalone measure has no viewport, so out-of-flow
-     * descendants with no positioned ancestor inside the subtree (and
-     * `fixed` descendants) resolve against this node's box instead of
-     * the viewport — declared fallback; [layout] is the viewport-true
-     * entry point.
+     * descendants no ancestor inside the subtree captures resolve
+     * against this node's box instead of the viewport — declared
+     * fallback; [layout] is the viewport-true entry point.
      */
     public fun measure(node: UiNode, constraints: Constraints): MeasuredNode {
         val measured = measureNode(node, constraints)
@@ -563,15 +651,21 @@ public class LayoutEngine(
             )
         }
         val measured = MeasuredNode(node, total, children)
-        // A positioned node is the containing block for its pending
-        // absolute descendants (nearest positioned ancestor wins, so
-        // deeper positioned subtrees already resolved theirs). Fixed
-        // descendants stay pending for the viewport at the root.
-        return if (node.isPositioned()) {
+        // A node that forms a containing block resolves its pending
+        // out-of-flow descendants against its own (untransformed) box:
+        // positioned captures `absolute` only, transformed/flagged
+        // captures `fixed` too. Nearest such ancestor wins, so deeper
+        // containing-block subtrees already resolved theirs and the
+        // containingBlockResolved flag keeps this pass — and the root
+        // viewport pass — from re-placing them. Whatever no ancestor
+        // captures stays pending for the viewport at the root.
+        val absoluteBlock = if (node.formsAbsoluteContainingBlock()) total else null
+        val fixedBlock = if (node.formsFixedContainingBlock()) total else null
+        return if (absoluteBlock != null || fixedBlock != null) {
             resolveOutOfFlow(
                 measured = measured,
-                absoluteBlock = total,
-                fixedBlock = null,
+                absoluteBlock = absoluteBlock,
+                fixedBlock = fixedBlock,
                 density = density,
                 fontScale = fontScale,
                 measureChild = ::measureNode,

@@ -327,4 +327,195 @@ class HtmlStyleLayoutTest {
         assertEquals(3.0, lines.props.double("columnSpan"))
         assertEquals(2.0, lines.props.double("gridColumnStart"))
     }
+
+    @Test
+    fun `grid templates areas and auto tracks land as normalized props`() {
+        val root = rootOf(
+            """
+            <div style="display: grid;
+                        grid-template-columns: 10rem 1fr;
+                        grid-template-rows: minmax(2rem, 1fr) auto;
+                        grid-template-areas: 'head head' 'side main';
+                        grid-auto-columns: 5rem;
+                        grid-auto-rows: 20px">
+              <div style="grid-area: head">h</div>
+              <div style="grid-area: 2 / 1 / 3 / 3">m</div>
+            </div>
+            """.trimIndent(),
+        )
+        // Lengths resolve to px so the renderer reads one unit system.
+        assertEquals("160px 1fr", root.props.string("gridTemplateColumns"))
+        assertEquals(2.0, root.props.double("columnCount"))
+        assertEquals("minmax(32px, 1fr) auto", root.props.string("gridTemplateRows"))
+        assertEquals(2.0, root.props.double("rowCount"))
+        assertEquals("'head head' 'side main'", root.props.string("gridTemplateAreas"))
+        assertEquals("80px", root.props.string("gridAutoColumns"))
+        assertEquals(1.0, root.props.double("gridAutoColumnCount"))
+        assertEquals("20px", root.props.string("gridAutoRows"))
+        assertEquals(1.0, root.props.double("gridAutoRowCount"))
+        assertEquals("head", root.children[0].props.string("gridArea"))
+        assertEquals("head", root.children[0].props.string("gridAreaName"))
+        assertEquals("2 / 1 / 3 / 3", root.children[1].props.string("gridArea"))
+        assertEquals(2.0, root.children[1].props.double("gridRowStart"))
+        assertEquals(1.0, root.children[1].props.double("rowSpan"))
+        assertEquals(1.0, root.children[1].props.double("gridColumnStart"))
+        assertEquals(2.0, root.children[1].props.double("columnSpan"))
+
+        // Areas alone declare the grid shape counts.
+        val areasOnly = rootOf(
+            """<div style="display: grid; grid-template-areas: 'a b c' 'a d e'">x</div>""",
+        )
+        assertEquals(3.0, areasOnly.props.double("columnCount"))
+        assertEquals(2.0, areasOnly.props.double("rowCount"))
+
+        val repeat = rootOf(
+            """<div style="display: grid; grid-template-columns: repeat(2, 50px 1fr)">x</div>""",
+        )
+        assertEquals("repeat(2, 50px 1fr)", repeat.props.string("gridTemplateColumns"))
+        assertEquals(4.0, repeat.props.double("columnCount"))
+    }
+
+    @Test
+    fun `malformed grid values warn and degrade raw`() {
+        // Ragged area rows, a non-rectangular area, an unsupported
+        // repeat() form and a bogus grid-area: all invalid, none of
+        // them half-applied to the typed props.
+        val ragged = success(
+            """<div style="display: grid; grid-template-areas: 'a b' 'a'">x</div>""",
+        )
+        assertTrue(ragged.diagnostics.any { it.code == "html.invalid-value" }, ragged.diagnostics.toString())
+        assertNull(ragged.root.props.string("gridTemplateAreas"))
+        assertEquals(
+            "'a b' 'a'",
+            (ragged.root.props.map("css")?.get("grid-template-areas") as? PropValue.Str)?.value,
+        )
+
+        val bent = success(
+            """<div style="display: grid; grid-template-areas: 'a a' 'a b'">x</div>""",
+        )
+        assertTrue(bent.diagnostics.any { it.code == "html.invalid-value" }, bent.diagnostics.toString())
+        assertNull(bent.root.props.string("gridTemplateAreas"))
+
+        val autoFill = success(
+            """<div style="display: grid; grid-template-columns: repeat(auto-fill, 1fr)">x</div>""",
+        )
+        assertTrue(autoFill.diagnostics.any { it.code == "html.invalid-value" }, autoFill.diagnostics.toString())
+        assertNull(autoFill.root.props.string("gridTemplateColumns"))
+
+        val bogusArea = success("""<div style="grid-area: 1 / banana">x</div>""")
+        assertTrue(bogusArea.diagnostics.any { it.code == "html.invalid-value" }, bogusArea.diagnostics.toString())
+        assertNull(bogusArea.root.props.string("gridArea"))
+    }
+
+    @Test
+    fun `place shorthands expand to align and justify longhands`() {
+        val items = rootOf("""<div style="display: grid; place-items: center end">x</div>""")
+        assertEquals("center", items.props.string("alignItems"))
+        assertEquals(PropValue.EnumVal("JustifyItems", "End"), items.props["justifyItems"])
+
+        val content = rootOf("""<div style="display: flex; place-content: space-between">x</div>""")
+        assertEquals("space-between", content.props.string("alignContent"))
+        assertEquals("space-between", content.props.string("justifyContent"))
+
+        val self = rootOf("""<div style="place-self: start">x</div>""")
+        assertEquals("start", self.props.string("alignSelf"))
+        assertEquals(PropValue.EnumVal("JustifySelf", "Start"), self.props["justifySelf"])
+
+        // Longhands override the shorthand component they name.
+        val overridden = rootOf(
+            """<div style="place-items: center; align-items: flex-end; justify-items: start">x</div>""",
+        )
+        assertEquals("flex-end", overridden.props.string("alignItems"))
+        assertEquals(PropValue.EnumVal("JustifyItems", "Start"), overridden.props["justifyItems"])
+
+        // Overflow-position and baseline forms normalize to the keyword.
+        val safe = rootOf("""<div style="place-items: safe center">x</div>""")
+        assertEquals("center", safe.props.string("alignItems"))
+        assertEquals(PropValue.EnumVal("JustifyItems", "Center"), safe.props["justifyItems"])
+        val baseline = rootOf("""<div style="place-self: first baseline auto">x</div>""")
+        assertEquals("baseline", baseline.props.string("alignSelf"))
+        assertEquals(PropValue.EnumVal("JustifySelf", "Auto"), baseline.props["justifySelf"])
+    }
+
+    @Test
+    fun `flex-flow sets direction and wrap and longhands override`() {
+        val flow = rootOf("""<div style="display: flex; flex-flow: column wrap">x</div>""")
+        assertEquals("column", flow.props.string("flexDirection"))
+        assertEquals("wrap", flow.props.string("flexWrap"))
+        assertEquals(true, flow.props.bool("wrap"))
+
+        val reversed = rootOf("""<div style="display: flex; flex-flow: wrap row-reverse">x</div>""")
+        assertEquals("row-reverse", reversed.props.string("flexDirection"))
+        assertEquals(true, reversed.props.bool("reverse"))
+
+        // The shorthand resets the absent component to its initial.
+        val directionOnly = rootOf("""<div style="flex-flow: column">x</div>""")
+        assertEquals("nowrap", directionOnly.props.string("flexWrap"))
+        assertNull(directionOnly.props.bool("wrap"))
+
+        val overridden = rootOf(
+            """<div style="flex-flow: column wrap; flex-direction: row; flex-wrap: nowrap">x</div>""",
+        )
+        assertEquals("row", overridden.props.string("flexDirection"))
+        assertEquals("nowrap", overridden.props.string("flexWrap"))
+        assertNull(overridden.props.bool("wrap"))
+    }
+
+    @Test
+    fun `line-clamp maps to maxLines with ellipsis`() {
+        val clamped = rootOf("""<p style="line-clamp: 2">x</p>""")
+        assertEquals(2.0, clamped.props.double("maxLines"))
+        assertEquals(2.0, clamped.props.double("lineClamp"))
+        assertEquals(true, clamped.props.bool("ellipsis"))
+
+        val alias = rootOf("""<p style="-webkit-line-clamp: 3">x</p>""")
+        assertEquals(3.0, alias.props.double("maxLines"))
+
+        val noEllipsis = rootOf("""<p style="line-clamp: 2 no-ellipsis">x</p>""")
+        assertEquals(false, noEllipsis.props.bool("ellipsis"))
+
+        val none = rootOf("""<p style="line-clamp: none">x</p>""")
+        assertNull(none.props.double("maxLines"))
+        assertNull(none.props.double("lineClamp"))
+    }
+
+    @Test
+    fun `hyphens and text-align-last inherit to text runs`() {
+        val p = rootOf("""<p style="hyphens: auto; text-align-last: center">x</p>""")
+        assertEquals(PropValue.EnumVal("Hyphens", "Auto"), p.props["hyphens"])
+        assertEquals(PropValue.EnumVal("TextAlignLast", "Center"), p.props["textAlignLast"])
+        // Inherited through a nested block onto its text-bearing node.
+        val nested = rootOf(
+            """<div style="hyphens: manual; text-align-last: end"><p>x <strong>y</strong></p></div>""",
+        )
+        val paragraph = nested.children.single()
+        assertEquals(PropValue.EnumVal("Hyphens", "Manual"), paragraph.props["hyphens"])
+        assertEquals(PropValue.EnumVal("TextAlignLast", "End"), paragraph.props["textAlignLast"])
+    }
+
+    @Test
+    fun `invalid promoted values warn and stay raw`() {
+        val result = success(
+            """<p style="flex-flow: diagonal; place-items: sideways; line-clamp: 0;""" +
+                """ hyphens: sometimes; text-align-last: middle; justify-self: space-between">x</p>""",
+        )
+        val codes = result.diagnostics.map { it.code }
+        assertEquals(List(6) { "html.invalid-value" }, codes, result.diagnostics.toString())
+        val raw = result.root.props.map("css").orEmpty()
+        assertTrue(
+            raw.keys.containsAll(
+                setOf(
+                    "flex-flow",
+                    "place-items",
+                    "line-clamp",
+                    "hyphens",
+                    "text-align-last",
+                    "justify-self",
+                ),
+            ),
+            raw.toString(),
+        )
+        assertNull(result.root.props.string("flexDirection"))
+        assertNull(result.root.props.double("maxLines"))
+    }
 }

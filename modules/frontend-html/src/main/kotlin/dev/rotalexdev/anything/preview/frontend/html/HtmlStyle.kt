@@ -24,6 +24,8 @@ internal data class InheritedStyle(
     val wordSpacingDp: Double? = null,
     val tabSize: Int? = null,
     val textIndentDp: Double? = null,
+    val hyphens: String? = null,
+    val textAlignLast: String? = null,
 )
 
 /** Container kinds CSS `display`/`overflow` may reshape; controls keep their kind. */
@@ -62,8 +64,11 @@ internal fun HtmlConverter.applyCss(
         )
     }
 
-    applyDisplay(draft, take("display"), declarations["flex-direction"])
-    take("flex-direction")?.let { draft.props["flexDirection"] = PropValue.Str(it.trim().lowercase()) }
+    // The direction that reshapes `display: flex` may come from the
+    // `flex-flow` shorthand when no longhand declares one.
+    val effectiveDirection = declarations["flex-direction"]
+        ?: declarations["flex-flow"]?.let { parseFlexFlow(it)?.direction }
+    applyDisplay(draft, take("display"), effectiveDirection)
     applyVisibility(draft, take("visibility"))
     take("opacity")?.let { value ->
         val opacity = parseCssOpacity(value)
@@ -86,6 +91,7 @@ internal fun HtmlConverter.applyCss(
     val childInherited = applyTextStyle(draft, declarations, inherited, ::take, ::invalid)
     applyFlex(draft, ::take, ::invalid)
     applyPositioning(draft, ::take, ::invalid)
+    applyTransform(draft, ::take, ::invalid)
     applyExtraCss(draft, ::take, ::invalid)
     // Last: box-sizing/aspect-ratio/min-max/margin-auto need the final
     // padding, border, sizes and author align-self.

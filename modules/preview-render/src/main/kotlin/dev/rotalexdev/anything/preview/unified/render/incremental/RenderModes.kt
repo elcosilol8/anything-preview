@@ -167,17 +167,29 @@ public class FastTextMeasurer(public val charWidthFactor: Double = 0.50) : TextM
         val charWidth = paint.fontSize * charWidthFactor
         var widest = 0.0
         var lines = 0
-        for (paragraph in text.split('\n')) {
+        for ((index, paragraph) in text.split('\n').withIndex()) {
             val paragraphWidth = paragraph.length * charWidth
             val noWrap = paint.whiteSpace == WhiteSpace.Pre || paint.whiteSpace == WhiteSpace.NoWrap
+            // The first line wraps against the width the indent leaves.
+            val firstWidth = if (index == 0 && maxWidth.isFinite()) {
+                max(charWidth, maxWidth - paint.firstLineIndent)
+            } else {
+                maxWidth
+            }
             val paragraphLines = if (!noWrap && maxWidth.isFinite() && maxWidth > 0.0) {
-                max(1, ceil(paragraphWidth / maxWidth).toInt())
+                if (paragraphWidth <= firstWidth) {
+                    1
+                } else {
+                    1 + ceil((paragraphWidth - firstWidth) / maxWidth).toInt()
+                }
             } else {
                 1
             }
             lines += paragraphLines
             val cappedWidth = if (maxWidth.isFinite()) maxWidth else paragraphWidth
-            widest = max(widest, if (noWrap) paragraphWidth else minOf(paragraphWidth, cappedWidth))
+            val contentWidth = if (noWrap) paragraphWidth else minOf(paragraphWidth, cappedWidth)
+            val indent = if (index == 0) paint.firstLineIndent else 0.0
+            widest = max(widest, contentWidth + indent)
         }
         val cappedLines = minOf(lines, paint.maxLines)
         return Size(widest, cappedLines * paint.effectiveLineHeight)
@@ -193,15 +205,22 @@ public class FastTextMeasurer(public val charWidthFactor: Double = 0.50) : TextM
             Int.MAX_VALUE
         }
         val lines = mutableListOf<String>()
-        for (paragraph in text.split('\n')) {
+        for ((index, paragraph) in text.split('\n').withIndex()) {
             if (paragraph.isEmpty()) {
                 lines += ""
             } else {
+                // First chunk shrinks by the indent, like the faithful wrap.
+                var chunkChars = if (index == 0 && maxChars != Int.MAX_VALUE) {
+                    max(1, ((maxWidth - paint.firstLineIndent) / charWidth).toInt())
+                } else {
+                    maxChars
+                }
                 var start = 0
                 while (start < paragraph.length) {
-                    val end = minOf(paragraph.length, start + maxChars)
+                    val end = minOf(paragraph.length, start + chunkChars)
                     lines += paragraph.substring(start, end)
                     start = end
+                    chunkChars = maxChars
                 }
             }
         }

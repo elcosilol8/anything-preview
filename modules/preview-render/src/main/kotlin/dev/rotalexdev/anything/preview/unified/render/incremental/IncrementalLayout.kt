@@ -16,8 +16,9 @@ import dev.rotalexdev.anything.preview.unified.render.PlacedNode
 import dev.rotalexdev.anything.preview.unified.render.Point
 import dev.rotalexdev.anything.preview.unified.render.Size
 import dev.rotalexdev.anything.preview.unified.render.TextMeasurer
+import dev.rotalexdev.anything.preview.unified.render.formsAbsoluteContainingBlock
+import dev.rotalexdev.anything.preview.unified.render.formsFixedContainingBlock
 import dev.rotalexdev.anything.preview.unified.render.isOutOfFlow
-import dev.rotalexdev.anything.preview.unified.render.isPositioned
 import dev.rotalexdev.anything.preview.unified.render.paddingInsets
 import dev.rotalexdev.anything.preview.unified.render.relativeShift
 import dev.rotalexdev.anything.preview.unified.render.resolveOutOfFlow
@@ -45,9 +46,10 @@ import dev.rotalexdev.anything.preview.unified.render.resolveOutOfFlow
  *
  * Out-of-flow boxes follow the stock engine's containing-block rules
  * (see ContainingBlock.kt): strategies append placeholders, a
- * positioned node's measure resolves its pending absolute descendants
- * before caching (their bounds depend only on that node's size, which
- * the constraints already key), and root/viewport resolution happens
+ * containing-block node's measure resolves the pending descendants it
+ * captures before caching (their bounds depend only on that node's
+ * size, which the constraints already key; the transform/flag props
+ * are part of the subtree hash), and root/viewport resolution happens
  * after the cached measure on every call, never inside the cache — a
  * cached static subtree with a pending placeholder therefore stays
  * valid under any containing block.
@@ -193,11 +195,15 @@ public class IncrementalLayoutEngine(
             )
         }
         val measured = MeasuredNode(node, total, children)
-        return if (node.isPositioned()) {
+        // Mirrors LayoutEngine.measureNode: positioned captures
+        // `absolute` only, transformed/flagged captures `fixed` too.
+        val absoluteBlock = if (node.formsAbsoluteContainingBlock()) total else null
+        val fixedBlock = if (node.formsFixedContainingBlock()) total else null
+        return if (absoluteBlock != null || fixedBlock != null) {
             resolveOutOfFlow(
                 measured = measured,
-                absoluteBlock = total,
-                fixedBlock = null,
+                absoluteBlock = absoluteBlock,
+                fixedBlock = fixedBlock,
                 density = density,
                 fontScale = fontScale,
                 measureChild = ::measureCached,

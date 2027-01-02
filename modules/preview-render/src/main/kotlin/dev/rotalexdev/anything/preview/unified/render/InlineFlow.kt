@@ -1,7 +1,9 @@
 package dev.rotalexdev.anything.preview.unified.render
 
+import dev.rotalexdev.anything.preview.unified.ir.DimUnit
 import dev.rotalexdev.anything.preview.unified.ir.NodeKind
 import dev.rotalexdev.anything.preview.unified.ir.NodeKinds
+import dev.rotalexdev.anything.preview.unified.ir.PropValue
 import dev.rotalexdev.anything.preview.unified.ir.SizeSpec
 import dev.rotalexdev.anything.preview.unified.ir.UiNode
 import kotlin.math.max
@@ -33,7 +35,19 @@ import kotlin.math.max
  *    strut (its declared/inherited font size and line height) when one
  *    is declared, and enough to hold every baseline plus its descent.
  *  - `textAlign` center/end shifts each line box; justify behaves as
- *    start (no inter-word stretching is invented).
+ *    start (no inter-word stretching is invented). `textAlignLast`
+ *    overrides the alignment of the last line and of a line ended by
+ *    a forced break.
+ *  - `textIndent` shifts the first line box and narrows (negative:
+ *    widens) the width it wraps against. When the first inline child
+ *    is a breakable text run the run carries the indent itself, so
+ *    its later lines wrap at full width; otherwise the whole first
+ *    line shifts. Either way the indent applies once, to the first
+ *    line only — later runs have theirs stripped, because CSS
+ *    inherits the property but applies it per block, not per run.
+ *  - `lineClamp` keeps at most that many line boxes; the rest (and
+ *    anything after them) is dropped and the last kept text run is
+ *    ellipsized.
  *
  * Honest approximations: bounds are one rectangle per node, so a text
  * run that wraps beside an earlier box is placed as one rectangle in
@@ -63,9 +77,13 @@ public object InlineFlowLayout : LayoutStrategy {
 
     private class LineRow(
         val items: List<Item>,
-        val width: Double,
+        var width: Double,
         override val height: Double,
         val baseline: Double,
+        /** `text-indent` shift of this line box; first line only. */
+        val indent: Double = 0.0,
+        /** Ended by a forced break (`<br>`): `text-align-last` applies. */
+        val forcedBreak: Boolean = false,
     ) : Row
 
     private class BlockRow(val item: Item) : Row {
@@ -74,20 +92,40 @@ public object InlineFlowLayout : LayoutStrategy {
 
     override fun measure(node: UiNode, constraints: Constraints, scope: MeasureScope): MeasuredNode {
         if (node.children.isEmpty()) return LeafLayout.measure(node, constraints, scope)
+        // `text-indent` applies once, to this block's first line. A
+        // breakable text run first in line carries it in its own
+        // paint (its later lines then wrap at full width); any other
+        // first inline box shifts the whole first line instead.
+        val indent = node.propDp("textIndent") ?: 0.0
+        val inFlow = node.children.withIndex().filter { !it.value.isOutOfFlow() }
+        val firstInline = inFlow.firstOrNull { it.value.isInlineLevel() && !it.value.isLineBreak() }
+        val runCarriesIndent = indent != 0.0 && firstInline?.value?.isBreakableText() == true
+        val children = node.children.mapIndexed { index, child ->
+            when {
+                indent == 0.0 || !child.isInlineLevel() -> child
+                runCarriesIndent && index == firstInline?.index ->
+                    child.copy(props = child.props + ("textIndent" to PropValue.Dim(indent, DimUnit.DP)))
+                else -> child.withoutTextIndent()
+            }
+        }
         val rows = mutableListOf<Row>()
         var line = mutableListOf<Item>()
         var lineWidth = 0.0
         var contentWidth = 0.0
+        // Shift still owed to the next line box built; consumed by the
+        // first line row (a leading block row does not consume it).
+        var pendingIndent = if (runCarriesIndent) 0.0 else indent
 
         fun flushLine(force: Boolean = false) {
             if (line.isEmpty() && !force) return
-            rows += lineRow(node, line, lineWidth)
-            contentWidth = max(contentWidth, lineWidth)
+            rows += lineRow(node, line, lineWidth, pendingIndent, force)
+            contentWidth = max(contentWidth, lineWidth + pendingIndent)
             line = mutableListOf()
             lineWidth = 0.0
+            pendingIndent = 0.0
         }
 
-        for ((index, child) in node.children.withIndex().filter { !it.value.isOutOfFlow() }) {
+        for ((index, child) in children.withIndex().filter { !it.value.isOutOfFlow() }) {
             when {
                 child.isLineBreak() -> {
                     line += Item(index, child, scope.measure(child, loose(constraints)))
@@ -100,7 +138,14 @@ public object InlineFlowLayout : LayoutStrategy {
                     contentWidth = max(contentWidth, item.occupiedWidth)
                 }
                 child.isBreakableText() -> {
-                    val item = measureTextRun(child, index, constraints, scope, lineWidth, line.isEmpty()) {
+                    val item = measureTextRun(
+                        child,
+                        index,
+                        constraints,
+                        scope,
+                        lineWidth + pendingIndent,
+                        line.isEmpty(),
+                    ) {
                         flushLine()
                     }
                     line += item
@@ -111,7 +156,7 @@ public object InlineFlowLayout : LayoutStrategy {
                 }
                 else -> {
                     val item = Item(index, child, scope.measure(child, loose(constraints)))
-                    val remaining = remainingWidth(constraints, lineWidth)
+                    val remaining = remainingWidth(constraints, lineWidth + pendingIndent)
                     if (line.isNotEmpty() && item.occupiedWidth > remaining) flushLine()
                     line += item
                     lineWidth += item.occupiedWidth
@@ -120,13 +165,84 @@ public object InlineFlowLayout : LayoutStrategy {
         }
         flushLine()
 
-        stretchBlockRows(rows, contentWidth, constraints, scope)
+        val keptRows = clampRows(node, rows, constraints, scope)
+        if (keptRows.size != rows.size) {
+            contentWidth = keptRows.maxOfOrNull { row ->
+                when (row) {
+                    is LineRow -> row.width + row.indent
+                    is BlockRow -> row.item.occupiedWidth
+                }
+            } ?: 0.0
+        }
+        stretchBlockRows(keptRows, contentWidth, constraints, scope)
         val width = constraints.constrainWidth(contentWidth)
-        val height = rows.sumOf { it.height }
+        val height = keptRows.sumOf { it.height }
         val size = constraints.constrain(Size(width, height))
-        val placed = placeRows(node, rows, width) +
+        val placed = placeRows(node, keptRows, width) +
             placeOutOfFlowChildren(node.children.filter { it.isOutOfFlow() })
         return MeasuredNode(node, size, placed)
+    }
+
+    /**
+     * `line-clamp`: keep rows up to the [lineClamp]th line box and drop
+     * the rest; the last kept text run gains an ellipsis. Without the
+     * prop (or when nothing overflows) rows pass through untouched.
+     */
+    private fun clampRows(node: UiNode, rows: List<Row>, constraints: Constraints, scope: MeasureScope): List<Row> {
+        val clamp = node.propDp("lineClamp")?.toInt()?.takeIf { it >= 1 } ?: return rows
+        var lineBoxes = 0
+        val kept = mutableListOf<Row>()
+        for (row in rows) {
+            if (lineBoxes >= clamp) break
+            kept += row
+            if (row is LineRow) lineBoxes++
+        }
+        if (kept.size == rows.size) return rows
+        ellipsizeLastRun(kept, constraints, scope)
+        return kept
+    }
+
+    /** Appends `…` to the last kept breakable text run, trimming words to fit its box. */
+    private fun ellipsizeLastRun(rows: List<Row>, constraints: Constraints, scope: MeasureScope) {
+        val row = rows.filterIsInstance<LineRow>().lastOrNull() ?: return
+        val item = row.items.lastOrNull { it.node.isBreakableText() } ?: return
+        var text = item.node.textContent()?.trimEnd().orEmpty()
+        if (text.isEmpty() || text.endsWith("…")) return
+        val box = item.measured.size
+        // The ellipsis may use the row's remaining slack, not just
+        // the run's intrinsic width.
+        val available = if (constraints.hasBoundedWidth) {
+            max(box.width, constraints.maxWidth - (row.width - item.occupiedWidth))
+        } else {
+            Double.POSITIVE_INFINITY
+        }
+        while (text.isNotEmpty()) {
+            val candidate = item.node.copy(
+                props = item.node.props + ("text" to PropValue.Str("$text…")),
+            )
+            val measured = scope.measure(
+                candidate,
+                Constraints(maxWidth = available, maxHeight = box.height),
+            )
+            if (measured.size.height <= box.height + EPSILON) {
+                row.width += measured.size.width - box.width
+                item.measured = measured
+                return
+            }
+            text = text.substringBeforeLast(' ', "").trimEnd()
+        }
+    }
+
+    /**
+     * A copy with `textIndent` removed from this node and its
+     * inline-level descendants; a nested block keeps its own, because
+     * the indent applies per block container.
+     */
+    private fun UiNode.withoutTextIndent(): UiNode {
+        val stripped = children.map { child ->
+            if (child.isInlineLevel()) child.withoutTextIndent() else child
+        }
+        return copy(props = props - "textIndent", children = stripped)
     }
 
     /**
@@ -222,7 +338,13 @@ public object InlineFlowLayout : LayoutStrategy {
     }
 
     /** Line height/baseline from the items, the strut, and every descent. */
-    private fun lineRow(container: UiNode, items: List<Item>, width: Double): LineRow {
+    private fun lineRow(
+        container: UiNode,
+        items: List<Item>,
+        width: Double,
+        indent: Double = 0.0,
+        forcedBreak: Boolean = false,
+    ): LineRow {
         val strut = strutHeight(container)
         var baseline = strut?.let { strutBaseline(container, it) } ?: 0.0
         var height = strut ?: 0.0
@@ -239,17 +361,22 @@ public object InlineFlowLayout : LayoutStrategy {
             height = container.textPaint(Argb.BLACK).effectiveLineHeight
             baseline = strutBaseline(container, height)
         }
-        return LineRow(items.toList(), width, height, baseline)
+        return LineRow(items.toList(), width, height, baseline, indent, forcedBreak)
     }
 
     /** Places every row; children keep document order in the result. */
     private fun placeRows(container: UiNode, rows: List<Row>, width: Double): List<PlacedChild> {
         val placed = mutableListOf<Pair<Int, PlacedChild>>()
+        val lastLine = rows.filterIsInstance<LineRow>().lastOrNull()
         var y = 0.0
         for (row in rows) {
             when (row) {
                 is LineRow -> {
-                    var x = lineOffset(container, row.width, width)
+                    // The indent is part of the line box: alignment
+                    // distributes the slack around width + indent, and
+                    // content starts after it (negative = hanging).
+                    val alignLast = row === lastLine || row.forcedBreak
+                    var x = lineOffset(container, row.width + row.indent, width, alignLast) + row.indent
                     for (item in row.items) {
                         placed += item.index to PlacedChild(
                             offset = Point(x + item.node.marginInsets.left, y + itemYOffset(item, row)),
@@ -288,13 +415,20 @@ public object InlineFlowLayout : LayoutStrategy {
         }
     }
 
-    /** Line-box x offset from the container's `textAlign`. */
-    private fun lineOffset(container: UiNode, lineWidth: Double, width: Double): Double =
-        when (container.propEnum("textAlign")) {
+    /**
+     * Line-box x offset from the container's `textAlign`, or from
+     * `textAlignLast` on the last / pre-forced-break line when it is
+     * declared and not `auto`. Justify behaves as start on both.
+     */
+    private fun lineOffset(container: UiNode, lineWidth: Double, width: Double, alignLast: Boolean = false): Double {
+        val declaredLast = container.propEnum("textAlignLast")?.takeIf { it != "auto" }
+        val align = if (alignLast && declaredLast != null) declaredLast else container.propEnum("textAlign")
+        return when (align) {
             "center" -> max(0.0, (width - lineWidth) / 2)
             "end", "right" -> max(0.0, width - lineWidth)
             else -> 0.0
         }
+    }
 
     private fun loose(constraints: Constraints): Constraints =
         Constraints(maxWidth = constraints.maxWidth, maxHeight = constraints.maxHeight)

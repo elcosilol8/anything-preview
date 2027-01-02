@@ -10,9 +10,10 @@ import dev.rotalexdev.anything.preview.unified.ir.PropValue
  * block for percentages). `inset` and the logical `inset-*` shorthands
  * expand onto the physical sides (LTR mapping; `direction` is not
  * interpreted), physical longhands win over shorthands. The shared
- * renderer has no out-of-flow placement yet, so absolute/fixed offsets
- * are declared props, not laid-out geometry — nothing is faked into
- * bounds the parent offset would invalidate.
+ * renderer places absolute/fixed boxes against their containing
+ * block (positioned, transformed, or filter/will-change flagged
+ * ancestor; see HtmlStyleTransform.kt), so these props are laid-out
+ * geometry, not declarations.
  */
 internal fun HtmlConverter.applyPositioning(
     draft: NodeDraft,

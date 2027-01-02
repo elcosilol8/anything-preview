@@ -152,6 +152,24 @@ public class Renderer(
     }
 
     private fun DisplayListBuilder.paintNode(placed: PlacedNode) {
+        // CSS transform is paint-time: layout bounds stay the
+        // untransformed box, and the node plus its descendants paint
+        // under the composed affine (around the transform origin).
+        // No transform — or an identity one — emits exactly the
+        // commands an untransformed node always did.
+        val affine = placed.node.transformAffine(
+            placed.bounds,
+            layoutEngine.density,
+            layoutEngine.fontScale,
+        )
+        if (affine != null && !affine.isIdentity) {
+            transform(affine, nodeId = placed.node.id) { paintNodeAlpha(placed) }
+        } else {
+            paintNodeAlpha(placed)
+        }
+    }
+
+    private fun DisplayListBuilder.paintNodeAlpha(placed: PlacedNode) {
         val alpha = placed.node.style.alpha?.toDouble() ?: 1.0
         if (alpha < 1.0) {
             group(alpha = alpha, nodeId = placed.node.id) { paintNodeContent(placed) }

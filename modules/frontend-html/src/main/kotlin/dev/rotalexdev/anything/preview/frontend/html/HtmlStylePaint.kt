@@ -150,6 +150,19 @@ internal fun HtmlConverter.applyTextStyle(
         if (dp == null) invalid("text-indent", value, "a length") else textIndent = dp
     }
     textIndent?.let { draft.props["textIndent"] = PropValue.Dim(it, DimUnit.DP) }
+    val hyphens = declaredKeyword(inherited.hyphens, "hyphens", HYPHENS_KEYWORDS, take, invalid)
+    hyphens?.let { draft.props["hyphens"] = PropValue.EnumVal("Hyphens", enumName(it)) }
+    val textAlignLast = declaredKeyword(
+        inherited.textAlignLast,
+        "text-align-last",
+        TEXT_ALIGN_LAST_KEYWORDS,
+        take,
+        invalid,
+    )
+    textAlignLast?.let {
+        draft.props["textAlignLast"] = PropValue.EnumVal("TextAlignLast", enumName(it))
+    }
+    applyLineClamp(draft, take, invalid)
     val resolved = InheritedStyle(
         customProperties = declarations.filterKeys { it.startsWith("--") },
         color = color,
@@ -164,6 +177,8 @@ internal fun HtmlConverter.applyTextStyle(
         wordSpacingDp = wordSpacing,
         tabSize = tabSize,
         textIndentDp = textIndent,
+        hyphens = hyphens,
+        textAlignLast = textAlignLast,
     )
     applyTextProps(draft, resolved)
     applyDeclaredTextProps(draft, declaredFontSize, declaredTextAlign, declaredLineHeight, fontSize)
@@ -210,4 +225,43 @@ internal fun applyTextProps(draft: NodeDraft, style: InheritedStyle) {
 internal fun HtmlConverter.fontSizeDp(value: String, parentDp: Double): Double? {
     FONT_SIZE_KEYWORDS[value.trim().lowercase()]?.let { return it }
     return cssLengthDp(value, viewport, percentBaseDp = parentDp, fontSizeDp = parentDp)
+}
+
+internal val HYPHENS_KEYWORDS: Set<String> = setOf("none", "manual", "auto")
+
+internal val TEXT_ALIGN_LAST_KEYWORDS: Set<String> =
+    setOf("auto", "start", "end", "left", "right", "center", "justify")
+
+/**
+ * `line-clamp` (and its `-webkit-` alias, the spelling most author
+ * CSS still uses): `none`, or a positive integer with an optional
+ * `ellipsis`/`no-ellipsis` keyword. Lands as `maxLines` — which the
+ * text measurer and paint already honor for a lone text node — plus
+ * `lineClamp`, which inline-flow reads to cap the container's line
+ * boxes, and `ellipsis` unless `no-ellipsis` says otherwise. The
+ * alias is outside the denominator (vendor-prefixed), so an unreadable
+ * alias value degrades raw with the unsupported warning instead of
+ * the invalid-value one.
+ */
+internal fun applyLineClamp(draft: NodeDraft, take: (String) -> String?, invalid: (String, String, String) -> Unit) {
+    for (property in listOf("-webkit-line-clamp", "line-clamp")) {
+        val value = take(property) ?: continue
+        val tokens = value.trim().lowercase().split(Regex("\\s+")).filter { it.isNotEmpty() }
+        if (tokens == listOf("none")) continue
+        val count = tokens.getOrNull(0)?.toIntOrNull()?.takeIf { it >= 1 }
+        val ellipsis = when (tokens.getOrNull(1)) {
+            null, "ellipsis" -> true
+            "no-ellipsis" -> false
+            else -> null
+        }
+        if (count == null || ellipsis == null || tokens.size > 2) {
+            if (!property.startsWith("-")) {
+                invalid(property, value, "none or a positive integer")
+            }
+            continue
+        }
+        draft.props["maxLines"] = PropValue.Num(count.toDouble())
+        draft.props["lineClamp"] = PropValue.Num(count.toDouble())
+        draft.props["ellipsis"] = PropValue.Bool(ellipsis)
+    }
 }

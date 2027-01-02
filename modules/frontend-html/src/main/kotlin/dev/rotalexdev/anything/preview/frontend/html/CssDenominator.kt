@@ -53,7 +53,9 @@ public data class CssPropertyProbe(public val name: String, public val group: St
  * values may still degrade raw with a warning (`calc()`, gradients,
  * multi-value forms the subset truncates). Some supported properties
  * land as typed props the shared renderer consumes (flex-shrink/
- * flex-basis, position/offsets, percentage min/max, direction);
+ * flex-basis, position/offsets, percentage min/max, direction,
+ * transform/transform-origin and the filter/will-change
+ * containing-block flag);
  * others change geometry here (margin-auto centering, aspect-ratio
  * derivation, box-sizing spec adjustment, order sorting, absolute
  * min/max clamping). Coverage stays UNPROVEN until oracle evidence
@@ -245,6 +247,8 @@ public object CssDenominator {
             "text-decoration-thickness" to "2px",
             "text-transform" to "uppercase",
             "text-indent" to "16px",
+            "text-align-last" to "center",
+            "line-clamp" to "2",
             "text-overflow" to "ellipsis",
             "text-shadow" to "1px 1px 2px #000000",
             "text-rendering" to "optimizeLegibility",
@@ -406,6 +410,7 @@ internal val INTERPRETED_CSS_PROPERTIES: Set<String> = setOf(
     "justify-content", "align-items", "align-content", "align-self",
     "gap", "row-gap", "column-gap",
     "grid-template-columns", "grid-template-rows",
+    "grid-template-areas", "grid-auto-columns", "grid-auto-rows", "grid-area",
     "position", "top", "right", "bottom", "left", "z-index",
     "inset", "inset-inline", "inset-block",
     "inset-inline-start", "inset-inline-end", "inset-block-start", "inset-block-end",
@@ -419,4 +424,8 @@ internal val INTERPRETED_CSS_PROPERTIES: Set<String> = setOf(
     "caret-color", "object-position",
     "grid-auto-flow", "grid-column-start", "grid-column-end",
     "grid-row-start", "grid-row-end",
+    "transform", "transform-origin", "filter", "will-change",
+    "flex-flow", "place-items", "place-content", "place-self",
+    "justify-items", "justify-self",
+    "hyphens", "text-align-last", "line-clamp",
 )

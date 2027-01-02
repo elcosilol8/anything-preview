@@ -8,23 +8,31 @@ import kotlin.math.max
  *
  * Layout is a single bottom-up pass (constraints down, sizes up), but an
  * absolutely positioned box places against the padding box of its
- * nearest *positioned ancestor* — not its parent — and that ancestor's
- * size and the intermediate offsets are only known once the ancestor
- * itself has been measured. So strategies do not measure out-of-flow
- * children at all: they append an unmeasured placeholder
+ * nearest *containing-block ancestor* — not its parent — and that
+ * ancestor's size and the intermediate offsets are only known once the
+ * ancestor itself has been measured. So strategies do not measure
+ * out-of-flow children at all: they append an unmeasured placeholder
  * ([placeOutOfFlowChildren], zero size at the content-box start) and
  * the engine resolves the placeholder when the containing block is
  * known:
  *
- *  - measuring a positioned node resolves every still-pending absolute
- *    descendant whose nearest positioned ancestor is that node, against
- *    its padding box (approximated by its full box: border is a
- *    paint-only stroke in this IR, never a layout inset, so the padding
- *    box and the border box share an origin here);
+ *  - measuring a node that forms a containing block resolves every
+ *    still-pending descendant it captures, against its padding box
+ *    (approximated by its full box: border is a paint-only stroke in
+ *    this IR, never a layout inset, so the padding box and the border
+ *    box share an origin here). Positioned captures `absolute` only;
+ *    transformed, or flagged `formsContainingBlock` (`filter` other
+ *    than `none`, `will-change: transform`/`filter`), captures
+ *    `fixed` as well, as in CSS — a `fixed` box inside a transformed
+ *    ancestor anchors to that ancestor, not the viewport, and the
+ *    containingBlockResolved flag keeps the root pass from
+ *    re-resolving it. The containing block is the ancestor's
+ *    untransformed box: the transform is paint-time, so percentage
+ *    offsets resolve against the pre-transform box, as in CSS layout;
  *  - `layout(root, viewport)` then resolves what is left — absolute
- *    boxes with no positioned ancestor against the viewport (the
- *    initial containing block) and `fixed` boxes against the viewport,
- *    wherever they sit;
+ *    boxes no ancestor captured against the viewport (the initial
+ *    containing block) and uncaptured `fixed` boxes against the
+ *    viewport, wherever they sit;
  *  - a standalone `measure` has no viewport, so leftovers resolve
  *    against the measured root's box instead (declared fallback).
  *
@@ -48,9 +56,11 @@ import kotlin.math.max
  *
  * [absoluteBlock] is the containing-block size for still-pending
  * `absolute` boxes, its origin at [measured]'s top-left; null defers
- * them to a higher ancestor. [fixedBlock] is the viewport size for
- * `fixed` boxes, its origin also at [measured]'s top-left (the root
- * is placed at the viewport origin); null defers them to the root.
+ * them to a higher ancestor. [fixedBlock] is the same for `fixed`
+ * boxes — a transformed/flagged ancestor's box, or the viewport at
+ * the root (whose origin is also [measured]'s top-left there); null
+ * defers them to a higher ancestor or the root. A merely positioned
+ * ancestor passes null here: it never captures `fixed`.
  * [measureChild] measures a resolved box through the engine, so its
  * own positioned interior resolves during that measure.
  *
@@ -113,9 +123,13 @@ private fun resolveNode(
             )
             changed = true
             // The replacement may itself contain pending fixed boxes
-            // (fixed inside absolute/fixed): keep walking it. Its
-            // absolute interior already resolved while it measured,
-            // because an out-of-flow box is itself positioned.
+            // (fixed inside absolute/fixed, neither of which captures
+            // fixed by position alone): keep walking it against this
+            // block. Its absolute interior already resolved while it
+            // measured, because an out-of-flow box is itself
+            // positioned; if it is also transformed/flagged, its
+            // fixed interior resolved there too and the flag on each
+            // box keeps this walk from re-placing it.
             val resolved = resolveNode(
                 measured = placed.measured,
                 absoluteOrigin = placed.offset,
@@ -127,10 +141,14 @@ private fun resolveNode(
                 measureChild = measureChild,
             )
             PlacedChild(offset = placed.offset - origin, measured = resolved)
-        } else if (fixedBlock == null && child.measured.node.isPositioned()) {
-            // Absolute-only resolution: a positioned child's interior
-            // already resolved against that child while it measured,
-            // so there is nothing pending below it for this block.
+        } else if (fixedBlock == null && child.measured.node.formsAbsoluteContainingBlock()) {
+            // Absolute-only resolution: a containing-block child's
+            // absolute interior already resolved against that child
+            // while it measured (a transformed/flagged child resolved
+            // its fixed interior too), so nothing below it is pending
+            // for this block. When fixedBlock is set the walk must
+            // continue into merely positioned children: a `fixed` box
+            // below one is still pending for this block.
             child
         } else {
             val resolved = resolveNode(

@@ -63,9 +63,11 @@ public sealed interface PaintCommand {
 
     /**
      * A text block laid out inside [bounds]. The surface wraps to the bounds
-     * width, honors [TextPaint.maxLines] and ellipsizes when asked; the
-     * deterministic [TextMeasurer] used at layout time implements the same
-     * rules so measured and painted sizes agree.
+     * width, honors [TextPaint.maxLines] and ellipsizes when asked, and
+     * shifts the first line by [TextPaint.firstLineIndent] (the bounds
+     * already include that indent, so the first line wraps narrower);
+     * the deterministic [TextMeasurer] used at layout time implements the
+     * same rules so measured and painted sizes agree.
      */
     public data class Text(
         public val text: String,
@@ -154,6 +156,24 @@ public data class TextPaint(
     public val wordSpacing: Double = 0.0,
     /** CSS `word-break: break-all` / `overflow-wrap: anywhere`: fill lines inside words. */
     public val breakAll: Boolean = false,
+    /**
+     * CSS `text-indent` in dp: the first line starts this far from the
+     * inline-start edge (negative = hanging indent, first line wider
+     * than the rest) and wraps against the width that remains. Only the
+     * first line of the block; later lines and later paragraphs are
+     * flush. The measured width includes a positive indent.
+     */
+    public val firstLineIndent: Double = 0.0,
+    /**
+     * CSS `text-align-last`: alignment of the last line (and of a line
+     * before a forced break) when it differs from [align]; null means
+     * `auto`, i.e. [align] applies to every line. Inline-flow layout
+     * honors it for line boxes; a text surface may apply it to the
+     * block's own last line.
+     */
+    public val alignLast: TextAlign? = null,
+    /** CSS `hyphens`: soft-hyphen break opportunities; see [Hyphens]. */
+    public val hyphens: Hyphens = Hyphens.Manual,
 ) {
     init {
         require(fontSize > 0.0) { "fontSize must be > 0" }
@@ -168,6 +188,16 @@ public enum class TextAlign { Start, Center, End }
 
 /** CSS `white-space` modes, as far as wrapping/measurement care. */
 public enum class WhiteSpace { Normal, NoWrap, Pre, PreWrap, PreLine, BreakSpaces }
+
+/**
+ * CSS `hyphens`, as far as the deterministic measurer can honor it:
+ * [Manual] breaks at soft hyphens (U+00AD) only, [None] never breaks
+ * there (the soft hyphen glyph is not rendered either way unless a
+ * break lands on it, where it paints as `-`), and [Auto] behaves as
+ * [Manual] because no hyphenation dictionary ships with the preview —
+ * declared, so `auto` never invents break points inside a word.
+ */
+public enum class Hyphens { None, Manual, Auto }
 
 /** Where an [PaintCommand.Image] gets its pixels. */
 public sealed interface ImageSource {

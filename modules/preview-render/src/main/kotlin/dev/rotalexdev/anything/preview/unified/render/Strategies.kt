@@ -50,6 +50,18 @@ internal fun UiNode.textPaint(defaultColor: Argb, defaultSize: Double = 14.0): T
         },
         wordSpacing = propDp("wordSpacing") ?: 0.0,
         breakAll = propBool("breakAll") ?: false,
+        firstLineIndent = propDp("textIndent") ?: 0.0,
+        alignLast = when (propEnum("textAlignLast")) {
+            "center" -> TextAlign.Center
+            "end", "right" -> TextAlign.End
+            "start", "left", "justify" -> TextAlign.Start
+            else -> null
+        },
+        hyphens = when (propEnum("hyphens")) {
+            "none" -> Hyphens.None
+            "auto" -> Hyphens.Auto
+            else -> Hyphens.Manual
+        },
     )
 }
 
@@ -74,7 +86,7 @@ internal enum class CrossAlignment { Start, Center, End, Stretch }
 
 internal fun UiNode.mainArrangement(): MainArrangement = when (propEnum("arrangement") ?: propEnum("justifyContent")) {
     "center" -> MainArrangement.Center
-    "end", "bottom", "right" -> MainArrangement.End
+    "end", "bottom", "right", "flexend", "selfend" -> MainArrangement.End
     "spacebetween" -> MainArrangement.SpaceBetween
     "spacearound" -> MainArrangement.SpaceAround
     "spaceevenly" -> MainArrangement.SpaceEvenly
@@ -90,8 +102,8 @@ internal fun UiNode.crossAlignment(): CrossAlignment = crossAlignmentOf(propEnum
  */
 internal fun crossAlignmentOf(value: String?): CrossAlignment = when (value) {
     "center", "centerhorizontally", "centervertically" -> CrossAlignment.Center
-    "end", "bottom", "right" -> CrossAlignment.End
-    "stretch", "fill" -> CrossAlignment.Stretch
+    "end", "bottom", "right", "flexend", "selfend" -> CrossAlignment.End
+    "stretch", "fill", "normal" -> CrossAlignment.Stretch
     else -> CrossAlignment.Start
 }
 
@@ -142,7 +154,8 @@ internal fun UiNode.layoutAlignmentAxes(): Pair<CrossAlignment?, CrossAlignment?
  * constrains the main axis also yields null here.
  */
 internal fun UiNode.alignSelfCross(horizontal: Boolean): CrossAlignment? =
-    propEnum("alignSelf")?.let { crossAlignmentOf(it) }
+    // `auto`/`normal` mean "the container's align-items decides".
+    propEnum("alignSelf")?.takeIf { it != "auto" && it != "normal" }?.let { crossAlignmentOf(it) }
         ?: layoutAlignmentAxes()?.let { axes -> if (horizontal) axes.second else axes.first }
 
 /**
@@ -150,8 +163,9 @@ internal fun UiNode.alignSelfCross(horizontal: Boolean): CrossAlignment? =
  * unmeasured placeholders at the content-box start (margins included),
  * `zIndex` ascending, after the in-flow children so positioned boxes
  * paint above them within this parent. The containing block is rarely
- * this parent — it is the nearest positioned ancestor, or the viewport
- * for `fixed` and for `absolute` with no positioned ancestor — and it
+ * this parent — it is the nearest positioned/transformed/flagged
+ * ancestor for `absolute`, the nearest transformed/flagged one for
+ * `fixed`, or the viewport for whatever no ancestor captures — and it
  * is only known once that ancestor has measured, so the engine
  * measures and places these placeholders then (see
  * ContainingBlock.kt). The placeholder offset doubles as the static
@@ -221,7 +235,10 @@ public class FlexLayout(public val horizontal: Boolean) : LayoutStrategy {
 
         val alignment = node.crossAlignment()
         val minCross = if (horizontal) constraints.minHeight else constraints.minWidth
-        val lineCross = lines.map { line -> stretchLine(line, alignment, minCross, scope) }
+        // The pinned cross extent is the single line's floor; with
+        // several lines it is their total, distributed by alignContent.
+        val lineFloor = if (lines.size == 1) minCross else 0.0
+        val lineCross = lines.map { line -> stretchLine(line, alignment, lineFloor, scope) }
 
         val contentMain = lines.maxOfOrNull { line -> lineMainExtent(line, gap) } ?: 0.0
         val contentCross = lineCross.sum() + gap * max(0, lines.size - 1)
@@ -230,11 +247,27 @@ public class FlexLayout(public val horizontal: Boolean) : LayoutStrategy {
         val containerCross = if (horizontal) size.height else size.width
 
         // A single line in a taller/wider container aligns within the full
-        // cross extent; multiple lines pack from the cross start.
+        // cross extent; multiple lines pack from the cross start unless
+        // `alignContent` distributes the slack (CSS align-content /
+        // place-content). The normal/stretch line-stretching default is
+        // not modeled: lines keep their measured cross extent.
         val effectiveLineCross = if (lines.size == 1) {
             listOf(max(lineCross.firstOrNull() ?: 0.0, containerCross))
         } else {
             lineCross
+        }
+        val crossSlack = max(0.0, containerCross - contentCross)
+        val (crossStart, extraCrossGap) = if (lines.size > 1 && crossSlack > 0.0) {
+            when (node.propEnum("alignContent")) {
+                "center" -> crossSlack / 2 to 0.0
+                "end", "flexend", "selfend" -> crossSlack to 0.0
+                "spacebetween" -> 0.0 to crossSlack / (lines.size - 1)
+                "spacearound" -> (crossSlack / lines.size / 2) to (crossSlack / lines.size)
+                "spaceevenly" -> (crossSlack / (lines.size + 1)) to (crossSlack / (lines.size + 1))
+                else -> 0.0 to 0.0
+            }
+        } else {
+            0.0 to 0.0
         }
 
         // row/column-reverse (the `reverse` prop) and, on a row,
@@ -250,6 +283,8 @@ public class FlexLayout(public val horizontal: Boolean) : LayoutStrategy {
             gap = gap,
             arrangement = if (reversed) node.mainArrangement().mirrored() else node.mainArrangement(),
             alignment = alignment,
+            crossStart = crossStart,
+            extraCrossGap = extraCrossGap,
         ) + placeOutOfFlowChildren(outOfFlow)
         return MeasuredNode(node, size, placed)
     }
@@ -298,9 +333,11 @@ public class FlexLayout(public val horizontal: Boolean) : LayoutStrategy {
         gap: Double,
         arrangement: MainArrangement,
         alignment: CrossAlignment,
+        crossStart: Double = 0.0,
+        extraCrossGap: Double = 0.0,
     ): List<PlacedChild> {
         val placed = mutableListOf<PlacedChild>()
-        var crossCursor = 0.0
+        var crossCursor = crossStart
         for ((lineIndex, line) in lines.withIndex()) {
             val extent = lineMainExtent(line, gap)
             val leftover = max(0.0, containerMain - extent)
@@ -354,7 +391,7 @@ public class FlexLayout(public val horizontal: Boolean) : LayoutStrategy {
                 )
                 mainCursor += item.mainExtent + gap + extraGap
             }
-            crossCursor += lineCrossExtent + gap
+            crossCursor += lineCrossExtent + gap + extraCrossGap
         }
         return placed
     }
@@ -895,20 +932,23 @@ public object StackLayout : LayoutStrategy {
 }
 
 /**
- * Uniform-column grid with explicit placement, spans and CSS auto-flow.
+ * Grid with explicit placement, spans, CSS auto-flow, per-track sizing
+ * and named areas.
  *
- * Placement follows the CSS grid auto-placement model, simplified to
- * this strategy's uniform tracks:
+ * Placement follows the CSS grid auto-placement model:
  *
  *  1. items with a definite row and column (`gridColumnStart`/
- *     `gridRowStart` 1-based lines, or XAML `gridColumn`/`gridRow`
- *     0-based indexes) place first, in document order, overlapping
+ *     `gridRowStart` 1-based lines, XAML `gridColumn`/`gridRow` 0-based
+ *     indexes, or a `gridArea` name/numeric form resolved against
+ *     `gridTemplateAreas`) place first, in document order, overlapping
  *     freely;
  *  2. items locked to one flow track (definite row in row flow,
  *     definite column in column flow) take the earliest fit in it;
  *  3. the implicit cross-track count grows to cover declared tracks
- *     (`columns`/`columnCount`, `rows`/`rowCount`), every definite
- *     placement and the widest remaining span;
+ *     (`columns`/`columnCount`, `rows`/`rowCount`, the
+ *     `gridTemplateColumns`/`gridTemplateRows` track counts and the
+ *     `gridTemplateAreas` shape), every definite placement and the
+ *     widest remaining span;
  *  4. the rest auto-place from a cursor: sparse (the default) never
  *     moves the cursor backwards, `dense` rescans from the start for
  *     every item and backfills holes. An item with only a definite
@@ -921,17 +961,29 @@ public object StackLayout : LayoutStrategy {
  * CSS. Row flow with no declared columns keeps the historical
  * near-square default (or `ceil(count / rows)` when only rows are
  * declared). Explicit placements and spans beyond the declared tracks
- * create implicit tracks; columns then share the offered width across
- * declared and implicit tracks alike (uniform-track approximation:
- * no per-track `fr`/`px` sizing, rows stay content-height). Named
- * lines/areas and negative end lines are not resolved; a negative
- * start line counts back from the last declared line.
+ * create implicit tracks, sized by `gridAutoColumns`/`gridAutoRows`
+ * when declared. A negative start line counts back from the last
+ * declared line; named lines are skipped, not resolved, and an
+ * unknown or non-rectangular area name degrades its item to
+ * auto-placement.
  *
- * Columns share the offered width equally, items stretch to their
- * cell width unless `alignSelf`/QML alignment opts out, and each row
- * is as tall as its tallest single-row item (spanned height deficits
- * distribute evenly). Out-of-flow children are not cells; they append
- * as placeholders for containing-block resolution.
+ * Track sizing (see GridTracks.kt) applies per axis when a template,
+ * areas or an auto-track size is declared on it: `px`/`dp` and `%`
+ * tracks resolve first, `auto` tracks take their widest/tallest
+ * item's intrinsic size (multi-span deficits distribute over the
+ * content-sized tracks spanned), and `fr` tracks share the remainder
+ * by weight with `minmax()` floors freezing first (a plain `fr`
+ * floors at content, as in CSS). Columns resolve against the offered
+ * width; rows against a definite height (tight constraints, or the
+ * minimum height) — with an indefinite height, percentage and `fr`
+ * rows fall back to content size, declared. Without any of those
+ * declarations the historical behavior stands exactly: columns share
+ * the offered width equally and rows are content-height (trailing
+ * declared-but-empty rows add nothing; explicit template/area rows
+ * always count). Items stretch to their cell on both axes when row
+ * sizing is explicit, to the cell width always, unless
+ * `alignSelf`/QML alignment opts out. Out-of-flow children are not
+ * cells; they append as placeholders for containing-block resolution.
  */
 public object GridLayout : LayoutStrategy {
     private class Cell(
@@ -942,6 +994,8 @@ public object GridLayout : LayoutStrategy {
         val rowSpan: Int,
         var measured: MeasuredNode,
         var xOffsetInCell: Double = 0.0,
+        var yOffsetInCell: Double = 0.0,
+        var stretchWidth: Boolean = true,
     )
 
     /** One item in flow coordinates: cross = across the flow, flow = along it. */
@@ -986,14 +1040,14 @@ public object GridLayout : LayoutStrategy {
         return propDp(if (horizontal) "gridColumn" else "gridRow")?.toInt()?.takeIf { it >= 0 }
     }
 
-    /** Span on one axis: explicit span prop, else end line minus start. */
-    private fun UiNode.span(horizontal: Boolean, start: Int?): Int {
+    /** Declared span on one axis: explicit span prop, else end line minus start. */
+    private fun UiNode.spanOrNull(horizontal: Boolean, start: Int?): Int? {
         val explicit = propDp(if (horizontal) "columnSpan" else "rowSpan")
             ?: propDp(if (horizontal) "gridColumnSpan" else "gridRowSpan")
         if (explicit != null) return explicit.toInt().coerceAtLeast(1)
         val endLine = propDp(if (horizontal) "gridColumnEnd" else "gridRowEnd")?.toInt()
         if (endLine != null && start != null && endLine - 1 > start) return endLine - 1 - start
-        return 1
+        return null
     }
 
     /** `gridAutoFlow` as (columnFlow, dense); row sparse when undeclared. */
@@ -1006,9 +1060,13 @@ public object GridLayout : LayoutStrategy {
         return ("column" in raw) to ("dense" in raw)
     }
 
-    private fun placeCells(node: UiNode, inFlow: List<UiNode>): Placement {
-        val declaredColumns = node.declaredTracks("columns", "columnCount")
-        val declaredRows = node.declaredTracks("rows", "rowCount")
+    private fun placeCells(
+        node: UiNode,
+        inFlow: List<UiNode>,
+        declaredColumns: Int?,
+        declaredRows: Int?,
+        areas: GridAreas?,
+    ): Placement {
         val (columnFlow, dense) = node.autoFlow()
         val crossDeclared = if (columnFlow) {
             declaredRows ?: 1
@@ -1020,10 +1078,13 @@ public object GridLayout : LayoutStrategy {
         val flowDeclared = (if (columnFlow) declaredColumns else declaredRows) ?: 0
 
         val items = inFlow.map { child ->
-            val columnStart = child.startIndex(horizontal = true, declaredColumns)
-            val rowStart = child.startIndex(horizontal = false, declaredRows)
-            val columnSpan = child.span(horizontal = true, columnStart)
-            val rowSpan = child.span(horizontal = false, rowStart)
+            // `gridArea` (named or numeric) supplies definite placement;
+            // explicit start/span props win per axis when both are set.
+            val area = parseGridArea(child.propString("gridArea"), areas)
+            val columnStart = child.startIndex(horizontal = true, declaredColumns) ?: area?.column
+            val rowStart = child.startIndex(horizontal = false, declaredRows) ?: area?.row
+            val columnSpan = child.spanOrNull(horizontal = true, columnStart) ?: area?.columnSpan ?: 1
+            val rowSpan = child.spanOrNull(horizontal = false, rowStart) ?: area?.rowSpan ?: 1
             if (columnFlow) {
                 Item(child, crossStart = rowStart, flowStart = columnStart, crossSpan = rowSpan, flowSpan = columnSpan)
             } else {
@@ -1150,6 +1211,40 @@ public object GridLayout : LayoutStrategy {
         return rowHeights
     }
 
+    /**
+     * Explicit tracks extended to [count]: template tracks first, then
+     * area-only explicit tracks sized `auto`, then implicit tracks
+     * cycling the auto-track sizes.
+     */
+    private fun extendTracks(
+        template: List<GridTrack>,
+        implicit: List<GridTrack>?,
+        count: Int,
+        explicitCount: Int,
+    ): List<GridTrack> = List(count) { index ->
+        template.getOrNull(index)
+            ?: if (index < explicitCount) {
+                GridTrack(auto = true)
+            } else {
+                implicit?.get((index - explicitCount) % implicit.size) ?: GridTrack(auto = true)
+            }
+    }
+
+    /** Cumulative track offsets: track sizes plus the gaps between them. */
+    private fun trackOffsets(sizes: DoubleArray, gap: Double): DoubleArray {
+        val offsets = DoubleArray(sizes.size)
+        var cursor = 0.0
+        for (index in sizes.indices) {
+            offsets[index] = cursor
+            cursor += sizes[index] + gap
+        }
+        return offsets
+    }
+
+    /** Total extent of the tracks [start] spans, gaps included. */
+    private fun spannedExtent(sizes: DoubleArray, start: Int, span: Int, gap: Double): Double =
+        (start until start + span).sumOf { sizes[it] } + gap * (span - 1)
+
     override fun measure(node: UiNode, constraints: Constraints, scope: MeasureScope): MeasuredNode {
         val inFlow = node.children.filter { !it.isOutOfFlow() }
         if (inFlow.isEmpty()) {
@@ -1162,14 +1257,136 @@ public object GridLayout : LayoutStrategy {
         val gap = node.gapDp(scope)
         val columnGap = node.propDp("columnGap", density = scope.density) ?: gap
         val rowGap = node.propDp("rowGap", density = scope.density) ?: gap
-        val placement = placeCells(node, inFlow)
+
+        val areas = parseGridAreas(node.propString("gridTemplateAreas"))
+        val columnTemplate = parseGridTracks(node.propString("gridTemplateColumns"))
+        val rowTemplate = parseGridTracks(node.propString("gridTemplateRows"))
+        val autoColumns = parseGridTracks(node.propString("gridAutoColumns"))?.takeIf { it.isNotEmpty() }
+        val autoRows = parseGridTracks(node.propString("gridAutoRows"))?.takeIf { it.isNotEmpty() }
+        // Declared counts: the widest of template, areas and the numeric
+        // vocabulary, so a conflict grows implicit tracks instead of
+        // dropping a declaration.
+        val declaredColumns = listOfNotNull(
+            columnTemplate?.size?.takeIf { it > 0 },
+            areas?.columns,
+            node.declaredTracks("columns", "columnCount"),
+        ).maxOrNull()
+        val declaredRows = listOfNotNull(
+            rowTemplate?.size?.takeIf { it > 0 },
+            areas?.rows,
+            node.declaredTracks("rows", "rowCount"),
+        ).maxOrNull()
+        val placement = placeCells(node, inFlow, declaredColumns, declaredRows, areas)
         val cells = placement.cells
         val columns = placement.columns.coerceAtLeast(1)
         val rows = placement.rows
 
-        // Column width: equal share of the offered width across declared
-        // and implicit tracks, or the widest intrinsic item when width
-        // is unbounded.
+        // Per-axis track sizing only when that axis declares a template,
+        // areas or an auto-track size; otherwise the historical uniform
+        // columns / content-height rows stand exactly.
+        val explicitColumns = max(columnTemplate?.size ?: 0, areas?.columns ?: 0)
+        val explicitRows = max(rowTemplate?.size ?: 0, areas?.rows ?: 0)
+        val columnTracks = if (columnTemplate != null || areas != null || autoColumns != null) {
+            extendTracks(columnTemplate.orEmpty(), autoColumns, columns, explicitColumns)
+        } else {
+            null
+        }
+        val rowTracks = if (rowTemplate != null || areas != null || autoRows != null) {
+            extendTracks(rowTemplate.orEmpty(), autoRows, rows, explicitRows)
+        } else {
+            null
+        }
+
+        val columnSizes = columnTracks?.let { tracks ->
+            val extent = when {
+                constraints.hasBoundedWidth -> constraints.maxWidth
+                constraints.minWidth > 0.0 -> constraints.minWidth
+                else -> null
+            }
+            val needsContent = tracks.any { it.auto || it.isFlexible || (it.percent != null && extent == null) }
+            val contributions = if (needsContent) {
+                cells.map { cell ->
+                    val intrinsic = scope.measure(cell.node, Constraints(maxHeight = constraints.maxHeight))
+                    TrackContribution(
+                        cell.column,
+                        cell.columnSpan,
+                        intrinsic.size.width + cell.node.marginInsets.horizontal,
+                    )
+                }
+            } else {
+                emptyList()
+            }
+            sizeGridTracks(tracks, columnGap, extent, contributions)
+        } ?: uniformColumnSizes(cells, columns, columnGap, constraints, scope)
+
+        for (cell in cells) {
+            measureCellWidth(node, cell, columnSizes, columnGap, constraints, scope)
+        }
+
+        val rowSizes = rowTracks?.let { tracks ->
+            // Rows resolve against a definite height only: tight
+            // constraints (fixed/fill spec, a parent's tight cell) or
+            // the minimum height. A loose maximum is just a cap, so
+            // `fr`/`%` rows fall back to content there, as in CSS.
+            val extent = when {
+                constraints.hasTightHeight -> constraints.maxHeight
+                constraints.minHeight > 0.0 -> constraints.minHeight
+                else -> null
+            }
+            val contributions = cells.map { cell ->
+                TrackContribution(
+                    cell.row,
+                    cell.rowSpan,
+                    cell.measured.size.height + cell.node.marginInsets.vertical,
+                )
+            }
+            sizeGridTracks(tracks, rowGap, extent, contributions)
+        } ?: computeRowHeights(cells, rows, rowGap)
+
+        if (rowTracks != null) stretchCellsToRows(cells, columnSizes, columnGap, rowSizes, rowGap, scope)
+
+        // Trailing declared-but-empty rows add no height or gaps without
+        // explicit row sizing; template/area rows always count.
+        val occupiedRows = cells.maxOfOrNull { it.row + it.rowSpan } ?: 0
+        val heightRows = if (rowTracks != null) rows else occupiedRows
+        val trackWidth = columnSizes.sum() + columnGap * (columns - 1)
+        // A bounded offered width is the block-level grid's width even
+        // when its tracks leave space at the end (historical behavior).
+        val contentWidth = if (constraints.hasBoundedWidth) {
+            max(trackWidth, constraints.maxWidth)
+        } else {
+            trackWidth
+        }
+        val contentHeight = rowSizes.take(heightRows).sum() + rowGap * max(0, heightRows - 1)
+        val size = constraints.constrain(Size(contentWidth, contentHeight))
+
+        val columnOffsets = trackOffsets(columnSizes, columnGap)
+        val rowOffsets = trackOffsets(rowSizes, rowGap)
+        val placed = cells.map { cell ->
+            val margin = cell.node.marginInsets
+            PlacedChild(
+                offset = Point(
+                    x = columnOffsets[cell.column] + margin.left + cell.xOffsetInCell,
+                    y = rowOffsets[cell.row] + margin.top + cell.yOffsetInCell,
+                ),
+                measured = cell.measured,
+            )
+        } + placeOutOfFlowChildren(node.children.filter { it.isOutOfFlow() })
+        return MeasuredNode(node, size, placed)
+    }
+
+    /**
+     * Historical columns: equal share of the offered width across
+     * declared and implicit tracks, or the widest intrinsic item when
+     * width is unbounded.
+     */
+    private fun uniformColumnSizes(
+        cells: List<Cell>,
+        columns: Int,
+        columnGap: Double,
+        constraints: Constraints,
+        scope: MeasureScope,
+    ): DoubleArray {
         val columnWidth: Double = if (constraints.hasBoundedWidth) {
             max(0.0, (constraints.maxWidth - columnGap * (columns - 1)) / columns)
         } else {
@@ -1184,75 +1401,110 @@ public object GridLayout : LayoutStrategy {
             }
             widest
         }
+        return DoubleArray(columns) { columnWidth }
+    }
 
-        for (cell in cells) {
-            val cellWidth = columnWidth * cell.columnSpan + columnGap * (cell.columnSpan - 1)
-            val available = max(0.0, cellWidth - cell.node.marginInsets.horizontal)
-            // Grid items stretch to their cell width by default (CSS grid
-            // behavior); alignSelf start/center/end opts into intrinsic
-            // width, as does the horizontal component of QML
-            // Layout.alignment (GridLayout) when no alignSelf is declared.
-            // A Fixed width survives the stretch cell either way: the
-            // engine caps it by the cell maximum without inflating it to
-            // the cell minimum.
-            val cellAlign = when (cell.node.propEnum("alignSelf")) {
-                "start", "center", "end" -> cell.node.propEnum("alignSelf")
-                else -> when (cell.node.layoutAlignmentAxes()?.first) {
-                    CrossAlignment.Start -> "start"
-                    CrossAlignment.Center -> "center"
-                    CrossAlignment.End -> "end"
-                    else -> null
+    /**
+     * Measures one cell at its track width. Grid items stretch to their
+     * cell width by default (CSS grid behavior); justifySelf (the
+     * inline-axis self alignment) start/center/end opts into intrinsic
+     * width, as do the legacy alignSelf spelling, the container's
+     * justifyItems default, and the
+     * horizontal component of QML Layout.alignment (GridLayout) when no
+     * alignSelf is declared. A Fixed width survives the stretch cell
+     * either way: the engine caps it by the cell maximum without
+     * inflating it to the cell minimum.
+     */
+    private fun measureCellWidth(
+        container: UiNode,
+        cell: Cell,
+        columnSizes: DoubleArray,
+        columnGap: Double,
+        constraints: Constraints,
+        scope: MeasureScope,
+    ) {
+        val cellWidth = spannedExtent(columnSizes, cell.column, cell.columnSpan, columnGap)
+        val available = max(0.0, cellWidth - cell.node.marginInsets.horizontal)
+        fun selfAlign(value: String?): String? = when (value) {
+            "start", "flexstart", "selfstart", "left" -> "start"
+            "center" -> "center"
+            "end", "flexend", "selfend", "right" -> "end"
+            else -> null
+        }
+        val cellAlign = selfAlign(cell.node.propEnum("justifySelf"))
+            ?: selfAlign(cell.node.propEnum("alignSelf"))
+            ?: selfAlign(container.propEnum("justifyItems"))
+            ?: when (cell.node.layoutAlignmentAxes()?.first) {
+                CrossAlignment.Start -> "start"
+                CrossAlignment.Center -> "center"
+                CrossAlignment.End -> "end"
+                else -> null
+            }
+        cell.stretchWidth = cellAlign == null
+        when (cellAlign) {
+            "start", "center", "end" -> {
+                cell.measured = scope.measure(
+                    cell.node,
+                    Constraints(maxWidth = available, maxHeight = constraints.maxHeight),
+                )
+                val slack = max(0.0, available - cell.measured.size.width)
+                cell.xOffsetInCell = when (cellAlign) {
+                    "center" -> slack / 2
+                    "end" -> slack
+                    else -> 0.0
                 }
             }
-            when (cellAlign) {
-                "start", "center", "end" -> {
-                    cell.measured = scope.measure(
-                        cell.node,
-                        Constraints(maxWidth = available, maxHeight = constraints.maxHeight),
-                    )
-                    val slack = max(0.0, available - cell.measured.size.width)
-                    cell.xOffsetInCell = when (cellAlign) {
-                        "center" -> slack / 2
-                        "end" -> slack
-                        else -> 0.0
-                    }
+            else -> cell.measured = scope.measure(
+                cell.node,
+                Constraints(minWidth = available, maxWidth = available, maxHeight = constraints.maxHeight),
+            )
+        }
+    }
+
+    /**
+     * With explicit row sizing, items stretch to their row height (CSS
+     * align-items: stretch) unless QML vertical alignment or alignSelf
+     * opts out, in which case they align inside the cell. A taller
+     * fixed/content height overflows its track instead of being capped.
+     */
+    private fun stretchCellsToRows(
+        cells: List<Cell>,
+        columnSizes: DoubleArray,
+        columnGap: Double,
+        rowSizes: DoubleArray,
+        rowGap: Double,
+        scope: MeasureScope,
+    ) {
+        for (cell in cells) {
+            val cellHeight = spannedExtent(rowSizes, cell.row, cell.rowSpan, rowGap)
+            val available = max(0.0, cellHeight - cell.node.marginInsets.vertical)
+            val cellAlign = when (cell.node.layoutAlignmentAxes()?.second) {
+                CrossAlignment.Start -> "start"
+                CrossAlignment.Center -> "center"
+                CrossAlignment.End -> "end"
+                else -> cell.node.propEnum("alignSelf")?.takeIf { it in setOf("start", "center", "end") }
+            }
+            val slack = max(0.0, available - cell.measured.size.height)
+            if (cellAlign != null) {
+                cell.yOffsetInCell = when (cellAlign) {
+                    "center" -> slack / 2
+                    "end" -> slack
+                    else -> 0.0
                 }
-                else -> cell.measured = scope.measure(
+            } else if (slack > 0.0) {
+                val cellWidth = spannedExtent(columnSizes, cell.column, cell.columnSpan, columnGap)
+                val availableWidth = max(0.0, cellWidth - cell.node.marginInsets.horizontal)
+                cell.measured = scope.measure(
                     cell.node,
                     Constraints(
-                        minWidth = available,
-                        maxWidth = available,
-                        maxHeight = constraints.maxHeight,
+                        minWidth = if (cell.stretchWidth) availableWidth else 0.0,
+                        maxWidth = availableWidth,
+                        minHeight = available,
+                        maxHeight = max(available, cell.measured.size.height),
                     ),
                 )
             }
         }
-
-        val rowHeights = computeRowHeights(cells, rows, rowGap)
-        // Trailing declared-but-empty rows add no height or gaps; empty
-        // rows between occupied ones keep their gap.
-        val occupiedRows = cells.maxOfOrNull { it.row + it.rowSpan } ?: 0
-        val contentWidth = columnWidth * columns + columnGap * (columns - 1)
-        val contentHeight = rowHeights.take(occupiedRows).sum() + rowGap * max(0, occupiedRows - 1)
-        val size = constraints.constrain(Size(contentWidth, contentHeight))
-
-        val rowOffsets = DoubleArray(rows)
-        var yCursor = 0.0
-        for (row in 0 until rows) {
-            rowOffsets[row] = yCursor
-            yCursor += rowHeights[row] + rowGap
-        }
-        val placed = cells.map { cell ->
-            val margin = cell.node.marginInsets
-            PlacedChild(
-                offset = Point(
-                    x = cell.column * (columnWidth + columnGap) + margin.left + cell.xOffsetInCell,
-                    y = rowOffsets[cell.row] + margin.top,
-                ),
-                measured = cell.measured,
-            )
-        } + placeOutOfFlowChildren(node.children.filter { it.isOutOfFlow() })
-        return MeasuredNode(node, size, placed)
     }
 }
 

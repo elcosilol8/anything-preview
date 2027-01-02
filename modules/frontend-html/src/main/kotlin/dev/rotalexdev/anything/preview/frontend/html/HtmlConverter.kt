@@ -464,6 +464,10 @@ internal class HtmlConverter(
         }
         inherited.wordSpacingDp?.let { props["wordSpacing"] = PropValue.Dim(it, DimUnit.DP) }
         inherited.textIndentDp?.let { props["textIndent"] = PropValue.Dim(it, DimUnit.DP) }
+        inherited.hyphens?.let { props["hyphens"] = PropValue.EnumVal("Hyphens", enumName(it)) }
+        inherited.textAlignLast?.let {
+            props["textAlignLast"] = PropValue.EnumVal("TextAlignLast", enumName(it))
+        }
         inherited.color?.let { props["foreground"] = it }
         inherited.fontSizeDp?.let { props["fontSize"] = PropValue.Dim(it, DimUnit.SP) }
         inherited.fontWeight?.let { props["fontWeight"] = PropValue.Num(it.toDouble()) }

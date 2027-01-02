@@ -24,6 +24,7 @@ import dev.rotalexdev.anything.preview.unified.render.TextAlign
 import dev.rotalexdev.anything.preview.unified.render.TextPaint
 import dev.rotalexdev.anything.preview.unified.render.propBool
 import dev.rotalexdev.anything.preview.unified.render.toArgb
+import dev.rotalexdev.anything.preview.unified.render.transformAffine
 import dev.rotalexdev.anything.preview.unified.render.translated
 import kotlin.math.min
 
@@ -156,6 +157,19 @@ public class IncrementalRenderer(
 
     /** Mirrors Renderer.paintNode / paintNodeContent, with cache + mode hooks. */
     private fun paintNode(builder: DisplayListBuilder, placed: PlacedNode, options: ModeRenderOptions) {
+        // Same paint-time transform wrap as Renderer.paintNode; the
+        // incremental layout engine runs at density/fontScale 1.
+        val affine = placed.node.transformAffine(placed.bounds)
+        if (affine != null && !affine.isIdentity) {
+            builder.transform(affine, nodeId = placed.node.id) {
+                paintNodeAlpha(this, placed, options)
+            }
+        } else {
+            paintNodeAlpha(builder, placed, options)
+        }
+    }
+
+    private fun paintNodeAlpha(builder: DisplayListBuilder, placed: PlacedNode, options: ModeRenderOptions) {
         val alpha = placed.node.style.alpha?.toDouble() ?: 1.0
         if (alpha < 1.0) {
             builder.group(alpha = alpha, nodeId = placed.node.id) {
