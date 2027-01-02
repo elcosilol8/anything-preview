@@ -26,6 +26,9 @@ internal fun HtmlConverter.applyExtraCss(
     applyInteractionCss(draft, take, invalid)
     applyScrollCss(draft, take, invalid)
     applyEffectsCss(draft, take, invalid)
+    applyBackgroundLayers(draft, take, invalid)
+    applyShadows(draft, take, invalid)
+    applyPaintMisc(draft, take, invalid)
 }
 
 /** `vertical-align` keyword as the typed enum the inline-flow reads. */

@@ -329,7 +329,14 @@ internal class NodeDraft(val element: HtmlElement, val nodeKey: String, var kind
     var borderColor: PropValue.Color? = null
     var borderWidth: Double? = null
     var borderStyle: String? = null
+
+    // Painted border sums per axis (left+right, top+bottom) from the
+    // per-side declarations; null when no border was declared, so the
+    // box model can tell "no border" from a declared zero border.
+    var borderHorizontalDp: Double? = null
+    var borderVerticalDp: Double? = null
     var cornerRadius: Double? = null
+    var elevation: Double? = null
     var alpha: Float? = null
     var width: SizeSpec? = null
     var height: SizeSpec? = null
@@ -361,6 +368,7 @@ internal class NodeDraft(val element: HtmlElement, val nodeKey: String, var kind
         background = background,
         cornerRadius = cornerRadius,
         alpha = alpha,
+        elevation = elevation,
         border = border(),
         width = width,
         height = height,

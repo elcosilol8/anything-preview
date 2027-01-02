@@ -211,7 +211,7 @@ private fun HtmlConverter.listMarkerProps(
     numbering.next = value + numbering.step
     val (type, marker) = effectiveListStyle(child, parent, node, inherited)
     val props = LinkedHashMap<String, PropValue>()
-    props["marker"] = PropValue.Str(listMarkerText(value, type, marker))
+    props["marker"] = PropValue.Str(node.props.string("markerContent") ?: listMarkerText(value, type, marker))
     if ("listStyleType" !in node.props) {
         props["listStyleType"] = marker?.let { PropValue.Str(it) }
             ?: PropValue.EnumVal("ListStyleType", pascalCase(type ?: "disc"))

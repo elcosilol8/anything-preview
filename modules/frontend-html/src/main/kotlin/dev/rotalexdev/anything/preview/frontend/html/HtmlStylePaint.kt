@@ -30,59 +30,6 @@ internal fun HtmlConverter.applyBackground(
     }
 }
 
-internal fun HtmlConverter.applyBorder(
-    draft: NodeDraft,
-    take: (String) -> String?,
-    invalid: (String, String, String) -> Unit,
-) {
-    take("border")?.let { value -> applyBorderShorthand(draft, value, invalid) }
-    take("border-width")?.let { value ->
-        val width = expandBoxShorthand(value)?.firstOrNull()?.let { borderWidthDp(it, draft) }
-        if (width ==
-            null
-        ) {
-            invalid("border-width", value, "a length or thin/medium/thick")
-        } else {
-            draft.borderWidth = width
-        }
-    }
-    take("border-color")?.let { value ->
-        val color = expandBoxShorthand(value)?.firstOrNull()?.let { parseCssColor(it) }
-        if (color == null) invalid("border-color", value, "a color") else draft.borderColor = color
-    }
-    take("border-style")?.let { value ->
-        draft.borderStyle = expandBoxShorthand(value)?.firstOrNull()?.lowercase() ?: value.lowercase()
-    }
-}
-
-internal fun HtmlConverter.applyBorderShorthand(
-    draft: NodeDraft,
-    value: String,
-    invalid: (String, String, String) -> Unit,
-) {
-    if (value.trim().lowercase() in setOf("none", "0", "hidden")) {
-        draft.borderStyle = "none"
-        return
-    }
-    for (token in splitValueTokens(value)) {
-        val color = parseCssColor(token)
-        val width = borderWidthDp(token, draft)
-        when {
-            token.lowercase() in BORDER_STYLES -> draft.borderStyle = token.lowercase()
-            color != null -> draft.borderColor = color
-            width != null -> draft.borderWidth = width
-            else -> invalid("border", value, "width, style and color tokens")
-        }
-    }
-}
-
-internal fun HtmlConverter.borderWidthDp(token: String, draft: NodeDraft): Double? = when (token.lowercase()) {
-    "thin" -> 1.0
-    "medium" -> 3.0
-    "thick" -> 5.0
-    else -> cssLengthDp(token, viewport, fontSizeDp = draft.fontSizeDp)?.takeIf { it >= 0.0 }
-}
-
 internal fun HtmlConverter.applyTextStyle(
     draft: NodeDraft,
     declarations: Map<String, String>,
@@ -90,16 +37,15 @@ internal fun HtmlConverter.applyTextStyle(
     take: (String) -> String?,
     invalid: (String, String, String) -> Unit,
 ): InheritedStyle {
+    val font = resolveFont(draft, inherited, take, invalid)
+    val shorthand = font.shorthand
     val color = declaredColor(inherited, take, invalid)
     val declaredFontSize = declaredFontSize(draft, inherited, take, invalid)
-    val fontSize = declaredFontSize ?: inherited.fontSizeDp
-    var fontFamily = inherited.fontFamily
-    take("font-family")?.let { value ->
-        fontFamily = value.split(',').first().trim().trim('"', '\'').ifEmpty { null }
-    }
-    val fontWeight = declaredFontWeight(inherited, take, invalid)
-    var fontStyle = inherited.fontStyle
-    take("font-style")?.let { fontStyle = it.trim().lowercase() }
+    if (declaredFontSize == null && shorthand != null) draft.fontSizeDp = shorthand.sizeDp
+    val fontSize = declaredFontSize ?: shorthand?.sizeDp ?: inherited.fontSizeDp
+    val fontFamily = font.family
+    val fontWeight = font.weight
+    val fontStyle = font.style
     var textAlign = inherited.textAlign
     var declaredTextAlign: String? = null
     take("text-align")?.let {
@@ -107,7 +53,15 @@ internal fun HtmlConverter.applyTextStyle(
         declaredTextAlign = textAlign
     }
     val declaredLineHeight = declaredLineHeight(fontSize, take, invalid)
-    val lineHeight = declaredLineHeight ?: inherited.lineHeight
+    // A shorthand without `/line-height` resets it to normal (null).
+    val lineHeight = declaredLineHeight ?: shorthand?.lineHeight
+        ?: if (shorthand != null) null else inherited.lineHeight
+    val fontVariant = font.variant
+    val fontStretch = font.stretchPercent
+    val fontFeatureSettings = font.featureSettings
+    val fontVariationSettings = font.variationSettings
+    val textRendering = font.textRendering
+    val writingMode = font.writingMode
     applyLetterSpacing(draft, take, invalid)
     val textTransform = declaredKeyword(
         inherited.textTransform,
@@ -163,9 +117,22 @@ internal fun HtmlConverter.applyTextStyle(
         listStyleMarker = inherited.listStyleMarker,
         listStylePosition = inherited.listStylePosition,
         listStyleImage = inherited.listStyleImage,
+        fontVariant = fontVariant,
+        fontStretchPercent = fontStretch,
+        fontFeatureSettings = fontFeatureSettings,
+        fontVariationSettings = fontVariationSettings,
+        textRendering = textRendering,
+        writingMode = writingMode,
     )
+    applyFontProps(draft, resolved)
     applyTextProps(draft, resolved)
-    applyDeclaredTextProps(draft, declaredFontSize, declaredTextAlign, declaredLineHeight, fontSize)
+    applyDeclaredTextProps(
+        draft,
+        declaredFontSize ?: shorthand?.sizeDp,
+        declaredTextAlign,
+        declaredLineHeight ?: shorthand?.lineHeight,
+        fontSize,
+    )
     return resolved
 }
 

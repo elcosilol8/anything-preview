@@ -285,7 +285,7 @@ class HtmlGeneratedContentTest {
             <style>
               p::before { content: url(dot.png); }
               p:hover { color: red; }
-              p::marker { content: "x"; }
+              p::backdrop { content: "x"; }
             </style>
             <p>texto</p>
             """.trimIndent(),

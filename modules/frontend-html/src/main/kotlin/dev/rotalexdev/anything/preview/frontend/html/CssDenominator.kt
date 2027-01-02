@@ -88,8 +88,12 @@ Counters and generated content are
  * element's contents, and the `list-style` family plus
  * `text-decoration` shorthand land as typed props with real `li`
  * marker numbering (start/reversed/value/type hints). Limits:
- * pseudo-elements other than `::before`/`::after` (including
- * `::marker`) drop with a warning, image `content` stays raw, the
+ * `::marker`/`::first-letter`/`::first-line`/`::selection`/
+ * `::placeholder` land as prefixed typed props (marker `content`
+ * replaces the list marker; the renderer does not segment
+ * first-letter/first-line or paint selection/placeholder yet),
+ * other pseudo-elements drop with a warning, image `content`
+ * stays raw, the
  * implicit `list-item` counter is not modelled, and a
  * `list-style-image` is declared but never fetched, so the text
  * marker remains the fallback. Coverage stays
@@ -507,4 +511,24 @@ internal val INTERPRETED_CSS_PROPERTIES: Set<String> = setOf(
     "widows", "orphans", "font-kerning", "quotes",
     "counter-reset", "counter-set", "counter-increment", "content",
     "list-style", "list-style-type", "list-style-image", "text-decoration",
+    "margin-inline", "margin-block", "margin-inline-start", "margin-inline-end",
+    "margin-block-start", "margin-block-end", "padding-inline", "padding-block",
+    "padding-inline-start", "padding-inline-end", "padding-block-start",
+    "padding-block-end", "border-top", "border-right", "border-bottom",
+    "border-left", "border-top-width", "border-right-width", "border-bottom-width",
+    "border-left-width", "border-top-style", "border-right-style",
+    "border-bottom-style", "border-left-style", "border-top-color",
+    "border-right-color", "border-bottom-color", "border-left-color",
+    "border-start-start-radius", "border-start-end-radius",
+    "border-end-start-radius", "border-end-end-radius", "border-collapse",
+    "border-spacing", "outline", "outline-width", "outline-style",
+    "outline-color", "outline-offset", "table-layout", "caption-side",
+    "empty-cells", "background-image", "background-position", "background-size",
+    "background-repeat", "background-origin", "background-clip",
+    "background-attachment", "box-shadow", "text-shadow", "font", "font-variant",
+    "font-stretch", "font-feature-settings", "font-variation-settings",
+    "text-rendering", "unicode-bidi", "writing-mode", "float", "clear", "clip",
+    "image-rendering", "backdrop-filter", "mask-image", "column-rule",
+    "break-before", "break-after", "fill", "stroke", "stroke-width",
+    "stroke-dasharray", "stroke-linecap",
 )

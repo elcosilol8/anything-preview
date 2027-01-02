@@ -100,17 +100,22 @@ internal fun deriveBoxModelSizes(draft: NodeDraft, borderBox: Boolean, ratio: Do
     val declaredHeight = draft.declaredHeightDp?.let { clampSize(it, draft.minHeightDp, draft.maxHeightDp) }
     val (widthDp, heightDp) = deriveAspectAxis(draft, ratio, declaredWidth, declaredHeight)
     val padding = draft.padding ?: Insets.ZERO
-    val border = borderAxisDp(draft)
-    widthDp?.let { draft.width = boxModelSpec(it, padding.left + padding.right + border, borderBox) }
-    heightDp?.let { draft.height = boxModelSpec(it, padding.top + padding.bottom + border, borderBox) }
+    val borderHorizontal = draft.borderHorizontalDp ?: 0.0
+    val borderVertical = draft.borderVerticalDp ?: 0.0
+    widthDp?.let {
+        draft.width = boxModelSpec(it, padding.left + padding.right + borderHorizontal, borderBox)
+    }
+    heightDp?.let {
+        draft.height = boxModelSpec(it, padding.top + padding.bottom + borderVertical, borderBox)
+    }
     // A calc() size under content-box grows by the extras on its dp
     // component; border-box already declares the total.
     if (!borderBox) {
         (draft.width as? SizeSpec.Calc)?.let {
-            draft.width = it.copy(dp = it.dp + padding.left + padding.right + border)
+            draft.width = it.copy(dp = it.dp + padding.left + padding.right + borderHorizontal)
         }
         (draft.height as? SizeSpec.Calc)?.let {
-            draft.height = it.copy(dp = it.dp + padding.top + padding.bottom + border)
+            draft.height = it.copy(dp = it.dp + padding.top + padding.bottom + borderVertical)
         }
     }
 }
@@ -168,12 +173,4 @@ internal fun parseAspectRatio(value: String): Double? {
         else -> return null
     }
     return ratio?.takeIf { it > 0.0 && it.isFinite() }
-}
-
-/** Both border sides on one axis, mirroring NodeDraft.border()'s defaults. */
-internal fun borderAxisDp(draft: NodeDraft): Double {
-    if (draft.borderStyle == "none" || draft.borderStyle == "hidden") return 0.0
-    if (draft.borderColor == null && draft.borderWidth == null && draft.borderStyle == null) return 0.0
-    val width = draft.borderWidth ?: if (draft.borderStyle != null) 3.0 else 1.0
-    return width * 2.0
 }

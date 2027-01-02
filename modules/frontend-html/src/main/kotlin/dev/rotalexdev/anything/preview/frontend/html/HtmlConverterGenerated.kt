@@ -31,6 +31,7 @@ internal fun HtmlConverter.convertChildrenWithGenerated(
     if (contentNone) draft.props["visible"] = PropValue.Bool(false)
     val generates = !inert && !displayNone && !contentNone
     if (generates) applyCounterOps(draft, depth)
+    if (generates) applyStylePseudoElements(element, draft, ancestors, childInherited, depth)
     val pseudoDeclarations = if (generates && element.tag !in LEAF_TAGS) {
         listOf("before", "after").associateWith { pseudo ->
             resolveCascade(

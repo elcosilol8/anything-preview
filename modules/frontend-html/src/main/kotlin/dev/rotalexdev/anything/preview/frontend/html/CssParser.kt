@@ -97,7 +97,8 @@ internal data class CssRule(val selectors: List<CssSelector>, val declarations: 
  * `@font-face`, `@keyframes`, `@import`, …) are declared with a
  * `html.css-at-rule-unsupported` warning and skipped — never fetched, never
  * half-applied. Pseudo-classes, pseudo-elements other than
- * `::before`/`::after` and sibling combinators drop their selector with a
+ * `::before`/`::after`/`::marker`/`::first-letter`/`::first-line`/
+ * `::selection`/`::placeholder` and sibling combinators drop their selector with a
  * warning; sibling selectors in the same group still apply.
  */
 internal class CssParser(private val sink: DiagnosticSink, private val budget: StepBudget) {
@@ -291,6 +292,11 @@ internal class CssParser(private val sink: DiagnosticSink, private val budget: S
                     pseudoElement = when (rest) {
                         "::before", ":before" -> "before"
                         "::after", ":after" -> "after"
+                        "::marker" -> "marker"
+                        "::first-letter", ":first-letter" -> "first-letter"
+                        "::first-line", ":first-line" -> "first-line"
+                        "::selection" -> "selection"
+                        "::placeholder" -> "placeholder"
                         else -> return unsupportedSelector(selector, span)
                     }
                     index = text.length

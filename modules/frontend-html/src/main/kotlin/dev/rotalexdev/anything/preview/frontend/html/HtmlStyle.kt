@@ -33,6 +33,16 @@ internal data class InheritedStyle(
     val listStyleMarker: String? = null,
     val listStylePosition: String? = null,
     val listStyleImage: String? = null,
+    /** Inherited `font-variant` enum entries; null means undeclared. */
+    val fontVariant: List<String>? = null,
+    /** Inherited `font-stretch` as a percentage (100 is normal). */
+    val fontStretchPercent: Double? = null,
+    /** Inherited feature/variation tag maps; empty means `normal`. */
+    val fontFeatureSettings: Map<String, Double>? = null,
+    val fontVariationSettings: Map<String, Double>? = null,
+    /** Inherited `text-rendering` / `writing-mode` enum entry names. */
+    val textRendering: String? = null,
+    val writingMode: String? = null,
 )
 
 /** Container kinds CSS `display`/`overflow` may reshape; controls keep their kind. */
@@ -82,19 +92,13 @@ internal fun HtmlConverter.applyCss(
         if (opacity == null) invalid("opacity", value, "a number in 0..1 or a percentage") else draft.alpha = opacity
     }
     applySizes(draft, declarations, ::take, ::invalid)
-    applyBox(draft, "padding", ::take, ::invalid)
-    applyBox(draft, "margin", ::take, ::invalid)
+    applyBox(draft, "padding", declarations, ::take, ::invalid)
+    applyBox(draft, "margin", declarations, ::take, ::invalid)
     applyBackground(draft, declarations, ::take, ::invalid)
-    applyBorder(draft, ::take, ::invalid)
-    take("border-radius")?.let { value ->
-        val radius = expandBoxShorthand(value)?.firstOrNull()
-            ?.let { cssLengthDp(it, viewport, fontSizeDp = draft.fontSizeDp) }
-        if (radius == null || radius < 0.0) {
-            invalid("border-radius", value, "a non-negative length")
-        } else {
-            draft.cornerRadius = radius
-        }
-    }
+    applyBorder(draft, declarations, ::take, ::invalid)
+    applyBorderRadius(draft, declarations, ::take, ::invalid)
+    applyOutline(draft, declarations, ::take, ::invalid)
+    applyTableCss(draft, ::take, ::invalid)
     var childInherited = applyTextStyle(draft, declarations, inherited, ::take, ::invalid)
     applyFlex(draft, ::take, ::invalid)
     applyPositioning(draft, ::take, ::invalid)
@@ -194,52 +198,103 @@ internal fun applyVisibility(draft: NodeDraft, visibility: String?) {
     if (value == "hidden" || value == "collapse") draft.props["visible"] = PropValue.Bool(false)
 }
 
+/**
+ * One spacing family (`margin` or `padding`) in declaration order,
+ * so the cascade decides between aliases: the shorthand, the
+ * physical longhands, the logical pair shorthands (`-inline`/
+ * `-block`, one value sets both sides, two set start then end) and
+ * the logical longhands (`-inline-start` … `-block-end`).
+ * Horizontal-tb mapping: block is top/bottom, inline is left/right,
+ * swapped under `direction: rtl` declared on the element. The
+ * declarations map keeps first-offer order (source order within a
+ * rule, inline after rules); specificity/`!important` tiers between
+ * different aliases are not recoverable from it, so a
+ * higher-specificity alias can still lose to a later
+ * lower-specificity one (declared limit). Sides never declared
+ * default to zero once any side is set, as the physical longhands
+ * already did; `auto` is margin-only and feeds the centering pass.
+ */
 internal fun HtmlConverter.applyBox(
     draft: NodeDraft,
     property: String,
+    declarations: Map<String, String>,
     take: (String) -> String?,
     invalid: (String, String, String) -> Unit,
 ) {
-    var sides: MutableList<Double>? = null
-    // Auto sides per index (top, right, bottom, left); only margin
-    // accepts auto, padding auto is invalid CSS and warns instead of
-    // silently becoming zero.
+    val sides = DoubleArray(4)
+    val declared = BooleanArray(4)
     val autoSides = BooleanArray(4)
     fun parseSide(token: String): Double? {
         if (token.trim().lowercase() == "auto") return if (property == "margin") 0.0 else null
         val dp = cssLengthDp(token, viewport, fontSizeDp = draft.fontSizeDp) ?: return null
         return if (property == "padding" && dp < 0.0) null else dp
     }
-    take(property)?.let { value ->
-        val expanded = expandBoxShorthand(value)
-        val parsed = expanded?.map(::parseSide)
-        if (expanded == null || parsed == null || parsed.any { it == null }) {
-            invalid(property, value, "1 to 4 lengths")
-        } else {
-            sides = parsed.filterNotNull().toMutableList()
-            expanded.forEachIndexed { index, token ->
-                autoSides[index] = token.trim().lowercase() == "auto"
+    fun setSides(indices: List<Int>, tokens: List<String>, name: String, value: String) {
+        val parsed = tokens.map(::parseSide)
+        if (parsed.any { it == null }) {
+            invalid(name, value, if (property == "margin") "lengths or auto" else "non-negative lengths")
+            return
+        }
+        indices.forEachIndexed { position, side ->
+            sides[side] = parsed.filterNotNull()[position]
+            declared[side] = true
+            autoSides[side] = tokens[position].trim().lowercase() == "auto"
+        }
+    }
+    for ((name, value) in declarations) {
+        val targets = boxTargets(property, name, isRtlDirection(declarations)) ?: continue
+        if (take(name) == null) continue
+        when {
+            name == property -> {
+                val expanded = expandBoxShorthand(value)
+                if (expanded == null) {
+                    invalid(name, value, "1 to 4 lengths")
+                } else {
+                    setSides(targets, expanded, name, value)
+                }
             }
+            name == "$property-inline" || name == "$property-block" -> {
+                val tokens = splitValueTokens(value)
+                if (tokens.size !in 1..2) {
+                    invalid(name, value, "one or two lengths")
+                } else {
+                    setSides(targets, listOf(tokens[0], tokens.getOrNull(1) ?: tokens[0]), name, value)
+                }
+            }
+            else -> setSides(targets, listOf(value.trim()), name, value)
         }
     }
-    for ((index, side) in listOf("top", "right", "bottom", "left").withIndex()) {
-        val value = take("$property-$side") ?: continue
-        val dp = parseSide(value)
-        if (dp == null) {
-            invalid("$property-$side", value, "a length")
-        } else {
-            val current = sides ?: mutableListOf(0.0, 0.0, 0.0, 0.0).also { sides = it }
-            current[index] = dp
-            autoSides[index] = value.trim().lowercase() == "auto"
-        }
-    }
-    val resolved = sides ?: return
-    val insets = Insets(left = resolved[3], top = resolved[0], right = resolved[1], bottom = resolved[2])
+    if (declared.none { it }) return
+    val insets = Insets(left = sides[3], top = sides[0], right = sides[1], bottom = sides[2])
     if (property == "padding") {
         draft.padding = insets
     } else {
         draft.margin = insets
         draft.marginRightAuto = autoSides[1]
         draft.marginLeftAuto = autoSides[3]
+    }
+}
+
+/**
+ * Physical side indices (top, right, bottom, left) one spacing
+ * property writes, or null when [name] is outside the [property]
+ * family. Pair shorthands return start then end.
+ */
+internal fun boxTargets(property: String, name: String, rtl: Boolean): List<Int>? {
+    val inlineStart = if (rtl) 1 else 3
+    val inlineEnd = if (rtl) 3 else 1
+    return when (name) {
+        property -> listOf(0, 1, 2, 3)
+        "$property-top" -> listOf(0)
+        "$property-right" -> listOf(1)
+        "$property-bottom" -> listOf(2)
+        "$property-left" -> listOf(3)
+        "$property-inline" -> listOf(inlineStart, inlineEnd)
+        "$property-block" -> listOf(0, 2)
+        "$property-inline-start" -> listOf(inlineStart)
+        "$property-inline-end" -> listOf(inlineEnd)
+        "$property-block-start" -> listOf(0)
+        "$property-block-end" -> listOf(2)
+        else -> null
     }
 }
