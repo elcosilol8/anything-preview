@@ -73,9 +73,26 @@ public data class CssPropertyProbe(public val name: String, public val group: St
  * `column-span` keyword enums, a `background-blend-mode` enum list,
  * `clip-path` basic shapes (shape enum + normalized text), the
  * `columns` family as `multicolCount`/`multicolWidth`, `widows`/
- * `orphans` integers, `quotes` string pairs and
- * `counter-reset`/`counter-increment` name-to-integer maps — typed
- * props the renderer does not consume yet. Coverage stays
+ * `orphans` integers and `quotes` string pairs. The renderer
+ * consumes `isolation`/`mix-blend-mode`/`clip-path` at paint and
+ * the multicol family at layout (balanced columns,
+ * `column-span: all`, `break-inside` by construction;
+ * `widows`/`orphans` declared only); `background-blend-mode`
+ * (no background layers to blend) stays unconsumed.
+Counters and generated content are
+ * consumed here: `counter-reset`/`counter-set`/`counter-increment`
+ * run in document order with CSS scoping, `content` (strings,
+ * `counter()`/`counters()` in decimal/alpha/roman and related
+ * styles, open/close quotes against inherited `quotes`, `attr()`)
+ * generates `::before`/`::after` text nodes and replaces an
+ * element's contents, and the `list-style` family plus
+ * `text-decoration` shorthand land as typed props with real `li`
+ * marker numbering (start/reversed/value/type hints). Limits:
+ * pseudo-elements other than `::before`/`::after` (including
+ * `::marker`) drop with a warning, image `content` stays raw, the
+ * implicit `list-item` counter is not modelled, and a
+ * `list-style-image` is declared but never fetched, so the text
+ * marker remains the fallback. Coverage stays
  * UNPROVEN until oracle evidence exists; a supported share is not a fidelity level.
  */
 public object CssDenominator {
@@ -361,6 +378,7 @@ public object CssDenominator {
             "appearance" to "none",
             "content" to "'x'",
             "counter-reset" to "item",
+            "counter-set" to "item 3",
             "counter-increment" to "item",
             "overscroll-behavior" to "contain",
             "overscroll-behavior-x" to "contain",
@@ -487,5 +505,6 @@ internal val INTERPRETED_CSS_PROPERTIES: Set<String> = setOf(
     "isolation", "mix-blend-mode", "background-blend-mode", "clip-path",
     "columns", "column-count", "column-width", "column-span", "break-inside",
     "widows", "orphans", "font-kerning", "quotes",
-    "counter-reset", "counter-increment",
+    "counter-reset", "counter-set", "counter-increment", "content",
+    "list-style", "list-style-type", "list-style-image", "text-decoration",
 )

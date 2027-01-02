@@ -26,6 +26,13 @@ internal data class InheritedStyle(
     val textIndentDp: Double? = null,
     val hyphens: String? = null,
     val textAlignLast: String? = null,
+    /** Inherited `quotes` pairs; empty means `quotes: none`. */
+    val quotes: List<Pair<String, String>> = DEFAULT_QUOTES,
+    /** Inherited list style components; null means undeclared. */
+    val listStyleType: String? = null,
+    val listStyleMarker: String? = null,
+    val listStylePosition: String? = null,
+    val listStyleImage: String? = null,
 )
 
 /** Container kinds CSS `display`/`overflow` may reshape; controls keep their kind. */
@@ -88,11 +95,33 @@ internal fun HtmlConverter.applyCss(
             draft.cornerRadius = radius
         }
     }
-    val childInherited = applyTextStyle(draft, declarations, inherited, ::take, ::invalid)
+    var childInherited = applyTextStyle(draft, declarations, inherited, ::take, ::invalid)
     applyFlex(draft, ::take, ::invalid)
     applyPositioning(draft, ::take, ::invalid)
     applyTransform(draft, ::take, ::invalid)
     applyExtraCss(draft, ::take, ::invalid)
+    // `quotes` and the `list-style` family inherit: declared values on
+    // this element replace the inherited ones for its subtree (and for
+    // its generated boxes, which read the same resolved style).
+    childInherited = childInherited.copy(
+        quotes = draft.quotesPairs ?: childInherited.quotes,
+        listStyleType = if (draft.listStyleType != null || draft.listStyleMarker != null) {
+            draft.listStyleType
+        } else {
+            childInherited.listStyleType
+        },
+        listStyleMarker = if (draft.listStyleType != null || draft.listStyleMarker != null) {
+            draft.listStyleMarker
+        } else {
+            childInherited.listStyleMarker
+        },
+        listStylePosition = draft.listStylePosition ?: childInherited.listStylePosition,
+        listStyleImage = if (draft.listStyleImageDeclared) {
+            draft.listStyleImage
+        } else {
+            childInherited.listStyleImage
+        },
+    )
     // Last: box-sizing/aspect-ratio/min-max/margin-auto need the final
     // padding, border, sizes and author align-self.
     applyBoxModel(draft, declarations, ::take, ::invalid)

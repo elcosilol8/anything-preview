@@ -158,6 +158,11 @@ internal fun HtmlConverter.applyTextStyle(
         textIndentDp = textIndent,
         hyphens = hyphens,
         textAlignLast = textAlignLast,
+        quotes = inherited.quotes,
+        listStyleType = inherited.listStyleType,
+        listStyleMarker = inherited.listStyleMarker,
+        listStylePosition = inherited.listStylePosition,
+        listStyleImage = inherited.listStyleImage,
     )
     applyTextProps(draft, resolved)
     applyDeclaredTextProps(draft, declaredFontSize, declaredTextAlign, declaredLineHeight, fontSize)

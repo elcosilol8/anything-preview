@@ -1,6 +1,5 @@
 package dev.rotalexdev.anything.preview.frontend.html
 
-import dev.rotalexdev.anything.preview.unified.ir.DimUnit
 import dev.rotalexdev.anything.preview.unified.ir.PropValue
 
 /**
@@ -13,15 +12,23 @@ import dev.rotalexdev.anything.preview.unified.ir.PropValue
  * shape, the `columns` family as `multicolCount`/`multicolWidth` (the
  * plain `columnCount` prop already means grid columns), `widows`/
  * `orphans` as positive integers, `quotes` as the unquoted string
- * pairs, and `counter-reset`/`counter-increment` as name-to-integer
- * maps with the spec defaults (0 / 1) filled in. The renderer does
- * not consume these yet — like `cursor`, they are interpreted IR a
- * paint/text surface can read, not a claim that blending, clipping,
- * multicol layout or generated counters render. Limits: `clip-path`
+ * pairs, `counter-reset`/`counter-set`/`counter-increment` as
+ * name-to-integer maps with the spec defaults (0 / 0 / 1) filled in,
+ * and `content` as parsed generated-content parts. The counter maps
+ * and `content` are consumed by the converter itself (generated
+ * `::before`/`::after` text in document order, see HtmlCounters.kt).
+ * The renderer consumes `isolation`/`mix-blend-mode` (one group
+ * layer per node) and `clip-path` basic shapes (resolved against
+ * the node's border box at paint), and the multicol family at
+ * layout (`multicolCount`/`multicolWidth`, `column-span: all`,
+ * `break-inside` by construction; `widows`/`orphans` stay declared,
+ * with no line fragmentation to govern); `background-blend-mode`
+ * stays unconsumed because the renderer paints a single background
+ * color, with no background layers to blend. Limits: `clip-path`
  * covers the basic shapes (`circle`/`ellipse`/`inset`/`polygon`/
  * `rect`/`xywh`/`path`/`url`/`none`); `path()` data and `url()`
- * targets are preserved, not resolved, and position arguments are
- * token-validated, not resolved to coordinates.
+ * targets are preserved, not resolved, and degrade to no clip at
+ * paint.
  */
 internal fun HtmlConverter.applyEffectsCss(
     draft: NodeDraft,
@@ -40,7 +47,9 @@ internal fun HtmlConverter.applyEffectsCss(
     applyKeywordEnum(draft, take, invalid, "font-kerning", "FontKerning", FONT_KERNING_KEYWORDS)
     applyQuotes(draft, take, invalid)
     applyCounter(draft, take, invalid, "counter-reset", defaultValue = 0)
+    applyCounter(draft, take, invalid, "counter-set", defaultValue = 0)
     applyCounter(draft, take, invalid, "counter-increment", defaultValue = 1)
+    applyContent(draft, take, invalid)
 }
 
 internal val ISOLATION_KEYWORDS: Map<String, String> = keywordMap("auto", "isolate")
@@ -144,11 +153,13 @@ internal fun HtmlConverter.isValidRadialShape(inner: String, draft: NodeDraft, r
     val radiusTokens = if (atIndex < 0) tokens else tokens.subList(0, atIndex)
     val positionTokens = if (atIndex < 0) emptyList() else tokens.subList(atIndex + 1, tokens.size)
     // `circle` takes at most one radius, `ellipse` both or neither.
-    val radiusCountValid = radiusTokens.isEmpty() || radiusTokens.size == radii ||
+    val radiusCountValid = radiusTokens.isEmpty() ||
+        radiusTokens.size == radii ||
         (radii == 1 && radiusTokens.size == 1)
-    val radiusValid = radiusCountValid && radiusTokens.all {
-        it == "closest-side" || it == "farthest-side" || isLengthPercent(it, draft, allowNegative = false)
-    }
+    val radiusValid = radiusCountValid &&
+        radiusTokens.all {
+            it == "closest-side" || it == "farthest-side" || isLengthPercent(it, draft, allowNegative = false)
+        }
     return radiusValid && isValidPositionTokens(positionTokens, draft)
 }
 
@@ -199,10 +210,11 @@ internal fun HtmlConverter.isValidRadiusTokens(tokens: List<String>, draft: Node
 internal fun HtmlConverter.isValidPolygonShape(inner: String, draft: NodeDraft): Boolean {
     val parts = inner.lowercase().split(',').map { it.trim() }
     val points = if (parts.firstOrNull() in setOf("evenodd", "nonzero")) parts.drop(1) else parts
-    return points.size >= 3 && points.all { point ->
-        val coordinates = splitValueTokens(point)
-        coordinates.size == 2 && coordinates.all { isLengthPercent(it, draft, allowNegative = true) }
-    }
+    return points.size >= 3 &&
+        points.all { point ->
+            val coordinates = splitValueTokens(point)
+            coordinates.size == 2 && coordinates.all { isLengthPercent(it, draft, allowNegative = true) }
+        }
 }
 
 /** A length or percentage token (`calc()` included); sizing keywords are not. */
@@ -213,3 +225,48 @@ internal fun HtmlConverter.isLengthPercent(token: String, draft: NodeDraft, allo
         is CssSize.Mixed -> true
         else -> false
     }
+
+/**
+ * `content`: `normal`/`none` as a `Content` enum, otherwise the parsed
+ * parts as a list of typed descriptors (`text:…`, `counter:name:style`,
+ * `counters:name:separator:style`, `open-quote`, `attr:name`) plus the
+ * parsed value on the draft, which the converter evaluates against the
+ * live counters when it generates the box. Image/`url()` content is
+ * outside the grammar and stays raw with a warning.
+ */
+internal fun applyContent(draft: NodeDraft, take: (String) -> String?, invalid: (String, String, String) -> Unit) {
+    take("content")?.let { value ->
+        val parsed = parseContent(value)
+        if (parsed == null) {
+            invalid(
+                "content",
+                value,
+                "normal, none, or strings, counter()/counters(), " +
+                    "open-quote/close-quote and attr() parts",
+            )
+        } else {
+            draft.contentValue = parsed
+            draft.props["content"] = when (parsed) {
+                ContentValue.Normal -> PropValue.EnumVal("Content", "Normal")
+                ContentValue.None -> PropValue.EnumVal("Content", "None")
+                is ContentValue.Parts -> PropValue.ListVal(
+                    parsed.parts.map { PropValue.Str(contentPartDescriptor(it)) },
+                )
+            }
+            parsed.altText()?.let { draft.props["contentAlt"] = PropValue.Str(it) }
+        }
+    }
+}
+
+private fun ContentValue.altText(): String? = (this as? ContentValue.Parts)?.alt
+
+private fun contentPartDescriptor(part: ContentPart): String = when (part) {
+    is ContentPart.Text -> "text:${part.text}"
+    is ContentPart.Counter -> "counter:${part.name}:${part.style}"
+    is ContentPart.Counters -> "counters:${part.name}:${part.separator}:${part.style}"
+    ContentPart.OpenQuote -> "open-quote"
+    ContentPart.CloseQuote -> "close-quote"
+    ContentPart.NoOpenQuote -> "no-open-quote"
+    ContentPart.NoCloseQuote -> "no-close-quote"
+    is ContentPart.Attr -> "attr:${part.name}"
+}

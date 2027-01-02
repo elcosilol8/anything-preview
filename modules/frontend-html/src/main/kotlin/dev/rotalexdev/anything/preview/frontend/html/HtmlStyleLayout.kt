@@ -219,11 +219,13 @@ internal fun HtmlConverter.applyGap(
     }
 }
 
-/** Properties preserved verbatim as camelCase string props (declared, not interpreted). */
-internal val RAW_PROP_PROPERTIES: List<String> = listOf(
-    "text-decoration",
-    "list-style-type",
-)
+/**
+ * Properties preserved verbatim as camelCase string props (declared,
+ * not interpreted). Currently empty: every denominator property is
+ * either interpreted or degrades raw with a warning, so the partial
+ * tier is zero until a property is deliberately parked here.
+ */
+internal val RAW_PROP_PROPERTIES: List<String> = emptyList()
 
 internal val BORDER_STYLES: Set<String> = setOf(
     "none", "hidden", "solid", "dashed", "dotted", "double", "groove", "ridge", "inset", "outset",

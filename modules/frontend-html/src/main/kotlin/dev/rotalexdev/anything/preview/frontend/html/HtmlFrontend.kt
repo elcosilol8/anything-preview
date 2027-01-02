@@ -30,7 +30,9 @@ import dev.rotalexdev.anything.preview.unified.spi.SimpleCoverageDescriptor
  *   cascade, custom properties with `var()`, inherited text properties.
  *   `display:flex|grid`, `overflow`, box model, background, border, size
  *   and text declarations land in `Style`/typed props; uninterpreted
- *   declarations stay raw in the node's `css` prop. At-rules, pseudo-classes
+ *   declarations stay raw in the node's `css` prop. `::before`/`::after`
+ *   generated content and CSS counters evaluate in document order into
+ *   generated text nodes. At-rules, pseudo-classes, other pseudo-elements
  *   and sibling combinators are declared with warnings, not half-applied.
  * - `{{path}}` interpolation and `data-bind="path"` resolve from
  *   [PreviewRequest.inputs] (dotted paths walk nested maps) and are

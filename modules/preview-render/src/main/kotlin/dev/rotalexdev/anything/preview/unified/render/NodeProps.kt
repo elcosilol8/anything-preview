@@ -45,7 +45,22 @@ import dev.rotalexdev.anything.preview.unified.ir.UiNode
  * | `alignment` | EnumVal/Str | flex cross-axis / stack alignment |
  * | `wrap` | Bool | flex line wrapping |
  * | `columns`/`columnCount`, `rows`/`rowCount` | Num | declared grid track counts |
- * | `columnSpan`/`gridColumnSpan`, `rowSpan`/`gridRowSpan` | Num | grid item spans |
+ * | `multicolCount`, `multicolWidth` | Num, Num/Dim (or `Auto` enum) | CSS
+ * `column-count`/`column-width`: a count above one or a definite width
+ * auto-selects the multicol strategy in a block formatting context
+ * (flex/grid/table containers and an explicit non-`inline-flow`
+ * `layout` prop keep their strategy); count and width combine per the
+ * CSS pseudo-algorithm, `columnGap` (else `gap`) separates the
+ * columns, and each run between spanners balances. See
+ * MulticolLayout.kt for the model and its declared limits |
+ * | `columnSpan`/`gridColumnSpan`, `rowSpan`/`gridRowSpan` | Num | grid item spans;
+ * the `ColumnSpan` enum `All` on `columnSpan` is instead the multicol
+ * spanner: full content width, cutting the column flow |
+ * | `breakInside` | EnumVal/Str | CSS `break-inside`: honored by
+ * construction — no multicol child fragments across columns, declared
+ * or not (one rectangle per node) |
+ * | `widows`, `orphans` | Num | declared, not consumed: with no line
+ * fragmentation across columns there is nothing for them to govern |
  * | `gridColumnStart`, `gridRowStart` | Num | CSS grid start lines (1-based;
  * negative counts back from the last declared line) |
  * | `gridColumn`, `gridRow` | Num | XAML `Grid.Column`/`Grid.Row` cell
@@ -70,6 +85,23 @@ import dev.rotalexdev.anything.preview.unified.ir.UiNode
  * | `verticalAlign` | EnumVal/Str | line-box alignment: baseline/top/middle/bottom/sub/super |
  * | `lineHeight` | Num/Dim | text line height in dp (unitless CSS multipliers resolve in the frontend) |
  * | `clip` | Bool | clip children to node bounds |
+ * | `mixBlendMode` | EnumVal/Str | CSS `mix-blend-mode`: the node and
+ * its subtree paint as one [PaintCommand.Group] layer blended against
+ * the backdrop beneath it; `normal`/undeclared paints directly |
+ * | `isolation` | EnumVal/Str | CSS `isolation`: `isolate` forces that
+ * group layer even at alpha 1 so descendant blend modes composite
+ * inside it only |
+ * | `backgroundBlendMode` | ListVal of EnumVal | CSS
+ * `background-blend-mode`, NOT consumed: the renderer paints one
+ * background color per node, so there are no background layers to
+ * blend between; declared here so the gap is visible, not faked as
+ * `mix-blend-mode` |
+ * | `clipPathShape` + `clipPath` | EnumVal + Str | CSS `clip-path`
+ * basic shape (`circle`/`ellipse`/`inset`/`polygon`/`rect`/`xywh`)
+ * resolved against the node's border box into a [ClipShape] clipping
+ * the node's whole painting; `none` clips nothing, and `path()`/
+ * `url()` degrade to no clip (preserved in the IR, never a fake
+ * rectangle). See BlendClip.kt for the length/unit limits |
  * | `overflow`, `overflowX`, `overflowY` | Str | CSS overflow per axis
  * (`visible`/`hidden`/`clip`/`scroll`/`auto`; per-axis props win, the
  * combined prop fills an undeclared axis). Non-`visible` clips children

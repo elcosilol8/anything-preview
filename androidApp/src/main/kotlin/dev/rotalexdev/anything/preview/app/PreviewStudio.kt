@@ -13,6 +13,7 @@ import dev.rotalexdev.anything.preview.unified.ir.SizeSpec
 import dev.rotalexdev.anything.preview.unified.ir.UiNode as IrNode
 import dev.rotalexdev.anything.preview.unified.ir.Viewport
 import dev.rotalexdev.anything.preview.unified.ir.dump
+import dev.rotalexdev.anything.preview.unified.render.ClipShape
 import dev.rotalexdev.anything.preview.unified.render.DisplayList
 import dev.rotalexdev.anything.preview.unified.render.PaintCommand
 import dev.rotalexdev.anything.preview.unified.render.RenderTheme
@@ -334,12 +335,22 @@ private fun PaintCommand.describe(): String {
         is PaintCommand.Text -> "text ${bounds.describe()} size=${paint.fontSize} " +
             "color=${paint.color.toHexString()} \"${text.take(60)}\"$node"
         is PaintCommand.Image -> "image ${bounds.describe()} source=$source scale=$contentScale$node"
-        is PaintCommand.Clip -> "clip ${bounds.describe()} radius=$cornerRadius$node"
+        is PaintCommand.Clip -> "clip ${shape.describe()}$node"
         is PaintCommand.Transform ->
             "transform a=${affine.a} b=${affine.b} c=${affine.c} " +
                 "d=${affine.d} tx=${affine.tx} ty=${affine.ty}$node"
-        is PaintCommand.Group -> "group alpha=$alpha$node"
+        is PaintCommand.Group -> "group alpha=$alpha blend=$blendMode isolation=$isolation$node"
     }
+}
+
+private fun ClipShape.describe(): String = when (this) {
+    is ClipShape.RoundedRect -> "roundedRect ${bounds.describe()} radius=$uniformCornerRadius"
+    is ClipShape.Inset -> "inset ${bounds.describe()} radius=$uniformCornerRadius"
+    is ClipShape.Rect -> "rect ${bounds.describe()} radius=$uniformCornerRadius"
+    is ClipShape.Xywh -> "xywh ${bounds.describe()} radius=$uniformCornerRadius"
+    is ClipShape.Circle -> "circle center=(${center.x},${center.y}) radius=$radius"
+    is ClipShape.Ellipse -> "ellipse center=(${center.x},${center.y}) radiusX=$radiusX radiusY=$radiusY"
+    is ClipShape.Polygon -> "polygon points=${points.size} evenOdd=$evenOdd ${bounds.describe()}"
 }
 
 private fun Bounds.describe(): String = "($x,$y ${width}x$height)"

@@ -16,9 +16,11 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.RoundRect
 import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Paint
 import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.PathFillType
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.DrawScope
@@ -40,8 +42,12 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import dev.rotalexdev.anything.preview.unified.ir.Bounds
 import dev.rotalexdev.anything.preview.unified.render.Argb
+import dev.rotalexdev.anything.preview.unified.render.BlendMode as PaintBlendMode
+import dev.rotalexdev.anything.preview.unified.render.ClipShape
+import dev.rotalexdev.anything.preview.unified.render.CornerRadii
 import dev.rotalexdev.anything.preview.unified.render.DisplayList
 import dev.rotalexdev.anything.preview.unified.render.ImageSource
+import dev.rotalexdev.anything.preview.unified.render.Isolation
 import dev.rotalexdev.anything.preview.unified.render.PaintCommand
 import dev.rotalexdev.anything.preview.unified.render.Stroke as PaintStroke
 import dev.rotalexdev.anything.preview.unified.render.StrokeCap as PaintStrokeCap
@@ -259,23 +265,60 @@ private class DisplayListPainter(
     }
 
     private fun paintClip(command: PaintCommand.Clip) {
-        val bounds = command.bounds
-        if (command.cornerRadius > 0.0) {
-            val path = Path().apply {
-                addRoundRect(
-                    RoundRect(
-                        rect = Rect(bounds.x.px(), bounds.y.px(), bounds.right.px(), bounds.bottom.px()),
-                        cornerRadius = CornerRadius(command.cornerRadius.px(), command.cornerRadius.px()),
-                    ),
-                )
-            }
-            scope.clipPath(path) { command.commands.forEach { paint(it) } }
-        } else {
+        val shape = command.shape
+        // The plain rectangular overflow clip keeps the cheap clipRect;
+        // every resolved clip-path shape (and any rounded rect) goes
+        // through a real Path.
+        if (shape is ClipShape.RoundedRect && shape.cornerRadii == CornerRadii.ZERO) {
+            val bounds = shape.bounds
             scope.clipRect(bounds.x.px(), bounds.y.px(), bounds.right.px(), bounds.bottom.px()) {
                 command.commands.forEach { paint(it) }
             }
+        } else {
+            scope.clipPath(shape.toPath()) { command.commands.forEach { paint(it) } }
         }
     }
+
+    /** The clip shape as a Compose [Path] in px (dp already resolved by the renderer). */
+    private fun ClipShape.toPath(): Path = Path().apply {
+        when (val shape = this@toPath) {
+            is ClipShape.RoundedRect -> addRectLike(shape.bounds, shape.cornerRadii)
+            is ClipShape.Inset -> addRectLike(shape.bounds, shape.cornerRadii)
+            is ClipShape.Rect -> addRectLike(shape.bounds, shape.cornerRadii)
+            is ClipShape.Xywh -> addRectLike(shape.bounds, shape.cornerRadii)
+            is ClipShape.Circle -> addOval(shape.bounds.toRect())
+            is ClipShape.Ellipse -> addOval(shape.bounds.toRect())
+            is ClipShape.Polygon -> {
+                if (shape.evenOdd) fillType = PathFillType.EvenOdd
+                shape.points.forEachIndexed { index, point ->
+                    if (index == 0) {
+                        moveTo(point.x.px(), point.y.px())
+                    } else {
+                        lineTo(point.x.px(), point.y.px())
+                    }
+                }
+                close()
+            }
+        }
+    }
+
+    private fun Path.addRectLike(bounds: Bounds, radii: CornerRadii) {
+        if (radii == CornerRadii.ZERO) {
+            addRect(bounds.toRect())
+        } else {
+            addRoundRect(
+                RoundRect(
+                    rect = bounds.toRect(),
+                    topLeftCornerRadius = CornerRadius(radii.topLeft.x.px(), radii.topLeft.y.px()),
+                    topRightCornerRadius = CornerRadius(radii.topRight.x.px(), radii.topRight.y.px()),
+                    bottomRightCornerRadius = CornerRadius(radii.bottomRight.x.px(), radii.bottomRight.y.px()),
+                    bottomLeftCornerRadius = CornerRadius(radii.bottomLeft.x.px(), radii.bottomLeft.y.px()),
+                ),
+            )
+        }
+    }
+
+    private fun Bounds.toRect(): Rect = Rect(x.px(), y.px(), right.px(), bottom.px())
 
     private fun paintTransform(command: PaintCommand.Transform) {
         // Affine = translate * rotate(phi) * scale(sx, sy) * rotate(theta)
@@ -302,18 +345,61 @@ private class DisplayListPainter(
         }
     }
 
+    /**
+     * One `saveLayer` for the whole group: alpha and `mix-blend-mode`
+     * ride the layer paint (the blend composites the finished layer
+     * against the backdrop beneath it), and `isolation: isolate` is
+     * the layer itself — descendants blend inside it and cannot reach
+     * content painted before the group. A plain group (alpha 1, normal
+     * blend, no isolation) paints inline with no layer.
+     */
     private fun paintGroup(command: PaintCommand.Group) {
-        if (command.alpha >= 1.0) {
+        val layered = command.alpha < 1.0 ||
+            command.blendMode != PaintBlendMode.Normal ||
+            command.isolation == Isolation.Isolate
+        if (!layered) {
             command.commands.forEach { paint(it) }
             return
         }
+        val paint = Paint().apply {
+            alpha = command.alpha.toFloat()
+            blendMode = command.blendMode.toComposeBlendMode()
+        }
         val canvas = scope.drawContext.canvas
-        canvas.saveLayer(Rect(Offset.Zero, scope.size), Paint().apply { alpha = command.alpha.toFloat() })
+        canvas.saveLayer(Rect(Offset.Zero, scope.size), paint)
         try {
             command.commands.forEach { paint(it) }
         } finally {
             canvas.restore()
         }
+    }
+
+    /**
+     * CSS blend mode as the Compose [BlendMode] with the same formula.
+     * Declared limits: `plus-lighter` is Compose `Plus` (the same
+     * saturating addition), and `plus-darker` has no Compose/Skia
+     * equivalent, so it composites as [BlendMode.SrcOver] — visible
+     * and unblended rather than approximated by a different formula.
+     */
+    private fun PaintBlendMode.toComposeBlendMode(): BlendMode = when (this) {
+        PaintBlendMode.Normal -> BlendMode.SrcOver
+        PaintBlendMode.Multiply -> BlendMode.Multiply
+        PaintBlendMode.Screen -> BlendMode.Screen
+        PaintBlendMode.Overlay -> BlendMode.Overlay
+        PaintBlendMode.Darken -> BlendMode.Darken
+        PaintBlendMode.Lighten -> BlendMode.Lighten
+        PaintBlendMode.ColorDodge -> BlendMode.ColorDodge
+        PaintBlendMode.ColorBurn -> BlendMode.ColorBurn
+        PaintBlendMode.HardLight -> BlendMode.HardLight
+        PaintBlendMode.SoftLight -> BlendMode.SoftLight
+        PaintBlendMode.Difference -> BlendMode.Difference
+        PaintBlendMode.Exclusion -> BlendMode.Exclusion
+        PaintBlendMode.Hue -> BlendMode.Hue
+        PaintBlendMode.Saturation -> BlendMode.Saturation
+        PaintBlendMode.Color -> BlendMode.Color
+        PaintBlendMode.Luminosity -> BlendMode.Luminosity
+        PaintBlendMode.PlusLighter -> BlendMode.Plus
+        PaintBlendMode.PlusDarker -> BlendMode.SrcOver
     }
 
     private fun Double.px(): Float = (this * pxPerDp).toFloat()

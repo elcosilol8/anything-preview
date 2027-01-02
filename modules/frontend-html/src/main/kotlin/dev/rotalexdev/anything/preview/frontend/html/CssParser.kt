@@ -11,19 +11,24 @@ internal data class CssAttributeSelector(val name: String, val value: String?)
 /**
  * One compound selector (`div.card#main[data-kind]`): every condition must
  * hold on the same element. [tag] null means any tag (including `*`).
+ * [pseudoElement] is `before`/`after` when the compound ends in
+ * `::before`/`::after` (or the legacy single-colon spelling); it is only
+ * valid on the last compound of a selector and counts as a type for
+ * specificity, like in CSS.
  */
 internal data class CssCompound(
     val tag: String?,
     val id: String?,
     val classes: List<String>,
     val attributes: List<CssAttributeSelector>,
+    val pseudoElement: String? = null,
 ) {
-    /** Specificity contribution: (ids, classes+attributes, types). */
+    /** Specificity contribution: (ids, classes+attributes, types+pseudo-element). */
     val specificity: Triple<Int, Int, Int>
         get() = Triple(
             if (id != null) 1 else 0,
             classes.size + attributes.size,
-            if (tag != null) 1 else 0,
+            (if (tag != null) 1 else 0) + (if (pseudoElement != null) 1 else 0),
         )
 
     fun matches(element: HtmlElement): Boolean {
@@ -48,9 +53,14 @@ internal data class CssCompound(
  * A complex selector: compounds joined by combinators, left to right.
  * [combinators] holds one entry between consecutive compounds: `' '` for
  * descendant, `'>'` for child. Sibling combinators and pseudo-classes are
- * outside the subset and drop the selector with a warning at parse time.
+ * outside the subset and drop the selector with a warning at parse time;
+ * `::before`/`::after` on the last compound select that generated box of
+ * the matched element instead of the element itself.
  */
 internal data class CssSelector(val compounds: List<CssCompound>, val combinators: List<Char>) {
+    /** `before`/`after` when this selector targets a generated box, else null. */
+    val pseudoElement: String? get() = compounds.lastOrNull()?.pseudoElement
+
     val specificity: Triple<Int, Int, Int>
         get() = compounds.fold(Triple(0, 0, 0)) { acc, compound ->
             val part = compound.specificity
@@ -86,8 +96,9 @@ internal data class CssRule(val selectors: List<CssSelector>, val declarations: 
  * cascade, see [resolveCascade]). At-rules (`@media`, `@supports`,
  * `@font-face`, `@keyframes`, `@import`, …) are declared with a
  * `html.css-at-rule-unsupported` warning and skipped — never fetched, never
- * half-applied. Pseudo-classes/elements and sibling combinators drop their
- * selector with a warning; sibling selectors in the same group still apply.
+ * half-applied. Pseudo-classes, pseudo-elements other than
+ * `::before`/`::after` and sibling combinators drop their selector with a
+ * warning; sibling selectors in the same group still apply.
  */
 internal class CssParser(private val sink: DiagnosticSink, private val budget: StepBudget) {
     /**
@@ -211,6 +222,14 @@ internal class CssParser(private val sink: DiagnosticSink, private val budget: S
             }
         }
         if (compounds.isEmpty()) return null
+        if (compounds.dropLast(1).any { it.pseudoElement != null }) {
+            sink.warning(
+                code = "html.css-selector-unsupported",
+                message = "pseudo-element is only supported at the end of selector '$text'; selector dropped",
+                span = span,
+            )
+            return null
+        }
         return CssSelector(compounds, combinators)
     }
 
@@ -235,6 +254,7 @@ internal class CssParser(private val sink: DiagnosticSink, private val budget: S
         var index = 0
         var tag: String? = null
         var id: String? = null
+        var pseudoElement: String? = null
         val classes = mutableListOf<String>()
         val attributes = mutableListOf<CssAttributeSelector>()
         if (text.startsWith(":root") && (text.length == ROOT.length || text[ROOT.length] in ".#[:")) {
@@ -264,10 +284,21 @@ internal class CssParser(private val sink: DiagnosticSink, private val budget: S
                     attributes += condition
                     index = close + 1
                 }
+                ':' -> {
+                    // ::before/::after (and legacy :before/:after) must
+                    // end the compound; every other pseudo drops it.
+                    val rest = text.substring(index).lowercase()
+                    pseudoElement = when (rest) {
+                        "::before", ":before" -> "before"
+                        "::after", ":after" -> "after"
+                        else -> return unsupportedSelector(selector, span)
+                    }
+                    index = text.length
+                }
                 else -> return unsupportedSelector(selector, span)
             }
         }
-        return CssCompound(tag, id, classes, attributes)
+        return CssCompound(tag, id, classes, attributes, pseudoElement)
     }
 
     private fun unsupportedSelector(selector: String, span: SourceSpan?): CssCompound? {
@@ -437,8 +468,9 @@ internal fun resolveCascade(
     inheritedCustomProperties: Map<String, String>,
     sink: DiagnosticSink,
     span: SourceSpan?,
+    pseudoElement: String? = null,
 ): Map<String, String> {
-    val winners = collectCascadeWinners(rules, element, ancestors, inline)
+    val winners = collectCascadeWinners(rules, element, ancestors, inline, pseudoElement)
 
     val customProperties = LinkedHashMap(inheritedCustomProperties)
     for ((property, candidate) in winners) {
@@ -485,6 +517,7 @@ private fun collectCascadeWinners(
     element: HtmlElement,
     ancestors: List<HtmlElement>,
     inline: List<CssDeclaration>,
+    pseudoElement: String?,
 ): Map<String, CascadeCandidate> {
     val winners = LinkedHashMap<String, CascadeCandidate>()
     fun offer(declaration: CssDeclaration, inlineTier: Boolean, specificity: Triple<Int, Int, Int>, order: Int) {
@@ -501,7 +534,7 @@ private fun collectCascadeWinners(
     }
     for (rule in rules) {
         val specificity = rule.selectors
-            .filter { it.matches(element, ancestors) }
+            .filter { it.pseudoElement == pseudoElement && it.matches(element, ancestors) }
             .maxWithOrNull { a, b -> compareSpecificity(a.specificity, b.specificity) }
             ?.specificity ?: continue
         for (declaration in rule.declarations) offer(declaration, false, specificity, rule.order)

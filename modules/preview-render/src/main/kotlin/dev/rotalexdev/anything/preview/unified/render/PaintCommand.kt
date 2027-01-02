@@ -91,16 +91,30 @@ public sealed interface PaintCommand {
         }
     }
 
-    /** Paints [commands] clipped to [bounds] (optionally rounded). */
+    /**
+     * Paints [commands] clipped to [shape], already resolved to dp
+     * coordinates (CSS `clip-path` basic shapes and the historical
+     * rounded-bounds overflow clip share this command). [bounds] and
+     * [cornerRadius] are the shape's axis-aligned hull and its uniform
+     * corner radius (0 when the shape is not a uniformly rounded rect),
+     * kept for surfaces and inspectors that only read rectangles.
+     */
     public data class Clip(
-        public val bounds: Bounds,
-        public val cornerRadius: Double = 0.0,
+        public val shape: ClipShape,
         public val commands: List<PaintCommand>,
         override val nodeId: String? = null,
     ) : PaintCommand {
-        init {
-            require(cornerRadius >= 0.0) { "cornerRadius must be >= 0" }
-        }
+        /** The historical rounded-bounds clip, as a [ClipShape.RoundedRect]. */
+        public constructor(
+            bounds: Bounds,
+            cornerRadius: Double = 0.0,
+            commands: List<PaintCommand>,
+            nodeId: String? = null,
+        ) : this(ClipShape.RoundedRect(bounds, CornerRadii.uniform(cornerRadius)), commands, nodeId)
+
+        public val bounds: Bounds get() = shape.bounds
+
+        public val cornerRadius: Double get() = shape.uniformCornerRadius
     }
 
     /** Paints [commands] under [affine]. */
@@ -110,15 +124,176 @@ public sealed interface PaintCommand {
         override val nodeId: String? = null,
     ) : PaintCommand
 
-    /** Paints [commands] as one layer with group [alpha] (0.0–1.0). */
+    /**
+     * Paints [commands] as one layer: group [alpha] (0.0–1.0), CSS
+     * `mix-blend-mode` [blendMode] against the backdrop already painted
+     * beneath the layer, and CSS `isolation` — [Isolation.Isolate]
+     * forces the layer even at alpha 1 / [BlendMode.Normal] so descendant
+     * blend modes composite against this group only, never against
+     * content outside it. A surface without a blend primitive for a
+     * mode must say so in its own docs instead of silently painting
+     * [BlendMode.Normal] as if it were the requested mode.
+     */
     public data class Group(
         public val commands: List<PaintCommand>,
         public val alpha: Double = 1.0,
+        public val blendMode: BlendMode = BlendMode.Normal,
+        public val isolation: Isolation = Isolation.Auto,
         override val nodeId: String? = null,
     ) : PaintCommand {
         init {
             require(alpha in 0.0..1.0) { "alpha must be in 0..1" }
         }
+    }
+}
+
+/**
+ * CSS `mix-blend-mode` values, as a render-owned enum so surfaces map
+ * from one vocabulary instead of re-parsing frontend spellings.
+ * [PlusDarker]/[PlusLighter] are the Compositing 2 additions; a surface
+ * whose blend primitive lacks one declares that limit (the Compose app
+ * maps [PlusLighter] to its `Plus` and has no [PlusDarker]).
+ */
+public enum class BlendMode {
+    Normal,
+    Multiply,
+    Screen,
+    Overlay,
+    Darken,
+    Lighten,
+    ColorDodge,
+    ColorBurn,
+    HardLight,
+    SoftLight,
+    Difference,
+    Exclusion,
+    Hue,
+    Saturation,
+    Color,
+    Luminosity,
+    PlusDarker,
+    PlusLighter,
+}
+
+/** CSS `isolation`: [Isolate] forms an isolated group for descendant blending. */
+public enum class Isolation { Auto, Isolate }
+
+/** One corner radius in dp; [y] differs from [x] only for elliptical corners (`round r / r`). */
+public data class ClipCornerRadius(public val x: Double, public val y: Double = x) {
+    init {
+        require(x >= 0.0 && y >= 0.0) { "corner radius must be >= 0" }
+    }
+
+    public companion object {
+        public val ZERO: ClipCornerRadius = ClipCornerRadius(0.0)
+    }
+}
+
+/** The four corner radii of a rect-like [ClipShape], CSS order (TL, TR, BR, BL). */
+public data class CornerRadii(
+    public val topLeft: ClipCornerRadius = ClipCornerRadius.ZERO,
+    public val topRight: ClipCornerRadius = ClipCornerRadius.ZERO,
+    public val bottomRight: ClipCornerRadius = ClipCornerRadius.ZERO,
+    public val bottomLeft: ClipCornerRadius = ClipCornerRadius.ZERO,
+) {
+    /** The shared radius when all four corners are equal circles, else 0. */
+    public val uniform: Double
+        get() = if (
+            topLeft == topRight && topLeft == bottomRight && topLeft == bottomLeft && topLeft.x == topLeft.y
+        ) {
+            topLeft.x
+        } else {
+            0.0
+        }
+
+    public companion object {
+        public val ZERO: CornerRadii = CornerRadii()
+
+        public fun uniform(radius: Double): CornerRadii {
+            val corner = ClipCornerRadius(radius)
+            return CornerRadii(corner, corner, corner, corner)
+        }
+    }
+}
+
+/**
+ * A clip region resolved to dp coordinates in viewport space. The
+ * rect-like variants keep their CSS provenance ([Inset]/[Rect]/[Xywh]
+ * are all a bounds plus corner radii once resolved, but a dump or test
+ * can still tell which function produced them); [RoundedRect] is the
+ * historical overflow/rounded-corner clip. CSS `clip-path: path()` and
+ * `url()` have no variant on purpose: the renderer cannot resolve SVG
+ * path data or an external clip reference, so it emits no clip at all
+ * for them (declared degradation, never a fake rectangle).
+ */
+public sealed interface ClipShape {
+    /** Axis-aligned hull of the shape, dp. */
+    public val bounds: Bounds
+
+    /** Uniform corner radius for rect-like shapes; 0 for the rest. */
+    public val uniformCornerRadius: Double get() = 0.0
+
+    /** Rounded rectangle: the overflow / rounded-corner clip. */
+    public data class RoundedRect(
+        override val bounds: Bounds,
+        public val cornerRadii: CornerRadii = CornerRadii.ZERO,
+    ) : ClipShape {
+        override val uniformCornerRadius: Double get() = cornerRadii.uniform
+    }
+
+    /** CSS `inset(...)` resolved against the node's border box. */
+    public data class Inset(override val bounds: Bounds, public val cornerRadii: CornerRadii = CornerRadii.ZERO) :
+        ClipShape {
+        override val uniformCornerRadius: Double get() = cornerRadii.uniform
+    }
+
+    /** CSS `rect(...)` resolved against the node's border box. */
+    public data class Rect(override val bounds: Bounds, public val cornerRadii: CornerRadii = CornerRadii.ZERO) :
+        ClipShape {
+        override val uniformCornerRadius: Double get() = cornerRadii.uniform
+    }
+
+    /** CSS `xywh(...)` resolved against the node's border box. */
+    public data class Xywh(override val bounds: Bounds, public val cornerRadii: CornerRadii = CornerRadii.ZERO) :
+        ClipShape {
+        override val uniformCornerRadius: Double get() = cornerRadii.uniform
+    }
+
+    /** CSS `circle(...)`: [center] and [radius] in dp. */
+    public data class Circle(public val center: Point, public val radius: Double) : ClipShape {
+        init {
+            require(radius >= 0.0) { "radius must be >= 0" }
+        }
+
+        override val bounds: Bounds
+            get() = Bounds(center.x - radius, center.y - radius, radius * 2, radius * 2)
+    }
+
+    /** CSS `ellipse(...)`: [center] and both radii in dp. */
+    public data class Ellipse(public val center: Point, public val radiusX: Double, public val radiusY: Double) :
+        ClipShape {
+        init {
+            require(radiusX >= 0.0 && radiusY >= 0.0) { "radii must be >= 0" }
+        }
+
+        override val bounds: Bounds
+            get() = Bounds(center.x - radiusX, center.y - radiusY, radiusX * 2, radiusY * 2)
+    }
+
+    /** CSS `polygon(...)`: [points] in dp, [evenOdd] for the `evenodd` fill rule. */
+    public data class Polygon(public val points: List<Point>, public val evenOdd: Boolean = false) : ClipShape {
+        init {
+            require(points.size >= 3) { "polygon needs at least 3 points" }
+        }
+
+        override val bounds: Bounds
+            get() {
+                val minX = points.minOf { it.x }
+                val maxX = points.maxOf { it.x }
+                val minY = points.minOf { it.y }
+                val maxY = points.maxOf { it.y }
+                return Bounds(minX, minY, maxX - minX, maxY - minY)
+            }
     }
 }
 
@@ -339,12 +514,19 @@ public class DisplayListBuilder internal constructor() {
         add(PaintCommand.Image(source, bounds, contentScale, alpha, cornerRadius, nodeId))
     }
 
-    public fun group(alpha: Double = 1.0, nodeId: String? = null, block: DisplayListBuilder.() -> Unit) {
+    public fun group(
+        alpha: Double = 1.0,
+        blendMode: BlendMode = BlendMode.Normal,
+        isolation: Isolation = Isolation.Auto,
+        nodeId: String? = null,
+        block: DisplayListBuilder.() -> Unit,
+    ) {
         val inner = DisplayListBuilder().apply(block).build()
+        val plain = alpha == 1.0 && blendMode == BlendMode.Normal && isolation == Isolation.Auto
         when {
             inner.isEmpty() -> Unit
-            alpha == 1.0 && nodeId == null -> addAll(inner)
-            else -> add(PaintCommand.Group(inner, alpha, nodeId))
+            plain && nodeId == null -> addAll(inner)
+            else -> add(PaintCommand.Group(inner, alpha, blendMode, isolation, nodeId))
         }
     }
 
@@ -354,8 +536,12 @@ public class DisplayListBuilder internal constructor() {
         nodeId: String? = null,
         block: DisplayListBuilder.() -> Unit,
     ) {
+        clip(ClipShape.RoundedRect(bounds, CornerRadii.uniform(cornerRadius)), nodeId, block)
+    }
+
+    public fun clip(shape: ClipShape, nodeId: String? = null, block: DisplayListBuilder.() -> Unit) {
         val inner = DisplayListBuilder().apply(block).build()
-        if (inner.isNotEmpty()) add(PaintCommand.Clip(bounds, cornerRadius, inner, nodeId))
+        if (inner.isNotEmpty()) add(PaintCommand.Clip(shape, inner, nodeId))
     }
 
     public fun transform(affine: Affine, nodeId: String? = null, block: DisplayListBuilder.() -> Unit) {

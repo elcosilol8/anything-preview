@@ -12,8 +12,9 @@ import dev.rotalexdev.anything.preview.unified.ir.Viewport
  * comes from:
  *
  *  - [BoundsLayout.annotate] / [UiNode.withLayoutBounds] run the existing
- *    [LayoutEngine] (flex/stack/grid/leaf strategies) for a [Viewport] and
- *    copy every [PlacedNode] rectangle onto its node. This is the Compose
+ *    [LayoutEngine] (flex/stack/grid/inline-flow/multicol/leaf
+ *    strategies) for a [Viewport] and copy every [PlacedNode]
+ *    rectangle onto its node. This is the Compose
  *    path: the Compose IR carries padding/size/fill/weight in style and
  *    arrangement/alignment/gap in props, but no laid-out geometry.
  *  - [UiNode.withPromotedBounds] promotes geometry a frontend already laid

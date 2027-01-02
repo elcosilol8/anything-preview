@@ -14,7 +14,6 @@ import dev.rotalexdev.anything.preview.unified.ir.SizeSpec
 import dev.rotalexdev.anything.preview.unified.ir.Style
 import dev.rotalexdev.anything.preview.unified.ir.UiNode
 import dev.rotalexdev.anything.preview.unified.ir.Viewport
-import dev.rotalexdev.anything.preview.unified.ir.propsOf
 
 /** State that survives between evaluations of one session. */
 internal class HtmlSessionState {
@@ -79,10 +78,13 @@ internal class HtmlConverter(
     private val usedActionIds: MutableSet<String> = mutableSetOf()
     private val radioGroups: LinkedHashMap<String, MutableList<String>> = LinkedHashMap()
 
+    /** Document-order counter/quote state for generated content. */
+    private val counters: CounterScope = CounterScope()
+
     fun convert(roots: List<HtmlNode>): HtmlConversion {
         collectDocument(roots)
         val rootElement = selectRoot(roots)
-        var node = convertElement(rootElement, "0", emptyList(), InheritedStyle(), null, null, false)
+        var node = convertElement(rootElement, "0", emptyList(), InheritedStyle(), null, null, false, 0, false)
         val extra = LinkedHashMap<String, PropValue>()
         documentTitle?.let { extra["documentTitle"] = PropValue.Str(it) }
         if (state.eventCounts.isNotEmpty()) {
@@ -158,6 +160,8 @@ internal class HtmlConverter(
         parentTag: String?,
         parentKey: String?,
         parentOpen: Boolean,
+        depth: Int,
+        inert: Boolean,
     ): UiNode {
         budget.charge(CONVERT_COST)
         val draft = NodeDraft(element, nodeKey(element, path), kindFor(element))
@@ -186,8 +190,176 @@ internal class HtmlConverter(
             draft.props.putIfAbsent("alignment", PropValue.Str("stretch"))
         }
         applySessionOverrides(draft)
-        val children = convertChildren(element, draft, path, ancestors, childInherited)
+        val children = convertChildrenWithGenerated(
+            element,
+            draft,
+            path,
+            ancestors,
+            childInherited,
+            depth,
+            inert,
+        )
         return finishNode(draft, children)
+    }
+
+    /**
+     * The element's children with generated boxes in document order:
+     * `::before`, then the authored children (or the single generated
+     * node when `content` replaces them, or nothing under
+     * `content: none`), then `::after`. Counter scopes created by the
+     * children close when this element finishes.
+     */
+    private fun convertChildrenWithGenerated(
+        element: HtmlElement,
+        draft: NodeDraft,
+        path: String,
+        ancestors: List<HtmlElement>,
+        childInherited: InheritedStyle,
+        depth: Int,
+        inert: Boolean,
+    ): List<UiNode> {
+        // Generated content runs in document order around the children:
+        // the element's own counter operations, then ::before, then the
+        // children, then ::after. A display:none or content:none box
+        // (or an inert ancestor's subtree) generates nothing and runs
+        // no counter operations, like in a browser.
+        val displayNone = (draft.props["display"] as? PropValue.Str)?.value == "none"
+        val contentNone = draft.contentValue == ContentValue.None
+        if (contentNone) draft.props["visible"] = PropValue.Bool(false)
+        val generates = !inert && !displayNone && !contentNone
+        if (generates) applyCounterOps(draft, depth)
+        val pseudoDeclarations = if (generates && element.tag !in LEAF_TAGS) {
+            listOf("before", "after").associateWith { pseudo ->
+                resolveCascade(
+                    rules = rules,
+                    element = element,
+                    ancestors = ancestors,
+                    inline = emptyList(),
+                    inheritedCustomProperties = childInherited.customProperties,
+                    sink = sink,
+                    span = element.span,
+                    pseudoElement = pseudo,
+                )
+            }
+        } else {
+            emptyMap()
+        }
+        val before = pseudoDeclarations["before"]?.let {
+            generatePseudo("before", element, childInherited, it, depth)
+        }
+        val forceRich = before != null ||
+            pseudoDeclarations["after"]?.let { willGeneratePseudo(it) } == true
+        val contentParts = draft.contentValue as? ContentValue.Parts
+        val innerChildren = when {
+            contentNone -> emptyList()
+            generates && contentParts != null && element.tag !in LEAF_TAGS ->
+                listOf(generatedContentNode(element, draft, childInherited, contentParts, depth))
+            else -> convertChildren(
+                element,
+                draft,
+                path,
+                ancestors,
+                childInherited,
+                depth,
+                forceRich,
+                inert || displayNone || contentNone,
+            )
+        }
+        val after = pseudoDeclarations["after"]?.let {
+            generatePseudo("after", element, childInherited, it, depth)
+        }
+        val children = listOfNotNull(before) + innerChildren + listOfNotNull(after)
+        // Scopes created by this element's children end here; a scope
+        // this element created itself lives on for following siblings.
+        counters.closeDepth(depth)
+        return children
+    }
+
+    /** Applies a draft's counter-reset/set/increment maps, in that order. */
+    private fun applyCounterOps(draft: NodeDraft, depth: Int) {
+        fun entries(prop: String): Map<String, PropValue> =
+            (draft.props[prop] as? PropValue.MapVal)?.entries ?: emptyMap()
+        for ((name, value) in entries("counterReset")) {
+            counters.reset(name, (value as PropValue.Num).value.toInt(), depth)
+        }
+        for ((name, value) in entries("counterSet")) {
+            counters.set(name, (value as PropValue.Num).value.toInt(), depth)
+        }
+        for ((name, value) in entries("counterIncrement")) {
+            counters.increment(name, (value as PropValue.Num).value.toInt(), depth)
+        }
+    }
+
+    /** True when pseudo declarations will generate a box (for text-leaf flattening). */
+    private fun willGeneratePseudo(declarations: Map<String, String>): Boolean {
+        if (declarations["display"]?.trim()?.lowercase() == "none") return false
+        val content = declarations["content"] ?: return false
+        return parseContent(content) is ContentValue.Parts
+    }
+
+    /**
+     * One `::before`/`::after` generated text node, or null when the
+     * pseudo has no `content` parts (absent/`normal`/`none`) or is
+     * `display: none` — in both cases no box and no counter operations.
+     * The pseudo's own declarations cascade and apply like an element's,
+     * inheriting from the originating element.
+     */
+    private fun generatePseudo(
+        pseudo: String,
+        element: HtmlElement,
+        inherited: InheritedStyle,
+        declarations: Map<String, String>,
+        depth: Int,
+    ): UiNode? {
+        if (declarations.isEmpty()) return null
+        val draft = NodeDraft(element, nodeKey(element, "") + "::$pseudo", NodeKinds.Text)
+        draft.props["sourceKind"] = PropValue.Str("::$pseudo")
+        draft.props["generated"] = PropValue.Bool(true)
+        draft.props["pseudoElement"] = PropValue.Str(pseudo)
+        draft.props["inline"] = PropValue.Bool(true)
+        draft.fontSizeDp = inherited.fontSizeDp ?: BASE_FONT_DP
+        val pseudoInherited = applyCss(draft, declarations, inherited)
+        val content = draft.contentValue as? ContentValue.Parts ?: return null
+        if ((draft.props["display"] as? PropValue.Str)?.value == "none") return null
+        applyCounterOps(draft, depth + 1)
+        val text = counters.evaluate(content.parts, pseudoInherited.quotes, depth + 1) { name ->
+            element.attrValue(name)
+        }
+        draft.props["text"] = PropValue.Str(transformText(text, pseudoInherited.textTransform))
+        return UiNode(
+            kind = NodeKinds.Text,
+            props = Props.of(draft.props),
+            style = draft.style(),
+            semantics = Semantics(label = content.alt ?: text),
+            span = element.span,
+        )
+    }
+
+    /** The generated node replacing an element's contents under `content: …`. */
+    private fun generatedContentNode(
+        element: HtmlElement,
+        draft: NodeDraft,
+        inherited: InheritedStyle,
+        content: ContentValue.Parts,
+        depth: Int,
+    ): UiNode {
+        val generated = NodeDraft(element, draft.nodeKey + "::content", NodeKinds.Text)
+        generated.props["sourceKind"] = PropValue.Str("#generated")
+        generated.props["generated"] = PropValue.Bool(true)
+        generated.props["inline"] = PropValue.Bool(true)
+        draft.props["content"]?.let { generated.props["content"] = it }
+        draft.props["contentAlt"]?.let { generated.props["contentAlt"] = it }
+        applyTextProps(generated, inherited)
+        val text = counters.evaluate(content.parts, inherited.quotes, depth) { name ->
+            element.attrValue(name)
+        }
+        generated.props["text"] = PropValue.Str(transformText(text, inherited.textTransform))
+        return UiNode(
+            kind = NodeKinds.Text,
+            props = Props.of(generated.props),
+            semantics = Semantics(label = content.alt ?: text),
+            span = element.span,
+        )
     }
 
     private fun kindFor(element: HtmlElement): NodeKind {
@@ -256,18 +428,24 @@ internal class HtmlConverter(
         path: String,
         ancestors: List<HtmlElement>,
         inherited: InheritedStyle,
+        depth: Int,
+        forceRich: Boolean,
+        inert: Boolean,
     ): List<UiNode> {
         if (element.tag in LEAF_TAGS) {
             applyLeafText(element, draft)
             return emptyList()
         }
-        if (isTextLeaf(element, draft)) {
+        // Generated ::before/::after boxes are real child nodes, so a
+        // text leaf with one keeps its text runs as nodes instead of
+        // flattening into the `text` prop where they could not paint.
+        if (!forceRich && isTextLeaf(element, draft)) {
             applyLeafText(element, draft)
             return emptyList()
         }
         val children = mutableListOf<UiNode>()
         var index = 0
-        var listIndex = 0
+        val numbering = listNumberingFor(element)
         // A whitespace-only run materializes as a space node only inside
         // a text flow: the parent carries direct text and the space sits
         // between text-level inline elements. In element-only containers
@@ -292,7 +470,7 @@ internal class HtmlConverter(
                 is HtmlElement -> {
                     // Path indexes count elements only, so whitespace text
                     // between elements does not shift node keys.
-                    listIndex = convertChildElement(
+                    convertChildElement(
                         child,
                         element,
                         draft,
@@ -300,7 +478,9 @@ internal class HtmlConverter(
                         ancestors,
                         inherited,
                         children,
-                        listIndex,
+                        numbering,
+                        depth,
+                        inert,
                     )
                     index++
                 }
@@ -332,7 +512,7 @@ internal class HtmlConverter(
         return seeded
     }
 
-    /** Converts one child element (or flattens/skips it); returns the running `li` counter. */
+    /** Converts one child element (or flattens/skips it), numbering `li` markers. */
     private fun convertChildElement(
         child: HtmlElement,
         parent: HtmlElement,
@@ -341,29 +521,30 @@ internal class HtmlConverter(
         ancestors: List<HtmlElement>,
         inherited: InheritedStyle,
         children: MutableList<UiNode>,
-        listIndex: Int,
-    ): Int {
+        numbering: ListNumbering,
+        depth: Int,
+        inert: Boolean,
+    ) {
         when (child.tag) {
             "head", "style", "meta", "title", "base", "link", "source", "track", "param", "area", "col" ->
-                return listIndex
+                return
             // <script> already warned during document collection.
-            "script" -> return listIndex
+            "script" -> return
             "template" -> {
                 sink.warning(
                     code = "html.template-not-rendered",
                     message = "<template> content is inert and not rendered",
                     span = child.span,
                 )
-                return listIndex
+                return
             }
             // No script runs in a preview, so <noscript> content is shown,
             // and table sections flatten into the table's rows.
             "noscript", "thead", "tbody", "tfoot" -> {
-                var counter = listIndex
                 child.children.forEachIndexed { index, grandChild ->
                     when (grandChild) {
                         is HtmlText -> textNode(grandChild, draft, inherited)?.let { children += it }
-                        is HtmlElement -> counter = convertChildElement(
+                        is HtmlElement -> convertChildElement(
                             grandChild,
                             parent,
                             draft,
@@ -371,11 +552,13 @@ internal class HtmlConverter(
                             ancestors,
                             inherited,
                             children,
-                            counter,
+                            numbering,
+                            depth + 1,
+                            inert,
                         )
                     }
                 }
-                return counter
+                return
             }
         }
         var node = convertElement(
@@ -386,15 +569,92 @@ internal class HtmlConverter(
             parent.tag,
             draft.nodeKey,
             parentOpen = (draft.props["open"] as? PropValue.Bool)?.value ?: false,
+            depth = depth + 1,
+            inert = inert,
         )
-        var counter = listIndex
         if (child.tag == "li" && parent.tag in setOf("ol", "ul", "menu")) {
-            counter++
-            val marker = if (parent.tag == "ol") "$counter." else "•"
-            node = node.withProps(propsOf("marker" to PropValue.Str(marker)))
+            node = node.withProps(Props.of(listMarkerProps(child, parent, node, inherited, numbering)))
         }
         children += node
-        return counter
+    }
+
+    /** Running `li` numbering for one list: the next value and its step. */
+    private class ListNumbering(var next: Int, val step: Int)
+
+    /**
+     * Initial numbering for a list element: `start` wins, `reversed`
+     * counts down from the item count, otherwise counting starts at 1.
+     */
+    private fun listNumberingFor(element: HtmlElement): ListNumbering {
+        if (element.tag !in setOf("ol", "ul", "menu")) return ListNumbering(1, 1)
+        val reversed = element.hasAttribute("reversed")
+        val start = element.attrValue("start")?.trim()?.toIntOrNull()
+        val next = start ?: if (reversed) {
+            element.elementChildren.count { it.tag == "li" }
+        } else {
+            1
+        }
+        return ListNumbering(next, if (reversed) -1 else 1)
+    }
+
+    /**
+     * Marker props for one `li`: the formatted marker under the
+     * effective list style (declared on the item, inherited from the
+     * list, the `type` attribute hint, or the UA default), plus the
+     * effective type/position/image when the item did not declare
+     * them itself. An explicit `value` attribute renumbers from there.
+     */
+    private fun listMarkerProps(
+        child: HtmlElement,
+        parent: HtmlElement,
+        node: UiNode,
+        inherited: InheritedStyle,
+        numbering: ListNumbering,
+    ): Map<String, PropValue> {
+        val value = child.attrValue("value")?.trim()?.toIntOrNull() ?: numbering.next
+        numbering.next = value + numbering.step
+        val declaredType = node.props.enumName("listStyleType")
+            ?.let { enum -> LIST_STYLE_TYPES.firstOrNull { pascalCase(it) == enum } }
+        val declaredMarker = node.props.string("listStyleType")
+        val hintedType = listTypeHint(child) ?: listTypeHint(parent)
+        val type = declaredType ?: if (declaredMarker == null) {
+            inherited.listStyleType ?: hintedType ?: if (parent.tag == "ol") "decimal" else "disc"
+        } else {
+            null
+        }
+        val marker = declaredMarker ?: if (declaredType == null && inherited.listStyleType == null) {
+            inherited.listStyleMarker
+        } else {
+            null
+        }
+        val props = LinkedHashMap<String, PropValue>()
+        props["marker"] = PropValue.Str(listMarkerText(value, type, marker))
+        if ("listStyleType" !in node.props) {
+            props["listStyleType"] = marker?.let { PropValue.Str(it) }
+                ?: PropValue.EnumVal("ListStyleType", pascalCase(type ?: "disc"))
+        }
+        val position = node.props.enumName("listStylePosition")?.lowercase()
+            ?: inherited.listStylePosition
+        if (position != null && "listStylePosition" !in node.props) {
+            props["listStylePosition"] =
+                PropValue.EnumVal("ListStylePosition", enumName(position))
+        }
+        val image = node.props.string("listStyleImage") ?: inherited.listStyleImage
+        if (image != null && "listStyleImage" !in node.props) {
+            props["listStyleImage"] = PropValue.Str(image)
+        }
+        return props
+    }
+
+    /** The `type` attribute as a list-style hint (`A`/`a`/`I`/`i`/`1`, disc/circle/square). */
+    private fun listTypeHint(element: HtmlElement): String? = when (element.attrValue("type")?.trim()) {
+        "1" -> "decimal"
+        "a" -> "lower-alpha"
+        "A" -> "upper-alpha"
+        "i" -> "lower-roman"
+        "I" -> "upper-roman"
+        else -> element.attrValue("type")?.trim()?.lowercase()
+            ?.takeIf { it in setOf("disc", "circle", "square") }
     }
 
     /**
@@ -710,6 +970,18 @@ internal class NodeDraft(val element: HtmlElement, val nodeKey: String, var kind
     var toggleOpenInitial: Boolean = false
     var displayDeclared: Boolean = false
     var fontSizeDp: Double = BASE_FONT_DP
+
+    // Declared generated-content/list state the converter consumes
+    // after applyCss (null means undeclared, so inheritance decides):
+    // the parsed `content`, the `quotes` pairs (empty for `none`) and
+    // the effective-on-this-element list style components.
+    var contentValue: ContentValue? = null
+    var quotesPairs: List<Pair<String, String>>? = null
+    var listStyleType: String? = null
+    var listStyleMarker: String? = null
+    var listStylePosition: String? = null
+    var listStyleImage: String? = null
+    var listStyleImageDeclared: Boolean = false
 
     var padding: Insets? = null
     var margin: Insets? = null

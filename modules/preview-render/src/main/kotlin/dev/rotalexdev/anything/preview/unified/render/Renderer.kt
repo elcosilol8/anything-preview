@@ -163,16 +163,41 @@ public class Renderer(
             layoutEngine.fontScale,
         )
         if (affine != null && !affine.isIdentity) {
-            transform(affine, nodeId = placed.node.id) { paintNodeAlpha(placed) }
+            transform(affine, nodeId = placed.node.id) { paintNodeLayer(placed) }
         } else {
-            paintNodeAlpha(placed)
+            paintNodeLayer(placed)
         }
     }
 
-    private fun DisplayListBuilder.paintNodeAlpha(placed: PlacedNode) {
-        val alpha = placed.node.style.alpha?.toDouble() ?: 1.0
-        if (alpha < 1.0) {
-            group(alpha = alpha, nodeId = placed.node.id) { paintNodeContent(placed) }
+    /**
+     * The node's own layer effects, outermost first: one group carrying
+     * alpha, `mix-blend-mode` and `isolation` together (a single layer,
+     * as CSS composites the element), then `clip-path` clipping the
+     * element's whole painting — background, shadow, content and
+     * children — inside that layer. A node declaring none of them emits
+     * exactly the commands it always did. `background-blend-mode` is
+     * not consumed here: there are no background layers to blend (see
+     * BlendClip.kt).
+     */
+    private fun DisplayListBuilder.paintNodeLayer(placed: PlacedNode) {
+        val node = placed.node
+        val alpha = node.style.alpha?.toDouble() ?: 1.0
+        val blendMode = node.blendModeProp()
+        val isolation = node.isolationProp()
+        val layered = alpha < 1.0 || blendMode != BlendMode.Normal || isolation == Isolation.Isolate
+        if (layered) {
+            group(alpha = alpha, blendMode = blendMode, isolation = isolation, nodeId = node.id) {
+                paintNodeClipped(placed)
+            }
+        } else {
+            paintNodeClipped(placed)
+        }
+    }
+
+    private fun DisplayListBuilder.paintNodeClipped(placed: PlacedNode) {
+        val shape = placed.node.clipPathShape(placed.bounds)
+        if (shape != null) {
+            clip(shape, nodeId = placed.node.id) { paintNodeContent(placed) }
         } else {
             paintNodeContent(placed)
         }

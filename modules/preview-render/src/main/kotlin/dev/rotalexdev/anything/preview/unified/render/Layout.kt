@@ -534,10 +534,15 @@ public class DeterministicTextMeasurer : TextMeasurer {
 
 /**
  * Registry of layout strategies by id, plus the kind → strategy mapping.
- * Resolution order for a node: its `layout` prop, then the kind mapping,
- * then [fallbackId] for containers / leaf for childless nodes. An unknown
- * `layout` prop falls back instead of crashing the preview; the node still
- * renders, and coverage tooling can flag the unknown id separately.
+ * Resolution order for a node: its `layout` prop, then the multicol
+ * auto-selection (a node declaring `multicolCount` above one or a
+ * definite `multicolWidth` in a block formatting context; the one
+ * `layout` value it overrides is the frontend's automatic
+ * `inline-flow`, since inline content is what flows into the columns),
+ * then the kind mapping, then [fallbackId] for containers / leaf for
+ * childless nodes. An unknown `layout` prop falls back instead of
+ * crashing the preview; the node still renders, and coverage tooling
+ * can flag the unknown id separately.
  */
 public class LayoutRegistry internal constructor(
     private val strategies: Map<String, LayoutStrategy>,
@@ -551,6 +556,10 @@ public class LayoutRegistry internal constructor(
     /** The strategy that will measure [node]. */
     public fun strategyFor(node: UiNode): LayoutStrategy {
         val explicit = node.propString("layout")
+        if (explicit != null && explicit != INLINE_FLOW_ID) {
+            strategies[explicit]?.let { return it }
+        }
+        if (node.isMulticolContainer()) strategies[MULTICOL_ID]?.let { return it }
         if (explicit != null) strategies[explicit]?.let { return it }
         kindMapping[node.kind]?.let { id -> strategies[id]?.let { return it } }
         val fallback = if (node.children.isEmpty()) LEAF_ID else fallbackId
@@ -565,10 +574,11 @@ public class LayoutRegistry internal constructor(
         public const val STACK_ID: String = "stack"
         public const val GRID_ID: String = "grid"
         public const val INLINE_FLOW_ID: String = "inline-flow"
+        public const val MULTICOL_ID: String = "multicol"
         public const val LEAF_ID: String = "leaf"
         public const val BUTTON_ID: String = "button"
 
-        /** Registry with the built-in flex/stack/grid/inline-flow/leaf strategies and kind mapping. */
+        /** Registry with the built-in flex/stack/grid/inline-flow/multicol/leaf strategies and kind mapping. */
         public fun defaults(): LayoutRegistry = layoutStrategies { includeDefaults() }
     }
 }
@@ -617,6 +627,7 @@ public class LayoutRegistryBuilder internal constructor() {
         register(LayoutRegistry.STACK_ID, StackLayout, replace = true)
         register(LayoutRegistry.GRID_ID, GridLayout, replace = true)
         register(LayoutRegistry.INLINE_FLOW_ID, InlineFlowLayout, replace = true)
+        register(LayoutRegistry.MULTICOL_ID, MulticolLayout, replace = true)
         register(LayoutRegistry.LEAF_ID, LeafLayout, replace = true)
         register(LayoutRegistry.BUTTON_ID, ButtonLayout, replace = true)
 

@@ -487,9 +487,6 @@ public object InlineFlowLayout : LayoutStrategy {
         }
     }
 
-    /** Inline-level per the frontend's `inline` prop, else the shared kind. */
-    private fun UiNode.isInlineLevel(): Boolean = propBool("inline") ?: (kind in INLINE_KINDS)
-
     /** A forced line break (`<br>`): declared, or the spacer a frontend mapped it to. */
     private fun UiNode.isLineBreak(): Boolean =
         propBool("lineBreak") == true || (kind == NodeKinds.Spacer && propString("sourceKind") == "br")
@@ -514,22 +511,6 @@ public object InlineFlowLayout : LayoutStrategy {
     private const val SUPER_SHIFT_FRACTION: Double = 0.35
 
     private val BASELINE_ALIGNED: Set<String> = setOf("baseline", "sub", "super")
-
-    /** Shared kinds that are inline-level by default (text, replaced, controls). */
-    private val INLINE_KINDS: Set<NodeKind> = setOf(
-        NodeKinds.Text,
-        NodeKinds.Image,
-        NodeKinds.Icon,
-        NodeKinds.Button,
-        NodeKinds.Chip,
-        NodeKinds.Checkbox,
-        NodeKinds.Radio,
-        NodeKinds.Switch,
-        NodeKinds.Slider,
-        NodeKinds.Progress,
-        NodeKinds.TextField,
-        NodeKinds.Tab,
-    )
 
     /** Block kinds whose auto width fills the container (not replaced/control boxes). */
     private val STRETCHABLE_KINDS: Set<NodeKind> = setOf(
@@ -557,3 +538,26 @@ public object InlineFlowLayout : LayoutStrategy {
         NodeKinds.TextField,
     )
 }
+
+/**
+ * Inline-level per the frontend's `inline` prop, else the shared kind
+ * (text, replaced and control kinds are inline-level by default).
+ * Shared by the inline-flow strategy and by multicol, which groups
+ * consecutive inline-level children into one anonymous block.
+ */
+internal fun UiNode.isInlineLevel(): Boolean = propBool("inline") ?: (kind in INLINE_LEVEL_KINDS)
+
+private val INLINE_LEVEL_KINDS: Set<NodeKind> = setOf(
+    NodeKinds.Text,
+    NodeKinds.Image,
+    NodeKinds.Icon,
+    NodeKinds.Button,
+    NodeKinds.Chip,
+    NodeKinds.Checkbox,
+    NodeKinds.Radio,
+    NodeKinds.Switch,
+    NodeKinds.Slider,
+    NodeKinds.Progress,
+    NodeKinds.TextField,
+    NodeKinds.Tab,
+)
