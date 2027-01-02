@@ -159,13 +159,13 @@ internal fun UiNode.alignSelfCross(horizontal: Boolean): CrossAlignment? =
  * `sticky` never arrives here: it stays in flow.
  */
 internal fun placeOutOfFlowChildren(children: List<UiNode>): List<PlacedChild> = children
-        .sortedBy { it.propDp("zIndex") ?: 0.0 }
-        .map { child ->
-            PlacedChild(
-                offset = Point(child.marginInsets.left, child.marginInsets.top),
-                measured = MeasuredNode(child, Size.ZERO),
-            )
-        }
+    .sortedBy { it.propDp("zIndex") ?: 0.0 }
+    .map { child ->
+        PlacedChild(
+            offset = Point(child.marginInsets.left, child.marginInsets.top),
+            measured = MeasuredNode(child, Size.ZERO),
+        )
+    }
 
 /** True when a size spec leaves the axis to content (`null`/`Wrap`). */
 internal fun SizeSpec?.isAutoSize(): Boolean = this == null || this == SizeSpec.Wrap
