@@ -137,6 +137,27 @@ import dev.rotalexdev.anything.preview.unified.ir.UiNode
  * blends against the background stack beneath it inside an isolated
  * group, never against the page backdrop and never as
  * `mix-blend-mode` |
+ * | `borderImageSource` | MapVal or `None` enum | CSS
+ * `border-image-source`: one typed image layer map like a
+ * `backgroundImage` layer. A declared source replaces the normal
+ * border paint; gradient sources paint the nine-slice, `url(…)`
+ * sources are never fetched and paint nothing (no placeholder).
+ * See BorderImage.kt for the full model |
+ * | `borderImageSlice` + `borderImageSliceFill` | ListVal + Bool |
+ * CSS `border-image-slice`: four offsets (top/right/bottom/left;
+ * Num dp into the border image area, Dim fraction of its extent)
+ * plus the `fill` flag for the center region. Default `100%`, no
+ * fill |
+ * | `borderImageWidth` | ListVal | CSS `border-image-width`: four
+ * values (Num multiplier of the border width, Dim dp, Dim fraction
+ * of the area extent, `Auto` enum = border width). Default `1` |
+ * | `borderImageOutset` | ListVal | CSS `border-image-outset`: four
+ * values (Num multiplier of the border width, Dim dp) expanding
+ * the paint area beyond the border box. Default `0` |
+ * | `borderImageRepeat` | ListVal of EnumVal | CSS
+ * `border-image-repeat`: horizontal then vertical axis enums
+ * (`Stretch`/`Repeat`/`Round`/`Space`) for the edges and center.
+ * Default `stretch`. `border-radius` does not clip the image |
  * | `clipPathShape` + `clipPath` | EnumVal + Str | CSS `clip-path`
  * basic shape (`circle`/`ellipse`/`inset`/`polygon`/`rect`/`xywh`)
  * resolved against the node's border box into a [ClipShape] clipping
@@ -216,6 +237,34 @@ import dev.rotalexdev.anything.preview.unified.ir.UiNode
  * | `transformOriginX`/`transformOriginY` | Dim | transform origin offset
  * from the node's top-left; a fraction resolves against its own
  * width/height. Undeclared means center (the CSS initial `50% 50%`) |
+ * | `animationName`, `animationDurationMs`, `animationDelayMs`,
+ * `animationTimingFunction`, `animationIterationCount`,
+ * `animationDirection`, `animationFillMode`, `animationPlayState` |
+ * ListVal | CSS animation longhands as aligned lists (names Str,
+ * times Num milliseconds, easings MapVal with `kind` enum plus
+ * bezier `x1`/`y1`/`x2`/`y2` or steps `count`/`position`, iteration
+ * Num or `Infinite` enum, direction/fill/play-state enums). Lists
+ * cycle to the name list; absent lists take the CSS initial values.
+ * Sampled deterministically at the render time (see
+ * AnimationSampler.kt): delay (negative included), direction,
+ * fractional/infinite iterations, fill modes and paused all apply |
+ * | `animationKeyframes` | MapVal | resolved `@keyframes` by name:
+ * each value is a ListVal of frame MapVals (`offset` Num 0..1,
+ * optional `timingFunction` easing map for the segment starting at
+ * that frame, `props` MapVal of typed animatable values: `opacity`
+ * Num, `transform` list as above, `backgroundColor`/`color` Color,
+ * `width`/`height`/`minWidth`/`maxWidth`/`minHeight`/`maxHeight`/
+ * `top`/`right`/`bottom`/`left` Dim or calc map, `fontSize` Dim(sp),
+ * `letterSpacing` Dim, `cornerRadius` Num, `visibility` Str,
+ * `zIndex` Num). Sampling rewrites style/props before layout, so
+ * animated sizes reflow; a name with no entry here does not animate |
+ * | `transitionProperty`, `transitionDurationMs`,
+ * `transitionTimingFunction`, `transitionDelayMs` | ListVal | CSS
+ * transition longhands as aligned lists (property names Str, times
+ * Num milliseconds, easings as above). Consumed by the pure
+ * transition sampler (`transitionSpecs`/`sampleTransitions`); a
+ * static render has no style-change event, so transitions do not
+ * run at paint |
  * | `formsContainingBlock` | Bool | this node forms a containing block
  * for `absolute` and `fixed` descendants without a painted transform:
  * CSS `filter` other than `none`, or `will-change: transform`/`filter`.
@@ -286,6 +335,28 @@ public fun UiNode.propEnum(key: String): String? {
     val raw = props.enumName(key) ?: props.string(key) ?: return null
     return raw.lowercase().filter { it.isLetterOrDigit() }
 }
+
+/**
+ * True when CSS removes this box from layout and paint entirely:
+ * `display: none`, or the frontend's `visible = false` marker
+ * (hidden attribute, `content: none`) without a `visibility`
+ * declaration — `visibility: hidden` keeps its layout space and is
+ * paint-only, see [isPaintHidden].
+ */
+internal fun UiNode.isLayoutRemoved(): Boolean {
+    if (propEnum("display") == "none") return true
+    if (propBool("visible") != false) return false
+    return propEnum("visibility") !in setOf("hidden", "collapse")
+}
+
+/**
+ * True when this subtree must not paint: layout-removed, or
+ * `visibility: hidden`/`collapse` (space kept, nothing drawn; a
+ * descendant re-declaring `visibility: visible` still stays hidden —
+ * declared limit, the IR marker does not distinguish the override).
+ */
+internal fun UiNode.isPaintHidden(): Boolean =
+    isLayoutRemoved() || propEnum("visibility") in setOf("hidden", "collapse")
 
 /** Text content of a node: `text`, falling back to `label`/`title`/semantics label. */
 public fun UiNode.textContent(): String? = propString("text", "label", "title") ?: semantics.label

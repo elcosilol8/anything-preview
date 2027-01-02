@@ -43,6 +43,10 @@ internal fun HtmlConverter.convertChildrenWithGenerated(
                 sink = sink,
                 span = element.span,
                 pseudoElement = pseudo,
+                // The pseudo box is the originating element's child,
+                // so childInherited already carries the element itself
+                // when it is a query container.
+                queryContext = CssQueryContext(viewport, childInherited.containers),
             )
         }
     } else {

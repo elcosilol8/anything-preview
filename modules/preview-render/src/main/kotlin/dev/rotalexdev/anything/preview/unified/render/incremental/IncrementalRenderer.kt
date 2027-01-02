@@ -8,8 +8,10 @@ import dev.rotalexdev.anything.preview.unified.ir.Viewport
 import dev.rotalexdev.anything.preview.unified.ir.diff.SubtreeHash
 import dev.rotalexdev.anything.preview.unified.ir.diff.SubtreeHasher
 import dev.rotalexdev.anything.preview.unified.render.Argb
+import dev.rotalexdev.anything.preview.unified.render.BlendMode
 import dev.rotalexdev.anything.preview.unified.render.DisplayList
 import dev.rotalexdev.anything.preview.unified.render.DisplayListBuilder
+import dev.rotalexdev.anything.preview.unified.render.Isolation
 import dev.rotalexdev.anything.preview.unified.render.LayoutRegistry
 import dev.rotalexdev.anything.preview.unified.render.NodePainters
 import dev.rotalexdev.anything.preview.unified.render.PaintCommand
@@ -22,12 +24,20 @@ import dev.rotalexdev.anything.preview.unified.render.Size
 import dev.rotalexdev.anything.preview.unified.render.Stroke
 import dev.rotalexdev.anything.preview.unified.render.TextAlign
 import dev.rotalexdev.anything.preview.unified.render.TextPaint
+import dev.rotalexdev.anything.preview.unified.render.blendModeProp
+import dev.rotalexdev.anything.preview.unified.render.clipPathShape
+import dev.rotalexdev.anything.preview.unified.render.filterOpacity
+import dev.rotalexdev.anything.preview.unified.render.isPaintHidden
+import dev.rotalexdev.anything.preview.unified.render.isolationProp
+import dev.rotalexdev.anything.preview.unified.render.maskGradientCommands
 import dev.rotalexdev.anything.preview.unified.render.nodeBackground
 import dev.rotalexdev.anything.preview.unified.render.paintChildrenWithScroll
 import dev.rotalexdev.anything.preview.unified.render.paintChromeWithBackground
+import dev.rotalexdev.anything.preview.unified.render.paintFilterDropShadow
 import dev.rotalexdev.anything.preview.unified.render.paintMarker
 import dev.rotalexdev.anything.preview.unified.render.toArgb
 import dev.rotalexdev.anything.preview.unified.render.transformAffine
+import dev.rotalexdev.anything.preview.unified.render.withCssAnimationsSampled
 import kotlin.math.min
 
 /**
@@ -101,9 +111,22 @@ public class IncrementalRenderer(
         )
     }
 
-    public fun render(root: UiNode, viewport: Viewport, mode: RenderMode = RenderMode.FAITHFUL): RenderResult {
+    /**
+     * Renders [root] with CSS animations sampled at [timeMs], the
+     * same deterministic clock [Renderer.render] takes, so
+     * [RenderMode.FAITHFUL] output equals the stock renderer's at
+     * the same time. Sampling rewrites animated nodes before layout,
+     * so their subtree hashes change with time and the caches miss
+     * exactly where the animation moved something.
+     */
+    public fun render(
+        root: UiNode,
+        viewport: Viewport,
+        mode: RenderMode = RenderMode.FAITHFUL,
+        timeMs: Double = 0.0,
+    ): RenderResult {
         val options = ModeRenderOptions.of(mode)
-        val placed = layoutEngine(mode).layout(root, viewport)
+        val placed = layoutEngine(mode).layout(root.withCssAnimationsSampled(timeMs), viewport)
         val boundsById = placed.boundsById()
         val builder = DisplayListBuilder()
         if (paintViewportBackground) {
@@ -171,6 +194,7 @@ public class IncrementalRenderer(
         viewport: Bounds,
         options: ModeRenderOptions,
     ) {
+        if (placed.node.isPaintHidden()) return
         // Same paint-time transform wrap as Renderer.paintNode; the
         // incremental layout engine runs at density/fontScale 1.
         val affine = placed.node.transformAffine(placed.bounds)
@@ -189,13 +213,54 @@ public class IncrementalRenderer(
         viewport: Bounds,
         options: ModeRenderOptions,
     ) {
-        val alpha = placed.node.style.alpha?.toDouble() ?: 1.0
-        if (alpha < 1.0) {
-            builder.group(alpha = alpha, nodeId = placed.node.id) {
-                paintNodeContent(this, placed, viewport, options)
+        // Same layer as Renderer.paintNodeLayer: opacity and
+        // filter: opacity() as one group alpha, mix-blend-mode and
+        // isolation on the same layer, then clip-path / mask-image /
+        // drop-shadow around the content (paintNodeClipped).
+        val node = placed.node
+        val alpha = (node.style.alpha?.toDouble() ?: 1.0) * node.filterOpacity()
+        val blendMode = node.blendModeProp()
+        val isolation = node.isolationProp()
+        val layered = alpha < 1.0 || blendMode != BlendMode.Normal || isolation == Isolation.Isolate
+        if (layered) {
+            builder.group(
+                alpha = alpha,
+                blendMode = blendMode,
+                isolation = isolation,
+                nodeId = node.id,
+            ) {
+                paintNodeClipped(this, placed, viewport, options)
             }
         } else {
-            paintNodeContent(builder, placed, viewport, options)
+            paintNodeClipped(builder, placed, viewport, options)
+        }
+    }
+
+    /** Mirrors Renderer.paintNodeClipped: drop-shadow, clip, mask. */
+    private fun paintNodeClipped(
+        builder: DisplayListBuilder,
+        placed: PlacedNode,
+        viewport: Bounds,
+        options: ModeRenderOptions,
+    ) {
+        val node = placed.node
+        val corner = node.style.cornerRadius ?: defaultCorner(node)
+        builder.paintFilterDropShadow(node, placed.bounds, corner)
+        val shape = node.clipPathShape(placed.bounds)
+        val mask = node.maskGradientCommands(placed.bounds)
+        val content: DisplayListBuilder.() -> Unit = {
+            if (shape != null) {
+                clip(shape, nodeId = node.id) {
+                    paintNodeContent(this, placed, viewport, options)
+                }
+            } else {
+                paintNodeContent(this, placed, viewport, options)
+            }
+        }
+        if (mask.isNotEmpty()) {
+            builder.mask(mask, nodeId = node.id) { content() }
+        } else {
+            builder.content()
         }
     }
 

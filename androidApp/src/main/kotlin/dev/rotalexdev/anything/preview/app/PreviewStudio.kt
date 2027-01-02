@@ -223,6 +223,22 @@ public class PreviewStudio {
         )
     }
 
+    /**
+     * Re-renders [outcome]'s tree with CSS animations sampled at
+     * [timeMs] on the renderer's deterministic clock; the animation
+     * frame loop in RenderAnimationClock.kt drives this. Source,
+     * diagnostics and dump stay the evaluated outcome's — only the
+     * display list and interaction regions move with time.
+     */
+    public fun renderIrAt(outcome: IrOutcome.Success, timeMs: Double, darkTheme: Boolean = false): IrOutcome.Success {
+        val theme = if (darkTheme) RenderTheme.DARK else RenderTheme.LIGHT
+        val rendered = Renderer(theme = theme).render(outcome.root, IR_VIEWPORT, timeMs)
+        return outcome.copy(
+            displayList = rendered.displayList,
+            interaction = interactionRegions(rendered.placedRoot),
+        )
+    }
+
     private fun IrResult.toIrOutcome(frontendId: String, darkTheme: Boolean): IrOutcome = when (this) {
         is IrResult.Success -> {
             val theme = if (darkTheme) RenderTheme.DARK else RenderTheme.LIGHT

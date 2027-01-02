@@ -28,8 +28,9 @@ import dev.rotalexdev.anything.preview.unified.ir.PropValue
  *  - `filter` other than `none` and `will-change: transform`/`filter`
  *    set the `formsContainingBlock` flag (they capture `absolute` and
  *    `fixed` descendants like a transform does) and keep their declared
- *    value as a `filter`/`willChange` string prop. No filter is
- *    painted — the flag is the whole effect, declared.
+ *    value as a `filter`/`willChange` string prop. The renderer paints
+ *    `opacity()` and approximates `drop-shadow()`; blur and color
+ *    filter functions stay declared.
  *
  * Anything outside this subset (3D functions, a malformed argument
  * list) warns through [invalid] and stays raw, so the element simply

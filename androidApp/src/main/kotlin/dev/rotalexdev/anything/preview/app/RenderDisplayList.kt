@@ -155,8 +155,7 @@ private class DisplayListPainter(
     fun paint(command: PaintCommand) {
         when (command) {
             is PaintCommand.Rect -> paintRect(command.bounds, 0.0, command.fill, command.stroke)
-            is PaintCommand.RoundRect ->
-                paintRect(command.bounds, command.cornerRadius, command.fill, command.stroke)
+            is PaintCommand.RoundRect -> paintRoundRect(command)
             is PaintCommand.Circle -> paintCircle(command)
             is PaintCommand.Line -> scope.drawLine(
                 color = command.stroke.color.toColor(),
@@ -173,6 +172,18 @@ private class DisplayListPainter(
             is PaintCommand.Transform -> paintTransform(command)
             is PaintCommand.Group -> paintGroup(command)
         }
+    }
+
+    /** Per-corner radii paint through a path; uniform keeps the round-rect primitive. */
+    private fun paintRoundRect(command: PaintCommand.RoundRect) {
+        val radii = command.cornerRadii
+        if (radii == null) {
+            paintRect(command.bounds, command.cornerRadius, command.fill, command.stroke)
+            return
+        }
+        val path = Path().apply { addRectLike(command.bounds, radii) }
+        command.fill?.let { scope.drawPath(path, it.toColor()) }
+        command.stroke?.let { scope.drawPath(path, it.color.toColor(), style = it.toDrawStroke()) }
     }
 
     private fun paintRect(bounds: Bounds, cornerRadius: Double, fill: Argb?, stroke: PaintStroke?) {
@@ -223,6 +234,16 @@ private class DisplayListPainter(
                 fontSize = fontSizeSp,
                 fontWeight = if (command.paint.bold) FontWeight.Bold else FontWeight.Normal,
                 fontStyle = if (command.paint.italic) FontStyle.Italic else FontStyle.Normal,
+                // CSS letter-spacing and font-family ride the base
+                // paint like the run attributes below; without these
+                // the app silently painted tighter default-font text
+                // than the display list declared.
+                letterSpacing = if (command.paint.letterSpacing != 0.0) {
+                    (command.paint.letterSpacing.toFloat() * pxPerDp / fontScale).sp
+                } else {
+                    TextUnit.Unspecified
+                },
+                fontFamily = command.paint.fontFamily?.let { genericFontFamily(it) },
                 textAlign = command.paint.align.toTextAlign(),
                 lineHeight = lineHeightSp,
                 // CSS text-indent: first line shifts inside the bounds

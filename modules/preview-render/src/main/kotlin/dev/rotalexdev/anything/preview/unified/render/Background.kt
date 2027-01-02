@@ -215,7 +215,8 @@ private fun UiNode.backgroundImages(): List<BackgroundImage> {
     )
 }
 
-private fun backgroundImage(value: PropValue): BackgroundImage {
+/** One typed image layer map as a [BackgroundImage]; shared with border-image sources. */
+internal fun backgroundImage(value: PropValue): BackgroundImage {
     val entries = (value as? PropValue.MapVal)?.entries ?: return BackgroundImage.Unpainted
     val kind = when (enumName(entries["kind"])) {
         "lineargradient" -> GradientKind.Linear
@@ -307,12 +308,17 @@ private class BackgroundBoxes(
     private val corner: Double,
     borderWidth: Double,
     private val padding: Insets,
+    private val cornerRadii: CornerRadii = CornerRadii.uniform(corner),
 ) {
     private val paddingBox: Bounds = bounds.insetBy(Insets.all(borderWidth))
     private val contentBox: Bounds = paddingBox.insetBy(padding)
     private val paddingRadius: Double = max(0.0, corner - borderWidth)
     private val contentRadius: Double =
         max(0.0, paddingRadius - max(max(padding.left, padding.right), max(padding.top, padding.bottom)))
+    private val paddingRadii: CornerRadii = cornerRadii.shrunkBy(borderWidth)
+    private val contentRadii: CornerRadii = paddingRadii.shrunkBy(
+        max(max(padding.left, padding.right), max(padding.top, padding.bottom)),
+    )
 
     /** [kind]'s box; `text` paints over the border box and masks to glyphs. */
     fun box(kind: BackgroundBox): Bounds = when (kind) {
@@ -327,7 +333,13 @@ private class BackgroundBoxes(
         BackgroundBox.Content -> contentRadius
     }
 
-    fun clipShape(kind: BackgroundBox): ClipShape = ClipShape.RoundedRect(box(kind), CornerRadii.uniform(radius(kind)))
+    fun radii(kind: BackgroundBox): CornerRadii = when (kind) {
+        BackgroundBox.Border, BackgroundBox.Text -> cornerRadii
+        BackgroundBox.Padding -> paddingRadii
+        BackgroundBox.Content -> contentRadii
+    }
+
+    fun clipShape(kind: BackgroundBox): ClipShape = ClipShape.RoundedRect(box(kind), radii(kind))
 }
 
 /**
@@ -348,7 +360,13 @@ internal fun DisplayListBuilder.paintBackgroundStack(
     scrollTop: Double,
     mask: List<PaintCommand>,
 ) {
-    val boxes = BackgroundBoxes(bounds, corner, node.style.border?.width ?: 0.0, node.paddingInsets)
+    val boxes = BackgroundBoxes(
+        bounds,
+        corner,
+        node.style.border?.width ?: 0.0,
+        node.paddingInsets,
+        node.cornerRadii(corner),
+    )
     // Stack parts in paint order, each flagged when it clips to text;
     // consecutive text-clipped parts share one Mask (one saveLayer on
     // a surface) instead of masking color and layers separately.
@@ -358,7 +376,7 @@ internal fun DisplayListBuilder.paintBackgroundStack(
         part.paintBackgroundClipped(background.colorClip, boxes, node.id) {
             roundRect(
                 boxes.box(background.colorClip),
-                radius = boxes.radius(background.colorClip),
+                radii = boxes.radii(background.colorClip),
                 fill = color,
                 nodeId = node.id,
             )
@@ -534,8 +552,8 @@ private fun tileStarts(
     }
 }
 
-/** One gradient image resolved to dp geometry inside its [tile]. */
-private fun resolveGradient(image: BackgroundImage.Gradient, tile: Bounds): GradientPaint = when (image.kind) {
+/** One gradient image resolved to dp geometry inside its [tile]; shared with border-image paint. */
+internal fun resolveGradient(image: BackgroundImage.Gradient, tile: Bounds): GradientPaint = when (image.kind) {
     GradientKind.Linear, GradientKind.RepeatingLinear -> {
         val radians = Math.toRadians(image.angleDeg ?: 180.0)
         val directionX = sin(radians)
@@ -686,7 +704,7 @@ private fun expandRepeatingStops(stops: List<Pair<Argb, Double>>): List<Pair<Arg
 
 /**
  * The node's chrome — elevation shadow, background color and layers,
- * border — then [paintContent] (kind painter and children), in CSS
+ * border (or border image, which replaces it) — then [paintContent] (kind painter and children), in CSS
  * paint order. Shared by [Renderer] and the incremental renderer so
  * both emit the same background stack; [paintShadow] is the fast
  * mode's declared shadow approximation and [background] the node's
@@ -715,8 +733,13 @@ internal fun DisplayListBuilder.paintChromeWithBackground(
     } else {
         null
     }
+    // Declared box shadows paint exactly (offset/spread/color/inset);
+    // the elevation rect is only the fallback for nodes whose shadow
+    // is an elevation, not a CSS declaration the frontend seeded it
+    // from (that would double-paint the same shadow).
+    val declaredShadow = paintShadow && paintOuterBoxShadows(node, bounds, corner)
     val elevation = node.style.elevation ?: 0.0
-    if (paintShadow && elevation > 0.0 && bounds.width > 0.0 && bounds.height > 0.0) {
+    if (paintShadow && !declaredShadow && elevation > 0.0 && bounds.width > 0.0 && bounds.height > 0.0) {
         roundRect(
             bounds = bounds.translated(0.0, elevation / 2),
             radius = corner,
@@ -725,7 +748,7 @@ internal fun DisplayListBuilder.paintChromeWithBackground(
         )
     }
     if (background == null) {
-        if (color != null) roundRect(bounds, radius = corner, fill = color, nodeId = node.id)
+        if (color != null) roundRect(bounds, radii = node.cornerRadii(corner), fill = color, nodeId = node.id)
     } else {
         val scroll = placed.scrollInfo(density, fontScale)
         paintBackgroundStack(
@@ -740,14 +763,17 @@ internal fun DisplayListBuilder.paintChromeWithBackground(
             mask = content?.let { textMaskCommands(it) }.orEmpty(),
         )
     }
-    node.style.border?.let { border ->
-        roundRect(
-            bounds = bounds,
-            radius = border.cornerRadiusDp ?: corner,
-            stroke = Stroke(border.color.toArgb(), border.width),
-            nodeId = node.id,
-        )
+    if (paintShadow) paintInsetBoxShadows(node, bounds, corner)
+    // A declared border-image source replaces the normal border
+    // paint (url() sources paint nothing); see BorderImage.kt.
+    val borderImage = node.nodeBorderImage()
+    if (borderImage != null) {
+        paintBorderImage(node, bounds, borderImage, density, fontScale)
+    } else {
+        paintBorder(node, bounds, corner)
     }
+    paintOutline(node, bounds, corner)
+    paintColumnRule(placed)
     if (content != null) addAll(content) else paintContent()
 }
 
@@ -787,5 +813,21 @@ private fun textMaskCommands(commands: List<PaintCommand>): List<PaintCommand> =
             .orEmpty()
         is PaintCommand.Mask -> textMaskCommands(command.commands)
         else -> emptyList()
+    }
+}
+
+/**
+ * CSS `mask-image` gradient layers as mask commands over the border
+ * box: the gradient alpha is the mask, so `linear-gradient(black,
+ * transparent)` fades the element out exactly as declared. `url()`
+ * layers are never fetched and contribute no mask (declared);
+ * mask-size/position/repeat are outside the denominator and read as
+ * the initial border-box tile.
+ */
+internal fun UiNode.maskGradientCommands(bounds: Bounds): List<PaintCommand> {
+    val items = (props["maskImage"] as? PropValue.ListVal)?.items ?: return emptyList()
+    return items.mapNotNull { item ->
+        val image = backgroundImage(item) as? BackgroundImage.Gradient ?: return@mapNotNull null
+        PaintCommand.Gradient(bounds, resolveGradient(image, bounds), BlendMode.Normal, id)
     }
 }

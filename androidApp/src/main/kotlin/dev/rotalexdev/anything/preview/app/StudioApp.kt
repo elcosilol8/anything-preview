@@ -221,13 +221,7 @@ private fun StudioScreen(
 private fun PreviewContent(controller: StudioController) {
     if (controller.effectivePreviewMode == PreviewMode.Ir) {
         when (val outcome = controller.irOutcome) {
-            is IrOutcome.Success -> RenderDisplayList(
-                displayList = outcome.displayList,
-                interaction = outcome.interaction,
-                onNodeHit = controller::onIrNodeHit,
-                onTextSelected = controller::onIrTextSelected,
-                onResizeNode = controller::resizeIrNode,
-            )
+            is IrOutcome.Success -> AnimatedIrPreview(controller, outcome)
             is IrOutcome.Failure -> PreviewMessage(
                 "El IR no se pudo evaluar. Revisá los diagnósticos en Logs.",
                 error = true,

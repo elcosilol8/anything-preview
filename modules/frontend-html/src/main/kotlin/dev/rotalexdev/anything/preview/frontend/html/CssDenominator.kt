@@ -102,21 +102,51 @@ public data class CssPropertyProbe(public val name: String, public val group: St
  * stays raw, the
  * implicit `list-item` counter is not modelled, and a
  * `list-style-image` is declared but never fetched, so the text
- * marker remains the fallback. The motion/containment batch is
- * typed props the renderer does not consume yet: `transition` and
- * `animation` expand to their longhands (millisecond times, easing
- * maps with validated `cubic-bezier`/`steps`, iteration counts),
- * `border-image` to source/slice/width/outset/repeat (source declared,
- * never fetched), and `contain`/`content-visibility`/`container-type`/
- * `text-justify`/`text-size-adjust`/`transform-style`/`perspective`/
- * `backface-visibility` as enums, numbers or Dims — no animation,
- * nine-slice paint, containment layout, container queries or 3D
- * projection happens at paint, and `@keyframes` is not resolved.
+ * marker remains the fallback. The motion batch paints:
+ * `animation` expands to its longhands (millisecond times, easing
+ * maps with validated `cubic-bezier`/`steps`, iteration counts) and
+ * `@keyframes` resolves onto animated nodes as typed frames the
+ * renderer samples deterministically at its render time (opacity,
+ * transform, colors, sizes/offsets before layout, font-size,
+ * letter-spacing, corner radius, visibility, z-index; other
+ * keyframe properties are declared unsupported, and a name without
+ * a `@keyframes` rule is a no-op). `transition` expands to its
+ * longhands for the renderer's pure transition sampler, but no
+ * style-change event exists in a static preview, so transitions do
+ * not run at paint. `border-image` expands to
+ * source/slice/width/outset/repeat and the renderer paints the
+ * nine-slice for gradient sources (a `url(…)` source is never
+ * fetched, paints nothing, and still replaces the normal border).
+ * The containment batch is typed props: `contain`/
+ * `content-visibility`/`container-type`/`text-justify`/
+ * `text-size-adjust`/`transform-style`/`perspective`/
+ * `backface-visibility` as enums, numbers or Dims — no containment
+ * layout or 3D projection happens at paint. At-rules are a separate
+ * axis from this property denominator: `@container` size queries
+ * (named/unnamed, `min-`/`max-`/range features over width, height,
+ * inline/block size, aspect-ratio and orientation, combined with
+ * `and`/`or`/`not`, nestable) evaluate in the cascade against the
+ * nearest eligible ancestor container, and `@media` size queries
+ * against the request viewport; matching rules apply at their
+ * document order, non-matching ones drop for that element, and an
+ * unknown feature warns (`html.css-query-unsupported`) and never
+ * applies. The container size is the converter-computed content box
+ * (declared/percentage/stretch size, size containment collapsing a
+ * content-sized axis to zero), not a laid-out measurement: an axis
+ * the converter cannot determine without layout (auto height,
+ * shrink-to-fit, flex/grid item sizing) does not match, including
+ * under `not`. `style()`/`scroll-state()` queries and `@supports`
+ * stay unsupported with a warning.
  * `all` is the exception: it resets the author declarations before
  * it in cascade order (except `direction`/`unicode-bidi`/custom
  * properties) and, except for `inherit`, the inherited text values;
  * UA-seeded draft defaults such as link underline remain. Coverage stays
  * UNPROVEN until oracle evidence exists; a supported share is not a fidelity level.
+ *
+ * Interpreted is not painted: [CssPaintDenominator] classifies the
+ * same 283 properties by whether changing them changes the display
+ * list (painted / partial / declared-only, probe-verified the same
+ * way), which is the denominator to quote for visual fidelity.
  */
 public object CssDenominator {
     /** Every denominator property with its group and probe value. */

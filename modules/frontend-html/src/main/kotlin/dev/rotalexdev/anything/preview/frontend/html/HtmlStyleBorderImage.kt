@@ -20,10 +20,12 @@ import dev.rotalexdev.anything.preview.unified.ir.PropValue
  * declaration order, so a shorthand resets every component and a
  * later longhand wins its own.
  *
- * The renderer does not paint border images yet: these are
- * interpreted IR a paint surface can read, not a claim that the
- * nine-slice renders. Negative slice/width/outset values are invalid,
- * as in browsers.
+ * The renderer paints the nine-slice for gradient sources (slice,
+ * width, outset, repeat and fill honored; see BorderImage.kt in
+ * preview-render for the model and its declared limits). A `url(…)`
+ * source is never fetched and paints nothing, but still replaces
+ * the normal border paint, as in CSS. Negative slice/width/outset
+ * values are invalid, as in browsers.
  */
 internal fun HtmlConverter.applyBorderImageFamily(
     draft: NodeDraft,

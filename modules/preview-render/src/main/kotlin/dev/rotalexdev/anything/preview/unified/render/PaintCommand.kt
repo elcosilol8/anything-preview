@@ -26,13 +26,19 @@ public sealed interface PaintCommand {
         override val nodeId: String? = null,
     ) : PaintCommand
 
-    /** Rectangle with a uniform corner radius (clamped to half the smaller side by surfaces). */
+    /**
+     * Rectangle with corner radii (clamped to half the smaller side by
+     * surfaces). [cornerRadius] is the uniform radius; [cornerRadii],
+     * when present, is the per-corner truth (CSS `border-radius`
+     * corners, elliptical included) and surfaces must paint it.
+     */
     public data class RoundRect(
         public val bounds: Bounds,
         public val cornerRadius: Double,
         public val fill: Argb? = null,
         public val stroke: Stroke? = null,
         override val nodeId: String? = null,
+        public val cornerRadii: CornerRadii? = null,
     ) : PaintCommand {
         init {
             require(cornerRadius >= 0.0) { "cornerRadius must be >= 0" }
@@ -99,10 +105,20 @@ public sealed interface PaintCommand {
         public val alpha: Double = 1.0,
         public val cornerRadius: Double = 0.0,
         override val nodeId: String? = null,
+        /**
+         * CSS `object-position` as fractions of the free space
+         * (0 = left/top, 1 = right/bottom); a surface fitting real
+         * pixels aligns the fitted image by them. The app paints a
+         * placeholder and declares that it cannot show the shift.
+         */
+        public val objectPositionX: Double = 0.5,
+        public val objectPositionY: Double = 0.5,
     ) : PaintCommand {
         init {
             require(alpha in 0.0..1.0) { "alpha must be in 0..1" }
             require(cornerRadius >= 0.0) { "cornerRadius must be >= 0" }
+            require(objectPositionX in 0.0..1.0) { "objectPositionX must be in 0..1" }
+            require(objectPositionY in 0.0..1.0) { "objectPositionY must be in 0..1" }
         }
     }
 
@@ -462,6 +478,13 @@ public data class TextPaint(
     public val alignLast: TextAlign? = null,
     /** CSS `hyphens`: soft-hyphen break opportunities; see [Hyphens]. */
     public val hyphens: Hyphens = Hyphens.Manual,
+    /**
+     * Declared font family (first of the CSS list, as written).
+     * Mapping generic families (`serif`, `monospace`, …) and falling
+     * back for unbundled named families is the surface's job, exactly
+     * as for [TextRun.fontFamily]; null keeps the surface default.
+     */
+    public val fontFamily: String? = null,
 ) {
     init {
         require(fontSize > 0.0) { "fontSize must be > 0" }
@@ -643,6 +666,31 @@ public class DisplayListBuilder internal constructor() {
             add(PaintCommand.Rect(bounds, fill, stroke, nodeId))
         } else {
             add(PaintCommand.RoundRect(bounds, radius, fill, stroke, nodeId))
+        }
+    }
+
+    /** Per-corner radii variant of [roundRect]; all-zero radii emit a plain [PaintCommand.Rect]. */
+    public fun roundRect(
+        bounds: Bounds,
+        radii: CornerRadii,
+        fill: Argb? = null,
+        stroke: Stroke? = null,
+        nodeId: String? = null,
+    ) {
+        if (fill == null && stroke == null) return
+        if (radii == CornerRadii.ZERO) {
+            add(PaintCommand.Rect(bounds, fill, stroke, nodeId))
+        } else {
+            add(
+                PaintCommand.RoundRect(
+                    bounds = bounds,
+                    cornerRadius = radii.uniform,
+                    fill = fill,
+                    stroke = stroke,
+                    nodeId = nodeId,
+                    cornerRadii = radii,
+                ),
+            )
         }
     }
 

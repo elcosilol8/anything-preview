@@ -41,6 +41,7 @@ internal fun HtmlConverter.applyStylePseudoElements(
             sink = sink,
             span = element.span,
             pseudoElement = pseudo,
+            queryContext = CssQueryContext(viewport, inherited.containers),
         )
         if (declarations.isEmpty()) continue
         applyStylePseudoElement(pseudo, element, draft, inherited, declarations, depth)

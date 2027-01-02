@@ -21,10 +21,16 @@ import kotlin.math.sqrt
 
 /** Text paint for a node from its props, over [defaultColor]/[defaultSize]. */
 internal fun UiNode.textPaint(defaultColor: Argb, defaultSize: Double = 14.0): TextPaint {
-    val weight = propDp("fontWeight")
+    // CSS font-variation-settings 'wght' is the variable-font weight
+    // axis: it paints as the font weight when no font-weight declared.
+    val variationWeight = (
+        (props["fontVariationSettings"] as? PropValue.MapVal)
+            ?.entries?.get("wght") as? PropValue.Num
+        )?.value
+    val weight = propDp("fontWeight") ?: variationWeight
     val weightName = propEnum("fontWeight")
     return TextPaint(
-        color = propColor("color") ?: propColor("textColor") ?: defaultColor,
+        color = propColor("color") ?: propColor("textColor") ?: propColor("foreground") ?: defaultColor,
         fontSize = (propDp("fontSize", "textSize") ?: defaultSize).coerceAtLeast(1.0),
         bold = propBool("bold") ?: (
             (weight != null && weight >= 500.0) ||
@@ -33,8 +39,11 @@ internal fun UiNode.textPaint(defaultColor: Argb, defaultSize: Double = 14.0): T
         italic = propBool("italic") ?: false,
         align = when (propEnum("textAlign")) {
             "center" -> TextAlign.Center
-            "end", "right" -> TextAlign.End
-            else -> TextAlign.Start
+            "right" -> TextAlign.End
+            "left" -> TextAlign.Start
+            // Logical start/end flip under direction: rtl.
+            "end" -> if (propEnum("direction") == "rtl") TextAlign.Start else TextAlign.End
+            else -> if (propEnum("direction") == "rtl") TextAlign.End else TextAlign.Start
         },
         maxLines = propDp("maxLines")?.toInt()?.coerceAtLeast(1) ?: Int.MAX_VALUE,
         ellipsis = propBool("ellipsis") ?: false,
@@ -57,6 +66,8 @@ internal fun UiNode.textPaint(defaultColor: Argb, defaultSize: Double = 14.0): T
             "start", "left", "justify" -> TextAlign.Start
             else -> null
         },
+        fontFamily = propString("fontFamily")
+            ?: (props.list("fontFamilyList")?.firstOrNull() as? PropValue.Str)?.value,
         hyphens = when (propEnum("hyphens")) {
             "none" -> Hyphens.None
             "auto" -> Hyphens.Auto
@@ -216,7 +227,15 @@ public class FlexLayout(public val horizontal: Boolean) : LayoutStrategy {
     }
 
     override fun measure(node: UiNode, constraints: Constraints, scope: MeasureScope): MeasuredNode {
+        // CSS gap axes: in a row, column-gap separates items and
+        // row-gap separates lines; a column swaps them. The `gap`
+        // shorthand seeds both (the frontend also writes rowGap /
+        // columnGap from it, so the longhand read wins when present).
         val gap = node.gapDp(scope)
+        val rowGap = node.propDp("rowGap", density = scope.density, fontScale = scope.fontScale) ?: gap
+        val columnGap = node.propDp("columnGap", density = scope.density, fontScale = scope.fontScale) ?: gap
+        val gapMain = if (horizontal) columnGap else rowGap
+        val gapCross = if (horizontal) rowGap else columnGap
         val maxMain = if (horizontal) constraints.maxWidth else constraints.maxHeight
         val maxCross = if (horizontal) constraints.maxHeight else constraints.maxWidth
         val wrap = (node.propBool("wrap") ?: false) && maxMain.isFinite()
@@ -227,9 +246,9 @@ public class FlexLayout(public val horizontal: Boolean) : LayoutStrategy {
         val outOfFlow = node.children.filter { it.isOutOfFlow() }
 
         val lines: List<List<Item>> = if (wrap) {
-            packLines(items, scope, gap, maxMain, maxCross)
+            packLines(items, scope, gapMain, maxMain, maxCross)
         } else {
-            measureSingleLine(items, scope, gap, maxMain, maxCross)
+            measureSingleLine(items, scope, gapMain, maxMain, maxCross)
             listOf(items)
         }
 
@@ -240,8 +259,8 @@ public class FlexLayout(public val horizontal: Boolean) : LayoutStrategy {
         val lineFloor = if (lines.size == 1) minCross else 0.0
         val lineCross = lines.map { line -> stretchLine(line, alignment, lineFloor, scope) }
 
-        val contentMain = lines.maxOfOrNull { line -> lineMainExtent(line, gap) } ?: 0.0
-        val contentCross = lineCross.sum() + gap * max(0, lines.size - 1)
+        val contentMain = lines.maxOfOrNull { line -> lineMainExtent(line, gapMain) } ?: 0.0
+        val contentCross = lineCross.sum() + gapCross * max(0, lines.size - 1)
         val size = constraints.constrain(sizeOf(contentMain, contentCross))
         val containerMain = if (horizontal) size.width else size.height
         val containerCross = if (horizontal) size.height else size.width
@@ -280,7 +299,8 @@ public class FlexLayout(public val horizontal: Boolean) : LayoutStrategy {
             lines = if (reversed) lines.map { it.reversed() } else lines,
             lineCross = effectiveLineCross,
             containerMain = containerMain,
-            gap = gap,
+            gap = gapMain,
+            crossGap = gapCross,
             arrangement = if (reversed) node.mainArrangement().mirrored() else node.mainArrangement(),
             alignment = alignment,
             crossStart = crossStart,
@@ -331,6 +351,7 @@ public class FlexLayout(public val horizontal: Boolean) : LayoutStrategy {
         lineCross: List<Double>,
         containerMain: Double,
         gap: Double,
+        crossGap: Double = gap,
         arrangement: MainArrangement,
         alignment: CrossAlignment,
         crossStart: Double = 0.0,
@@ -391,7 +412,7 @@ public class FlexLayout(public val horizontal: Boolean) : LayoutStrategy {
                 )
                 mainCursor += item.mainExtent + gap + extraGap
             }
-            crossCursor += lineCrossExtent + gap + extraCrossGap
+            crossCursor += lineCrossExtent + crossGap + extraCrossGap
         }
         return placed
     }
@@ -1086,6 +1107,13 @@ public object GridLayout : LayoutStrategy {
         return propDp(if (horizontal) "gridColumn" else "gridRow")?.toInt()?.takeIf { it >= 0 }
     }
 
+    /** Definite end line as a 0-based track boundary, or null. */
+    private fun UiNode.endLineIndex(horizontal: Boolean, declaredTracks: Int?): Int? {
+        val line = propDp(if (horizontal) "gridColumnEnd" else "gridRowEnd")?.toInt() ?: return null
+        if (line == 0) return null
+        return if (line > 0) line - 1 else declaredTracks?.let { max(0, it + 1 + line) }
+    }
+
     /** Declared span on one axis: explicit span prop, else end line minus start. */
     private fun UiNode.spanOrNull(
         horizontal: Boolean,
@@ -1176,10 +1204,29 @@ public object GridLayout : LayoutStrategy {
                 ?: rawColumn?.second ?: area?.columnSpan ?: 1
             val rowSpan = child.spanOrNull(false, rowStart, rowLines, areas)
                 ?: rawRow?.second ?: area?.rowSpan ?: 1
+            // A definite end line with an auto start places the item
+            // ending at that line: start = end - span (CSS grid
+            // placement: the end line is definite, span defaults 1).
+            val placedColumnStart = columnStart ?: child.endLineIndex(true, declaredColumns)
+                ?.let { max(0, it - columnSpan) }
+            val placedRowStart = rowStart ?: child.endLineIndex(false, declaredRows)
+                ?.let { max(0, it - rowSpan) }
             if (columnFlow) {
-                Item(child, crossStart = rowStart, flowStart = columnStart, crossSpan = rowSpan, flowSpan = columnSpan)
+                Item(
+                    child,
+                    crossStart = placedRowStart,
+                    flowStart = placedColumnStart,
+                    crossSpan = rowSpan,
+                    flowSpan = columnSpan,
+                )
             } else {
-                Item(child, crossStart = columnStart, flowStart = rowStart, crossSpan = columnSpan, flowSpan = rowSpan)
+                Item(
+                    child,
+                    crossStart = placedColumnStart,
+                    flowStart = placedRowStart,
+                    crossSpan = columnSpan,
+                    flowSpan = rowSpan,
+                )
             }
         }
 
@@ -1585,10 +1632,11 @@ public object GridLayout : LayoutStrategy {
         // had no row context, so its total height alone would
         // distribute evenly over the spanned rows). Fixed parent
         // rows need no content, so distribution is skipped there.
-        val rowNeedsContent = rowTracks == null || rowTracks.any { track ->
-            !track.collapsed &&
-                (track.auto || track.isFlexible || (track.percent != null && rowExtent == null))
-        }
+        val rowNeedsContent = rowTracks == null ||
+            rowTracks.any { track ->
+                !track.collapsed &&
+                    (track.auto || track.isFlexible || (track.percent != null && rowExtent == null))
+            }
         val rowContributions = cells.flatMap { cell ->
             if (rowNeedsContent && cell.rowSubgrid && cell.node.kind == NodeKinds.Grid) {
                 subgridContributions(

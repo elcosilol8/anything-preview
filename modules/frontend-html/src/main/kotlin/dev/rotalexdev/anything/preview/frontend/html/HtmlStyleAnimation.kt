@@ -19,11 +19,15 @@ import dev.rotalexdev.anything.preview.unified.ir.PropValue
  * same-named keyframes name, as in browsers; a quoted string always
  * names the animation.
  *
- * The renderer does not animate yet and `@keyframes` rules are not
- * resolved: these are interpreted IR a paint surface can read, not a
- * claim that animations run. Limits: `animation-duration: auto`
- * (scroll-driven animations) and the `animation-timeline` family
- * degrade raw with the invalid-value/unsupported warnings.
+ * `@keyframes` rules resolve onto the node as the typed
+ * `animationKeyframes` prop (see HtmlKeyframes.kt) and the shared
+ * renderer samples them deterministically at its render time —
+ * delay, direction, iterations, fill and paused included — before
+ * layout, so animated sizes reflow. Limits: `animation-duration:
+ * auto` (scroll-driven animations) and the `animation-timeline`
+ * family degrade raw with the invalid-value/unsupported warnings,
+ * and keyframe properties outside the animatable set are declared
+ * unsupported instead of animating.
  */
 internal fun applyAnimationFamily(
     draft: NodeDraft,

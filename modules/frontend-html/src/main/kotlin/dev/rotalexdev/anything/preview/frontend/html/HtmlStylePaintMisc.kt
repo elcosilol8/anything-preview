@@ -14,10 +14,11 @@ import dev.rotalexdev.anything.preview.unified.ir.PropValue
  * `column-rule` decomposed into width/style/color props, and the SVG
  * presentation properties (`fill`/`stroke` as colors or paint maps,
  * `stroke-width` as a dim, `stroke-dasharray` as a dim list,
- * `stroke-linecap` as an enum). Layout does not float or fragment
- * pages and the renderer has no backdrop/mask/clip-rect command, so
- * those stay declared IR; `columnRule*` is read by no paint yet
- * either (the multicol layout draws no rule).
+ * `stroke-linecap` as an enum). The renderer paints `clip` rects,
+ * gradient `mask-image` layers and `columnRule*` lines between
+ * multicol columns; layout does not float or fragment pages, the
+ * backdrop itself is not filtered, and SVG presentation props stay
+ * declared IR (SVG shapes paint as placeholders).
  */
 internal fun HtmlConverter.applyPaintMisc(
     draft: NodeDraft,
@@ -141,6 +142,12 @@ internal fun HtmlConverter.applyBackdropFilter(
             invalid("backdrop-filter", value, "none, or filter functions like blur(4px)")
         } else {
             draft.props["backdropFilter"] = PropValue.ListVal(filters.filterNotNull())
+            // CSS: a backdrop-filter other than none forms a containing
+            // block (and a stacking context) like filter does. The
+            // backdrop itself is not painted — no surface here can
+            // read what is behind the element — but fixed/absolute
+            // descendants capture exactly as CSS says.
+            draft.props["formsContainingBlock"] = PropValue.Bool(true)
         }
     }
 }

@@ -139,8 +139,17 @@ public class Renderer(
     public val paintViewportBackground: Boolean = true,
     public val placeholderUnknown: Boolean = true,
 ) {
-    public fun render(root: UiNode, viewport: Viewport): RenderResult {
-        val placed = layoutEngine.layout(root, viewport)
+    /**
+     * Renders [root] with CSS animations sampled at [timeMs]
+     * milliseconds on the deterministic animation clock (see
+     * AnimationSampler.kt). The default samples at time zero — the
+     * state a browser paints on load, delay/fill included — and a
+     * tree without animations renders exactly as it always did.
+     * Sampling happens before layout, so animated sizes and offsets
+     * reflow; the placed tree in the result is the sampled tree.
+     */
+    public fun render(root: UiNode, viewport: Viewport, timeMs: Double = 0.0): RenderResult {
+        val placed = layoutEngine.layout(root.withCssAnimationsSampled(timeMs), viewport)
         val boundsById = placed.boundsById()
         val displayList = displayList(Size(viewport.widthDp, viewport.heightDp), boundsById) {
             if (paintViewportBackground) {
@@ -152,6 +161,7 @@ public class Renderer(
     }
 
     private fun DisplayListBuilder.paintNode(placed: PlacedNode, viewport: Bounds) {
+        if (placed.node.isPaintHidden()) return
         // CSS transform is paint-time: layout bounds stay the
         // untransformed box, and the node plus its descendants paint
         // under the composed affine (around the transform origin).
@@ -181,7 +191,9 @@ public class Renderer(
      */
     private fun DisplayListBuilder.paintNodeLayer(placed: PlacedNode, viewport: Bounds) {
         val node = placed.node
-        val alpha = node.style.alpha?.toDouble() ?: 1.0
+        // CSS opacity and filter: opacity() composite as one group
+        // alpha, as the element's single layer.
+        val alpha = (node.style.alpha?.toDouble() ?: 1.0) * node.filterOpacity()
         val blendMode = node.blendModeProp()
         val isolation = node.isolationProp()
         val layered = alpha < 1.0 || blendMode != BlendMode.Normal || isolation == Isolation.Isolate
@@ -195,11 +207,22 @@ public class Renderer(
     }
 
     private fun DisplayListBuilder.paintNodeClipped(placed: PlacedNode, viewport: Bounds) {
-        val shape = placed.node.clipPathShape(placed.bounds)
-        if (shape != null) {
-            clip(shape, nodeId = placed.node.id) { paintNodeContent(placed, viewport) }
+        val node = placed.node
+        val corner = node.style.cornerRadius ?: defaultCorner(node)
+        paintFilterDropShadow(node, placed.bounds, corner)
+        val shape = node.clipPathShape(placed.bounds)
+        val mask = node.maskGradientCommands(placed.bounds)
+        val content: DisplayListBuilder.() -> Unit = {
+            if (shape != null) {
+                clip(shape, nodeId = node.id) { paintNodeContent(placed, viewport) }
+            } else {
+                paintNodeContent(placed, viewport)
+            }
+        }
+        if (mask.isNotEmpty()) {
+            mask(mask, nodeId = node.id) { content() }
         } else {
-            paintNodeContent(placed, viewport)
+            content()
         }
     }
 
@@ -316,13 +339,18 @@ internal object DefaultPainters {
             )
         },
         NodeKinds.Image to NodePainter { scope ->
-            scope.out.image(
-                source = imageSource(scope.node),
-                bounds = scope.contentBounds,
-                contentScale = contentScale(scope.node),
-                alpha = scope.node.propDp("alpha")?.coerceIn(0.0, 1.0) ?: 1.0,
-                cornerRadius = scope.node.style.cornerRadius ?: 0.0,
-                nodeId = scope.node.id,
+            val (positionX, positionY) = objectPosition(scope.node)
+            scope.out.add(
+                PaintCommand.Image(
+                    source = imageSource(scope.node),
+                    bounds = scope.contentBounds,
+                    contentScale = contentScale(scope.node),
+                    alpha = scope.node.propDp("alpha")?.coerceIn(0.0, 1.0) ?: 1.0,
+                    cornerRadius = scope.node.style.cornerRadius ?: 0.0,
+                    nodeId = scope.node.id,
+                    objectPositionX = positionX,
+                    objectPositionY = positionY,
+                ),
             )
         },
         NodeKinds.Icon to NodePainter { scope ->
@@ -438,7 +466,11 @@ internal object DefaultPainters {
             val size = min(bounds.width, bounds.height) * 0.75
             val box = Bounds(bounds.centerX - size / 2, bounds.centerY - size / 2, size, size)
             val checked = scope.node.propBool("checked") ?: false
-            val color = if (scope.node.semantics.disabled) scope.theme.muted else scope.theme.primary
+            val color = if (scope.node.semantics.disabled) {
+                scope.theme.muted
+            } else {
+                scope.node.propColor("accentColor") ?: scope.theme.primary
+            }
             scope.out.roundRect(
                 bounds = box,
                 radius = 2.0,
@@ -467,7 +499,11 @@ internal object DefaultPainters {
             val radius = min(bounds.width, bounds.height) * 0.375
             val center = Point(bounds.centerX, bounds.centerY)
             val checked = scope.node.propBool("checked") ?: false
-            val color = if (scope.node.semantics.disabled) scope.theme.muted else scope.theme.primary
+            val color = if (scope.node.semantics.disabled) {
+                scope.theme.muted
+            } else {
+                scope.node.propColor("accentColor") ?: scope.theme.primary
+            }
             scope.out.circle(
                 center = center,
                 radius = radius,
@@ -483,7 +519,7 @@ internal object DefaultPainters {
             val checked = scope.node.propBool("checked") ?: false
             val trackColor = when {
                 scope.node.semantics.disabled -> scope.theme.track
-                checked -> scope.theme.primary
+                checked -> scope.node.propColor("accentColor") ?: scope.theme.primary
                 else -> scope.theme.track
             }
             scope.out.roundRect(
@@ -517,11 +553,17 @@ internal object DefaultPainters {
                 scope.out.line(
                     Point(bounds.x, centerY),
                     Point(thumbX, centerY),
-                    Stroke(scope.theme.primary, 4.0, StrokeCap.Round),
+                    Stroke(scope.node.propColor("accentColor") ?: scope.theme.primary, 4.0, StrokeCap.Round),
                     scope.node.id,
                 )
             }
-            scope.out.circle(Point(thumbX, centerY), 10.0, fill = scope.theme.primary, nodeId = scope.node.id)
+            scope.out.circle(
+                Point(thumbX, centerY),
+                10.0,
+                fill =
+                scope.node.propColor("accentColor") ?: scope.theme.primary,
+                nodeId = scope.node.id,
+            )
         },
         NodeKinds.Progress to NodePainter { scope ->
             val bounds = scope.contentBounds
@@ -536,7 +578,7 @@ internal object DefaultPainters {
                     scope.out.circle(
                         center,
                         radius * fraction,
-                        fill = scope.theme.primary.multipliedAlpha(0.35),
+                        fill = (scope.node.propColor("accentColor") ?: scope.theme.primary).multipliedAlpha(0.35),
                         nodeId = scope.node.id,
                     )
                     scope.out.text(
@@ -562,7 +604,7 @@ internal object DefaultPainters {
                     scope.out.roundRect(
                         Bounds(bounds.x, bounds.y, fillWidth, bounds.height),
                         radius = bounds.height / 2,
-                        fill = scope.theme.primary,
+                        fill = scope.node.propColor("accentColor") ?: scope.theme.primary,
                         nodeId = scope.node.id,
                     )
                 }
@@ -642,6 +684,27 @@ internal object DefaultPainters {
         }
         (node.props["src"] as? PropValue.Ref)?.let { return ImageSource.Resource(it.kind.id, it.name) }
         return ImageSource.Placeholder(node.semantics.label ?: node.id ?: "image")
+    }
+
+    /**
+     * CSS `object-position` keyword fractions from the `objectPosition`
+     * enum (`RightBottom`, `Left`, …); percentages were folded into the
+     * enum name by the frontend and cannot be recovered, so they read
+     * as center — declared, like the placeholder surface itself.
+     */
+    private fun objectPosition(node: UiNode): Pair<Double, Double> {
+        val keyword = node.propEnum("objectPosition") ?: return 0.5 to 0.5
+        val x = when {
+            "left" in keyword -> 0.0
+            "right" in keyword -> 1.0
+            else -> 0.5
+        }
+        val y = when {
+            "top" in keyword -> 0.0
+            "bottom" in keyword -> 1.0
+            else -> 0.5
+        }
+        return x to y
     }
 
     private fun contentScale(node: UiNode): ContentScale = when (node.propEnum("contentScale")) {

@@ -120,7 +120,7 @@ class HtmlParserTest {
     }
 
     @Test
-    fun `at rules pseudo selectors and sibling combinators warn and drop`() {
+    fun `unsupported at rules pseudo selectors and sibling combinators warn and drop`() {
         val result = success(
             """
             <style>
@@ -134,7 +134,11 @@ class HtmlParserTest {
             """.trimIndent(),
         )
         val codes = result.diagnostics.map { it.code }
-        assertEquals(2, codes.count { it == "html.css-at-rule-unsupported" }, codes.toString())
+        // Only @import is unsupported: @media (max-width: 600px) now
+        // evaluates against the 360dp viewport and matches, but the
+        // later purple rule wins the cascade at equal specificity.
+        assertEquals(1, codes.count { it == "html.css-at-rule-unsupported" }, codes.toString())
+        assertEquals(0, codes.count { it == "html.css-query-unsupported" }, codes.toString())
         assertEquals(2, codes.count { it == "html.css-selector-unsupported" }, codes.toString())
         val paragraph = result.root.children[1]
         assertEquals(0xFF800080L, paragraph.props.color("foreground")?.argb)

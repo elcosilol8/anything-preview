@@ -18,10 +18,17 @@ import dev.rotalexdev.anything.preview.unified.ir.PropValue
  * applies in declaration order, so the shorthand resets name and type
  * and a later longhand wins its component.
  *
- * The renderer does not consume these yet: no containment layout, no
- * container queries, no justification adjustment and no 3D flattening
- * or perspective projection happen at paint. They are interpreted IR a
- * layout/paint surface can read, not a claim that the effects render.
+ * The container family is consumed here, not at paint:
+ * `container-type: size`/`inline-size` (with `container-name`)
+ * establishes the query container `@container` rules evaluate
+ * against, with size containment collapsing a content-sized axis to
+ * zero when the converter computes that container's size (see
+ * [withContainerContext] and [CssConditional] for the supported
+ * query surface and its declared approximations). The renderer does
+ * not consume the rest yet: no containment layout beyond that, no
+ * justification adjustment and no 3D flattening or perspective
+ * projection happen at paint. They are interpreted IR a layout/paint
+ * surface can read, not a claim that the effects render.
  * `all` is the exception: it is resolved in [applyCss] itself (see
  * [ALL_KEYWORDS]), because it resets the other declarations.
  */

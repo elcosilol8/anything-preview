@@ -99,6 +99,7 @@ internal fun HtmlConverter.textNode(
     inherited.lineHeight?.let { multiplier ->
         props["lineHeight"] = PropValue.Num(multiplier * (inherited.fontSizeDp ?: BASE_FONT_DP))
     }
+    props.putAll(inherited.textPaintProps)
     return UiNode(kind = NodeKinds.Text, props = Props.of(props), span = text.span)
 }
 

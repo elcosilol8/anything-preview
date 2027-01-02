@@ -1,6 +1,7 @@
 package dev.rotalexdev.anything.preview.unified.render
 
 import dev.rotalexdev.anything.preview.unified.ir.Bounds
+import dev.rotalexdev.anything.preview.unified.ir.PropValue
 import dev.rotalexdev.anything.preview.unified.ir.UiNode
 import kotlin.math.max
 import kotlin.math.sqrt
@@ -66,7 +67,7 @@ public fun UiNode.isolationProp(): Isolation =
 public fun UiNode.clipPathShape(bounds: Bounds): ClipShape? {
     val kind = propEnum("clipPathShape")
     if (kind == "none" || kind == "path" || kind == "url") return null
-    val text = propString("clipPath")?.trim()?.lowercase() ?: return null
+    val text = propString("clipPath")?.trim()?.lowercase() ?: return legacyClipShape(bounds)
     val open = text.indexOf('(')
     if (open <= 0 || !text.endsWith(")")) return null
     val inner = text.substring(open + 1, text.length - 1).trim()
@@ -335,5 +336,110 @@ private class ClipLengthResolver(private val bounds: Bounds, private val fontSiz
         2 -> listOf(values[0], values[1], values[0], values[1])
         3 -> listOf(values[0], values[1], values[2], values[1])
         else -> values
+    }
+}
+
+/**
+ * Legacy CSS `clip: rect(top right bottom left)` for absolutely
+ * positioned elements, from the typed `clip` prop map. Right/bottom
+ * measure from the element's top-left edge (the legacy definition),
+ * `auto` sides take the border-box extent. Null when undeclared,
+ * `auto`, or the element is not absolutely positioned (CSS ignores
+ * `clip` otherwise).
+ */
+private fun UiNode.legacyClipShape(bounds: Bounds): ClipShape? {
+    if (positionKeyword() != "absolute" && positionKeyword() != "fixed") return null
+    val fields = (props["clip"] as? PropValue.MapVal)
+        ?.entries ?: return null
+    fun side(key: String, auto: Double): Double = when (val value = fields[key]) {
+        is PropValue.Dim -> value.toDp() ?: auto
+        is PropValue.Num -> value.value
+        else -> auto
+    }
+    val top = side("top", 0.0)
+    val right = side("right", bounds.width)
+    val bottom = side("bottom", bounds.height)
+    val left = side("left", 0.0)
+    return ClipShape.Rect(
+        Bounds(
+            bounds.x + left,
+            bounds.y + top,
+            max(0.0, right - left),
+            max(0.0, bottom - top),
+        ),
+    )
+}
+
+/**
+ * CSS `filter: opacity(amount)` as a group-alpha multiplier (1 when
+ * undeclared). The other filter functions have no display-list
+ * primitive and stay declared; `drop-shadow` is approximated by
+ * [filterDropShadow]. Parsing the declared string here keeps the
+ * frontend's verbatim prop the single source.
+ */
+internal fun UiNode.filterOpacity(): Double {
+    val declared = propString("filter")?.lowercase() ?: return 1.0
+    val match = Regex("""opacity\(\s*([0-9]*\.?[0-9]+)(%?)\s*\)""").find(declared) ?: return 1.0
+    val amount = match.groupValues[1].toDoubleOrNull() ?: return 1.0
+    val fraction = if (match.groupValues[2] == "%") amount / 100.0 else amount
+    return fraction.coerceIn(0.0, 1.0)
+}
+
+/**
+ * CSS `filter: drop-shadow(offset-x offset-y blur color)` as a box
+ * shadow approximation over the element's border box. The true
+ * shadow follows the element's alpha silhouette; for the rectangular
+ * boxes previews mostly contain the two agree, and non-rectangular
+ * content declares the approximation instead of faking a silhouette.
+ */
+internal fun UiNode.filterDropShadow(): BoxShadowPaint? {
+    val declared = propString("filter") ?: return null
+    val start = declared.lowercase().indexOf("drop-shadow(")
+    if (start < 0) return null
+    val inner = declared.substring(start + "drop-shadow(".length)
+        .substringBefore(')').trim()
+    val tokens = inner.split(Regex("\\s+")).filter { it.isNotEmpty() }
+    val lengths = tokens.mapNotNull { token ->
+        token.removeSuffix("px").removeSuffix("dp").toDoubleOrNull()
+    }
+    if (lengths.size < 2) return null
+    val colorToken = tokens.firstOrNull {
+        it.removeSuffix("px").removeSuffix("dp").toDoubleOrNull() == null
+    }
+    return BoxShadowPaint(
+        offsetX = lengths[0],
+        offsetY = lengths[1],
+        blur = if (lengths.size > 2) max(0.0, lengths[2]) else 0.0,
+        spread = 0.0,
+        inset = false,
+        color = colorToken?.let { parseFilterColor(it) } ?: Argb.BLACK,
+    )
+}
+
+/** A `#rgb`/`#rrggbb`/`#rrggbbaa` or basic named color from a filter string. */
+private fun parseFilterColor(token: String): Argb? {
+    val named = mapOf(
+        "black" to Argb.BLACK,
+        "white" to Argb.WHITE,
+        "red" to Argb.rgb(255, 0, 0),
+        "green" to Argb.rgb(0, 128, 0),
+        "blue" to Argb.rgb(0, 0, 255),
+        "gray" to Argb.rgb(128, 128, 128),
+        "grey" to Argb.rgb(128, 128, 128),
+        "transparent" to Argb.TRANSPARENT,
+    )
+    named[token.lowercase()]?.let { return it }
+    if (!token.startsWith("#")) return null
+    val hex = token.drop(1)
+    val value = hex.toLongOrNull(16) ?: return null
+    return when (hex.length) {
+        3 -> Argb.rgb(
+            ((value shr 8) and 0xF).toInt() * 17,
+            ((value shr 4) and 0xF).toInt() * 17,
+            (value and 0xF).toInt() * 17,
+        )
+        6 -> Argb(0xFF000000L or value)
+        8 -> Argb(((value and 0xFF) shl 24) or (value ushr 8))
+        else -> null
     }
 }

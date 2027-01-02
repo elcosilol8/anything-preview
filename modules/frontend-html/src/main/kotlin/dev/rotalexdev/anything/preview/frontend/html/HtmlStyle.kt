@@ -44,6 +44,25 @@ internal data class InheritedStyle(
     /** Inherited `text-rendering` / `writing-mode` enum entry names. */
     val textRendering: String? = null,
     val writingMode: String? = null,
+    /**
+     * Inherited text-paint props (`letterSpacing`, `textDecoration*`,
+     * `textShadow`, `fontVariantCaps`) carried verbatim to text runs:
+     * CSS inherits/propagates them to the text, and the renderer
+     * reads them on the text node, not the element.
+     */
+    val textPaintProps: Map<String, PropValue> = emptyMap(),
+    /**
+     * Ancestor query containers (outermost first) `@container` rules
+     * for this element evaluate against; the element itself is added
+     * only for its children and generated boxes. See
+     * [withContainerContext] for how their sizes are computed.
+     */
+    val containers: List<QueryContainer> = emptyList(),
+    /** Computed content-box size of the containing block; null when undetermined. */
+    val containingWidthDp: Double? = null,
+    val containingHeightDp: Double? = null,
+    /** Formatting context the parent offers (`flex-row`, `grid`, …), for stretch sizing. */
+    val parentDisplay: String? = null,
 )
 
 /** Container kinds CSS `display`/`overflow` may reshape; controls keep their kind. */
@@ -130,10 +149,15 @@ internal fun HtmlConverter.applyCss(
     applyPositioning(draft, ::take, ::invalid)
     applyTransform(draft, ::take, ::invalid)
     applyExtraCss(draft, effective, ::take, ::invalid)
+    // After the animation family (inside applyExtraCss) so the
+    // declared names are final: resolved @keyframes ride on the node
+    // as typed props for the renderer to sample.
+    attachAnimationKeyframes(draft, effective)
     // `quotes` and the `list-style` family inherit: declared values on
     // this element replace the inherited ones for its subtree (and for
     // its generated boxes, which read the same resolved style).
     childInherited = childInherited.withDeclaredQuotesAndListStyle(draft)
+    childInherited = childInherited.withDeclaredTextPaintProps(draft)
     // Last: box-sizing/aspect-ratio/min-max/margin-auto need the final
     // padding, border, sizes and author align-self.
     applyBoxModel(draft, effective, ::take, ::invalid)
@@ -352,4 +376,44 @@ internal fun boxTargets(property: String, name: String, rtl: Boolean): List<Int>
         "$property-block-end" -> listOf(2)
         else -> null
     }
+}
+
+/** Text-paint prop keys that inherit/propagate from element to text runs. */
+private val TEXT_PAINT_PROP_KEYS: List<String> = listOf(
+    "letterSpacing",
+    "textDecorationLine",
+    "textDecorationStyle",
+    "textDecorationColor",
+    "textDecorationThickness",
+    "textShadow",
+    "fontVariantCaps",
+    "maxLines",
+    "lineClamp",
+    "ellipsis",
+    "textOverflow",
+    "wordBreak",
+    "overflowWrap",
+    "breakAll",
+    "direction",
+    "fontVariationSettings",
+)
+
+/**
+ * This inherited style with [draft]'s declared text-paint props
+ * merged over the inherited ones, so descendant text runs paint the
+ * element's letter-spacing, decoration, shadow and small-caps.
+ * `text-decoration: none` clears an inherited decoration line.
+ */
+private fun InheritedStyle.withDeclaredTextPaintProps(draft: NodeDraft): InheritedStyle {
+    val declared = TEXT_PAINT_PROP_KEYS.mapNotNull { key -> draft.props[key]?.let { key to it } }
+    if (declared.isEmpty()) return this
+    val merged = LinkedHashMap(textPaintProps)
+    for ((key, value) in declared) {
+        if (key == "textDecorationLine" && (value as? PropValue.Str)?.value == "none") {
+            merged.remove(key)
+        } else {
+            merged[key] = value
+        }
+    }
+    return copy(textPaintProps = merged)
 }

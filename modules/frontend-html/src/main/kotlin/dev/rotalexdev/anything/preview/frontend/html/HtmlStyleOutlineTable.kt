@@ -12,10 +12,10 @@ internal val OUTLINE_STYLES: Set<String> = BORDER_STYLES + "auto"
  * untouched like the border shorthand) and the `outline-width`,
  * `outline-style`, `outline-color` and `outline-offset` longhands.
  * Each lands as a typed prop (`outlineWidth`/`outlineOffset` Dim,
- * `outlineStyle` enum, `outlineColor` color). There is no renderer
- * path yet — `Style` has no outline slot and folding it into
- * `Style.border` would wrongly grow the box model, since outlines
- * do not take layout space — so these are declared, not painted.
+ * `outlineStyle` enum, `outlineColor` color). The renderer paints
+ * the outline outside the border box at the offset (ChromePaint in
+ * preview-render); it never folds into `Style.border`, which would
+ * wrongly grow the box model, since outlines take no layout space.
  * `outline-color: invert` and `currentcolor` degrade raw through
  * the invalid path, like every other color here.
  */
@@ -116,9 +116,11 @@ internal fun HtmlConverter.applyOutlineOffset(
  * Table properties as typed props: `border-collapse`,
  * `table-layout`, `caption-side` and `empty-cells` keyword enums,
  * `border-spacing` as horizontal/vertical Dim props. Declared on
- * the element that states them; the CSS inheritance of
- * border-collapse/caption-side/empty-cells into cells and the
- * table layout effects themselves are not modelled yet.
+ * the element that states them; the converter's table paint pass
+ * (HtmlConverterChildren) seeds spacing gaps, moves a bottom
+ * caption, hides empty cells and equalizes fixed-layout columns.
+ * The CSS inheritance of these properties into cells is not
+ * modelled beyond that pass.
  */
 internal fun HtmlConverter.applyTableCss(
     draft: NodeDraft,

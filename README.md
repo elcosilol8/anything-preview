@@ -32,7 +32,7 @@ para la app; las versiones salen del mismo `gradle/libs.versions.toml`.
 | `:modules:frontend-xml` | Intérprete de layout XML Android. |
 | `:modules:frontend-compose` | Intérprete de Compose desde fuente. |
 | `:modules:frontend-xaml` | Frontend XAML (WPF/UWP/MAUI) → IR único. |
-| `:modules:frontend-html` | Frontend HTML/CSS propio (parser + cascada, sin JS) → IR único. Denominador CSS probe-verificado: 283 soportadas / 0 parciales / 0 no soportadas de 283 propiedades; cobertura UNPROVEN. |
+| `:modules:frontend-html` | Frontend HTML/CSS propio (parser + cascada, sin JS) → IR único. Denominador CSS interpretado probe-verificado: 283/283 propiedades. Denominador CSS **pintado** (probe sobre display-list): 162 pintan / 56 parciales / 65 solo declaradas de 283; cobertura UNPROVEN. `border-image` pinta el nine-slice (slice/width/outset/repeat/fill) solo con fuentes gradiente; una fuente `url()` nunca se descarga, no pinta nada y aun así reemplaza el border normal, como en CSS. `animation`/`@keyframes` se muestrean en el renderer y la app anima con reloj. `@container`/`@media` de tamaño se evalúan en la cascada (contenedor ancestro / viewport, tamaño calculado por el convertidor, no medido en layout); features desconocidas avisan y nunca aplican. |
 | `:modules:frontend-qml` | Frontend QML/Qt Quick acotado (parser propio, sin JS) → IR único. |
 | `:modules:engine` | Engine de preview → `frontend-xml`, `frontend-compose`. |
 | `:modules:platform` | Parser incremental, quickfix, extensiones, completion, índice. |
@@ -139,6 +139,48 @@ renombrarlas: cada suite vive en el módulo dueño del código bajo test
 `extra["mainRunners"]` (ver el convention plugin
 `anything.kotlin-library`) y `:core:test` depende del `test` de cada
 módulo con tests.
+
+## CSS: interpretado no es pintado
+
+El frontend HTML/CSS interpreta las 283 propiedades del denominador
+(`CssDenominator`, probe-verificado contra el IR), pero interpretar
+no es pintar: una prop tipada que nadie lee no cambia ningún píxel.
+`CssPaintDenominator` clasifica las mismas 283 por lo que pasa en el
+display-list que consume la app, también probe-verificado (cada
+propiedad se aplica en una escena donde CSS dice que debe cambiar la
+pintura —ítem flex, scrollport, tabla, multicol— y se compara el
+display-list renderizado):
+
+| Denominador | Pintan | Parciales | Solo declaradas |
+|---|---|---|---|
+| CSS (283 propiedades) | **162** | **56** | **65** |
+
+- **Pintan**: el valor representativo pinta como manda CSS (bordes
+  por lado y estilo, outline con offset, sombras, decoración de
+  texto, fondos en capas, flex/grid, multicol con regla, etc.).
+- **Parciales**: pintan con un límite declarado por propiedad
+  (`partialReasons`): capas `url()` nunca se descargan, blur de
+  sombras por capas, `font-family` solo genéricas, `text-align:
+  justify` sin estirar espacios, `filter` solo
+  opacity/drop-shadow/containing-block, tres blend modes que la app
+  compone sin blend, etc.
+- **Parciales de movimiento/contención**: `animation`/`@keyframes`
+  muestrean en el renderer (la app mueve con reloj) para el subconjunto
+  animable, `border-image` pinta el nine-slice con fuentes gradiente y
+  `@container` evalúa contra el tamaño calculado por el convertidor.
+- **Solo declaradas**: cambian el IR pero no la pintura
+  (`declaredOnlyReasons`): transiciones (sampler puro sin evento que
+  las dispare en un preview estático), float/clear, SVG presentation,
+  interacción (cursor/pointer-events/user-select/resize los consume
+  la capa de interacción de la app), scroll-snap/margin/padding (API
+  de snap), widows/orphans, etc.
+
+La auditoría visual vive en los tests de `frontend-html`
+(`paintaudit/`: rasterizador AWT de la display-list, escenas por
+familia CSS y generador de contact sheets); CI aserta estructura y
+píxeles muestreados, nunca PNG byte a byte. Cobertura sigue
+**UNPROVEN** hasta que exista evidencia de oráculo: estos conteos
+dicen qué pinta, no con qué fidelidad contra un navegador.
 
 ## Cobertura medida (siguiente nivel)
 

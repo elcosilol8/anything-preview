@@ -122,6 +122,8 @@ public object MulticolLayout : LayoutStrategy {
             get() = if (inlineGroup) 0.0 else measured.node.marginInsets.horizontal
         val marginVertical: Double
             get() = if (inlineGroup) 0.0 else measured.node.marginInsets.vertical
+        val breakBefore: Boolean get() = forcedBreak(measured.node.propEnum("breakBefore"))
+        val breakAfter: Boolean get() = forcedBreak(measured.node.propEnum("breakAfter"))
         val occupiedWidth: Double get() = measured.size.width + marginHorizontal
         val occupiedHeight: Double get() = measured.size.height + marginVertical
 
@@ -353,7 +355,13 @@ public object MulticolLayout : LayoutStrategy {
         placed: MutableList<PlacedChild>,
     ): Double {
         if (run.isEmpty()) return 0.0
-        val columns = balance(run.map { it.occupiedHeight }, geometry.columns)
+        // Forced breaks (`break-before`/`break-after`: column/page/…)
+        // start a new column at the marked item; balancing then
+        // minimizes the tallest column subject to those breaks.
+        val forced = run.indices.filter { index ->
+            index > 0 && (run[index].breakBefore || run[index - 1].breakAfter)
+        }.toSet()
+        val columns = balance(run.map { it.occupiedHeight }, geometry.columns, forced)
         val rtl = node.propEnum("direction") == "rtl"
         var height = 0.0
         for ((columnIndex, column) in columns.withIndex()) {
@@ -377,19 +385,21 @@ public object MulticolLayout : LayoutStrategy {
      * are atomic — nothing splits across columns — which is what makes
      * `break-inside: avoid` hold by construction.
      */
-    private fun balance(heights: List<Double>, columns: Int): List<List<Int>> {
+    private fun balance(heights: List<Double>, columns: Int, forced: Set<Int> = emptySet()): List<List<Int>> {
         if (columns <= 1 || heights.size <= 1) return listOf(heights.indices.toList())
         var low = max(heights.max(), heights.sum() / columns)
         var high = heights.sum()
         repeat(BALANCE_STEPS) {
             val mid = (low + high) / 2
-            if (columnsNeeded(heights, mid) <= columns) high = mid else low = mid
+            if (columnsNeeded(heights, mid, forced) <= columns) high = mid else low = mid
         }
         val result = mutableListOf<MutableList<Int>>()
         var current = mutableListOf<Int>()
         var currentHeight = 0.0
         for ((index, height) in heights.withIndex()) {
-            if (current.isNotEmpty() && currentHeight + height > high + EPSILON) {
+            if (current.isNotEmpty() &&
+                (index in forced || currentHeight + height > high + EPSILON)
+            ) {
                 result += current
                 current = mutableListOf()
                 currentHeight = 0.0
@@ -402,11 +412,13 @@ public object MulticolLayout : LayoutStrategy {
     }
 
     /** Columns a greedy fill at [columnHeight] needs for [heights]. */
-    private fun columnsNeeded(heights: List<Double>, columnHeight: Double): Int {
+    private fun columnsNeeded(heights: List<Double>, columnHeight: Double, forced: Set<Int> = emptySet()): Int {
         var columns = 1
         var currentHeight = 0.0
-        for (height in heights) {
-            if (currentHeight > 0.0 && currentHeight + height > columnHeight + EPSILON) {
+        for ((index, height) in heights.withIndex()) {
+            if (currentHeight > 0.0 &&
+                (index in forced || currentHeight + height > columnHeight + EPSILON)
+            ) {
                 columns++
                 currentHeight = 0.0
             }
@@ -414,6 +426,20 @@ public object MulticolLayout : LayoutStrategy {
         }
         return columns
     }
+
+    /** True for `break-before`/`break-after` values forcing a column break. */
+    private fun forcedBreak(value: String?): Boolean = value in FORCED_BREAKS
+
+    private val FORCED_BREAKS: Set<String> = setOf(
+        "column",
+        "page",
+        "always",
+        "left",
+        "right",
+        "recto",
+        "verso",
+        "region",
+    )
 
     private const val BALANCE_STEPS: Int = 60
     private const val EPSILON: Double = 0.000001

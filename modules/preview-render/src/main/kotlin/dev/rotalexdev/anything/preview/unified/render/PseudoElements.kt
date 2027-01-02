@@ -37,9 +37,11 @@ import kotlin.math.roundToInt
  *   decoration color and span line height is a paragraph property
  *   surfaces do not take per range.
  * - The marker box is reserved in flow for both
- *   `list-style-position` values; with no UA list padding in the IR,
- *   an outside marker painted into the margin would fall off the
- *   item's edge instead of sitting in reserved space.
+ *   `list-style-position` values: inside reserves the marker's own
+ *   width, outside reserves a hanging indent of at least two em
+ *   with the marker at its start (with no UA list padding in the
+ *   IR, an outside marker painted into the margin would fall off
+ *   the item's edge instead of sitting in reserved space).
  */
 
 /** Which text segments a painter asks [styledText] to segment. */
@@ -151,7 +153,15 @@ internal fun DisplayListBuilder.styledText(
         null
     }
     if (letter == null && line == null && selection == null) {
-        text(text, bounds, paint, node.id)
+        val caps = node.smallCapsText(text, paint)
+        decoratedText(
+            node,
+            caps?.first ?: text,
+            bounds,
+            paint,
+            measurer,
+            caps?.second.orEmpty(),
+        )
         return
     }
     val letterRange = if (letter != null) firstLetterRange(text) else null
@@ -177,7 +187,16 @@ internal fun DisplayListBuilder.styledText(
             runs += it.toRun(before.length, before.length + letterText.length, paint)
         }
     }
-    text(painted, bounds, paint, node.id, runs.filter { !it.isEmptyStyle && it.endExclusive > it.start })
+    val caps = node.smallCapsText(painted, paint)
+    decoratedText(
+        node,
+        caps?.first ?: painted,
+        bounds,
+        paint,
+        measurer,
+        (caps?.second.orEmpty() + runs)
+            .filter { !it.isEmptyStyle && it.endExclusive > it.start },
+    )
 }
 
 /**
@@ -329,7 +348,16 @@ internal fun UiNode.markerReserve(measurer: TextMeasurer): Double {
     val paint = markerPaint(Argb.BLACK)
     val painted = transformSegment(marker, pseudoStyle("marker")?.textTransform)
     val width = measurer.measure(painted, paint, Double.POSITIVE_INFINITY).width
-    return width + markerGap(painted, paint)
+    val inline = width + markerGap(painted, paint)
+    // list-style-position: inside keeps the marker inline (content
+    // starts right after it); outside hangs the content at a fixed
+    // indent with the marker in the space before it. The indent is
+    // at least two em so short markers still hang.
+    return if (propEnum("listStylePosition") == "inside") {
+        inline
+    } else {
+        max(inline, paint.fontSize * 2)
+    }
 }
 
 /** Marker line height, for the node's height floor in layout. */
@@ -348,12 +376,12 @@ internal fun DisplayListBuilder.paintMarker(node: UiNode, bounds: Bounds, theme:
     val style = node.pseudoStyle("marker")
     val paint = node.markerPaint(theme.onSurface)
     val painted = transformSegment(marker, style?.textTransform)
-    val reserve = node.markerReserve(measurer)
     val padding = node.paddingInsets
+    val markerWidth = measurer.measure(painted, paint, Double.POSITIVE_INFINITY).width
     val markerBounds = Bounds(
         x = bounds.x + padding.left,
         y = bounds.y + padding.top,
-        width = max(0.0, reserve - markerGap(painted, paint)),
+        width = markerWidth,
         height = paint.effectiveLineHeight,
     )
     val runs = style?.let {

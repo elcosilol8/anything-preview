@@ -15,8 +15,10 @@ import dev.rotalexdev.anything.preview.unified.ir.PropValue
  * applies in declaration order, so a shorthand resets every component
  * and a later longhand wins its own.
  *
- * The renderer does not animate yet: these are interpreted IR a paint
- * surface can read, not a claim that transitions run. Limits: `<time>`
+ * The shared renderer exposes a pure transition sampler over these
+ * props (`transitionSpecs`/`sampleTransitions` in preview-render),
+ * but a static preview has no style-change event, so transitions do
+ * not run at paint. Limits: `<time>`
  * requires its `s`/`ms` unit (unitless zero is invalid, as in
  * browsers), and the `linear()` easing function degrades raw with the
  * invalid-value warning.

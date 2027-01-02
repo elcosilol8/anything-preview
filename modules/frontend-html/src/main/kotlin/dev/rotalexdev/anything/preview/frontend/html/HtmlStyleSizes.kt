@@ -20,15 +20,16 @@ internal fun HtmlConverter.applySizes(
     take: (String) -> String?,
     invalid: (String, String, String) -> Unit,
 ) {
-    for ((property, isWidth) in listOf(
+    // Declaration order decides between aliases (`inline-size` vs
+    // `width`, `min-inline-size` vs `min-width`): the cascade map
+    // keeps first-offer order, and the later alias wins, as in CSS.
+    val sizeProperties = mapOf(
         "inline-size" to true,
         "block-size" to false,
         "width" to true,
         "height" to false,
-    )) {
-        applyDeclaredSize(draft, property, isWidth, take, invalid)
-    }
-    for ((property, target) in listOf(
+    )
+    val constraintTargets = mapOf(
         "min-inline-size" to "min-width",
         "max-inline-size" to "max-width",
         "min-block-size" to "min-height",
@@ -37,8 +38,10 @@ internal fun HtmlConverter.applySizes(
         "max-width" to "max-width",
         "min-height" to "min-height",
         "max-height" to "max-height",
-    )) {
-        applySizeConstraint(draft, property, target, take, invalid)
+    )
+    for (property in declarations.keys) {
+        sizeProperties[property]?.let { applyDeclaredSize(draft, property, it, take, invalid) }
+        constraintTargets[property]?.let { applySizeConstraint(draft, property, it, take, invalid) }
     }
     applyAttrSizeFallbacks(draft, declarations)
 }

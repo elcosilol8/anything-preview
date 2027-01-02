@@ -1,7 +1,10 @@
 package dev.rotalexdev.anything.preview.frontend.html
 
+import dev.rotalexdev.anything.preview.unified.ir.DimUnit
+import dev.rotalexdev.anything.preview.unified.ir.NodeKinds
 import dev.rotalexdev.anything.preview.unified.ir.PropValue
 import dev.rotalexdev.anything.preview.unified.ir.Props
+import dev.rotalexdev.anything.preview.unified.ir.SizeSpec
 import dev.rotalexdev.anything.preview.unified.ir.UiNode
 
 /*
@@ -88,8 +91,13 @@ internal fun HtmlConverter.convertChildren(
     // shared renderer only shrinks declared items (Compose rows
     // overflow instead), so seed the initial value on flex items
     // that did not declare flex/flex-shrink themselves.
+    val tableSeeded = if (element.tag == "table") {
+        applyTablePaint(element, draft, children)
+    } else {
+        children
+    }
     val seeded = if (containerDisplay == "flex" || containerDisplay == "inline-flex") {
-        children.map { child ->
+        tableSeeded.map { child ->
             if ("flexShrink" in child.props) {
                 child
             } else {
@@ -97,7 +105,7 @@ internal fun HtmlConverter.convertChildren(
             }
         }
     } else {
-        children
+        tableSeeded
     }
     // CSS `order` reorders flex/grid items visually (stable, default
     // 0; anonymous text items included). The shared renderer has no
@@ -273,3 +281,97 @@ private fun listTypeHint(element: HtmlElement): String? = when (element.attrValu
  * (no id/class/style/handler/link) flattens to one `text` prop; anything
  * richer keeps real child nodes so actions and styling survive.
  */
+
+/**
+ * Table paint semantics the typed props alone do not carry, applied
+ * once the rows/cells exist:
+ * - `border-spacing` (separate model) seeds the grid/row gaps, so
+ *   cells really separate; `border-collapse: collapse` suppresses
+ *   the spacing, as CSS does.
+ * - `caption-side: bottom`/`block-end` moves the caption after the
+ *   rows; the caption is the table's first element child converted
+ *   to a text node.
+ * - `empty-cells: hide` strips background and border from cells
+ *   with no content.
+ * - `table-layout: fixed` gives undeclared cells equal fraction
+ *   widths (the fixed algorithm's first-row distribution, simplified
+ *   to equal columns when no cell declares a width).
+ */
+private fun applyTablePaint(element: HtmlElement, draft: NodeDraft, children: List<UiNode>): List<UiNode> {
+    val collapse = (draft.props["borderCollapse"] as? PropValue.EnumVal)?.name == "Collapse"
+    val spacingH = (draft.props["borderSpacingHorizontal"] as? PropValue.Dim)?.value
+    val spacingV = (draft.props["borderSpacingVertical"] as? PropValue.Dim)?.value
+    if (!collapse && spacingH != null && spacingV != null) {
+        draft.props.putIfAbsent("columnGap", PropValue.Dim(spacingH, DimUnit.DP))
+        draft.props.putIfAbsent("rowGap", PropValue.Dim(spacingV, DimUnit.DP))
+        draft.props.putIfAbsent("gap", PropValue.Dim(spacingV, DimUnit.DP))
+    }
+    // A table is a Grid of Row children: one column, rows stacked.
+    // Without this the grid's near-square default puts rows side by
+    // side. Author grid-template-columns on a table is not CSS and
+    // loses to the table model.
+    draft.props["gridTemplateColumns"] = PropValue.Str("1fr")
+    val hideEmpty = (draft.props["emptyCells"] as? PropValue.EnumVal)?.name == "Hide"
+    val rows = children.filter { it.kind == NodeKinds.Row }
+    val columnCount = rows.maxOfOrNull { it.children.size } ?: 0
+    val fixedLayout = (draft.props["tableLayout"] as? PropValue.EnumVal)?.name == "Fixed"
+    // Auto layout approximates content-sized columns by the longest
+    // cell text per column; fixed layout shares equally.
+    val columnWeights = (0 until columnCount).map { column ->
+        if (fixedLayout) {
+            1.0
+        } else {
+            rows.maxOfOrNull { row ->
+                row.children.getOrNull(column)?.let { cellTextLength(it) } ?: 0.0
+            }?.coerceAtLeast(1.0) ?: 1.0
+        }
+    }
+    val totalWeight = columnWeights.sum().coerceAtLeast(1.0)
+    var result = children.map { child ->
+        if (child.kind != NodeKinds.Row) return@map child
+        var row = child
+        if (!collapse && spacingH != null && "gap" !in row.props) {
+            row = row.copy(props = row.props + ("gap" to PropValue.Dim(spacingH, DimUnit.DP)))
+        }
+        row.copy(
+            children = row.children.mapIndexed { column, cell ->
+                var painted = cell
+                if (hideEmpty &&
+                    cell.children.isEmpty() &&
+                    cell.props.string("text").isNullOrEmpty()
+                ) {
+                    painted = painted.copy(
+                        style = painted.style.copy(background = null, border = null),
+                        props = painted.props -
+                            "backgroundImage" - "borderTopWidth" - "borderRightWidth" -
+                            "borderBottomWidth" - "borderLeftWidth",
+                    )
+                }
+                // Cells share the row width equally unless a width is
+                // declared: exact for table-layout: fixed, an
+                // approximation for auto (content-sized columns are
+                // not measured here), declared in the paint audit.
+                if (columnCount > 0 && painted.style.width == null) {
+                    painted = painted.copy(
+                        style = painted.style.copy(
+                            width = SizeSpec.Fraction(columnWeights[column] / totalWeight),
+                        ),
+                    )
+                }
+                painted
+            },
+        )
+    }
+    val captionSide = (draft.props["captionSide"] as? PropValue.EnumVal)?.name
+    if (captionSide in setOf("Bottom", "BlockEnd") &&
+        element.elementChildren.firstOrNull()?.tag == "caption" &&
+        result.firstOrNull()?.kind == NodeKinds.Text
+    ) {
+        result = result.drop(1) + result.first()
+    }
+    return result
+}
+
+/** Total text length under [node] (cell content weight for auto table layout). */
+private fun cellTextLength(node: UiNode): Double = (node.props.string("text")?.length?.toDouble() ?: 0.0) +
+    node.children.sumOf { cellTextLength(it) }

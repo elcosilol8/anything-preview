@@ -9,23 +9,30 @@ internal fun HtmlConverter.applyBackground(
     take: (String) -> String?,
     invalid: (String, String, String) -> Unit,
 ) {
-    take("background-color")?.let { value ->
-        val color = parseCssColor(value)
-        if (color == null) invalid("background-color", value, "a color") else draft.background = color
-    }
-    val background = take("background") ?: return
-    if ("background-color" in declarations) return
-    val colorToken = splitValueTokens(background).firstOrNull { parseCssColor(it) != null }
-    when {
-        background.trim().lowercase() == "none" -> Unit
-        colorToken != null -> draft.background = parseCssColor(colorToken)
-        else -> {
-            draft.cssRaw["background"] = background
-            sink.warning(
-                code = "html.css-background-unsupported",
-                message = "background '$background' is not a plain color; kept raw, not painted",
-                span = draft.element.span,
-            )
+    // Declaration order decides between the shorthand and
+    // background-color; the shorthand resets the color (transparent
+    // when its final layer declares none), as in CSS.
+    for (property in declarations.keys) {
+        when (property) {
+            "background-color" -> take(property)?.let { value ->
+                val color = parseCssColor(value)
+                if (color == null) {
+                    invalid("background-color", value, "a color")
+                } else {
+                    draft.background = color
+                }
+            }
+            "background" -> take(property)?.let { background ->
+                draft.background = null
+                if (!applyBackgroundShorthand(draft, background, invalid)) {
+                    draft.cssRaw["background"] = background
+                    sink.warning(
+                        code = "html.css-background-unsupported",
+                        message = "background '$background' is not a readable layer list; kept raw, not painted",
+                        span = draft.element.span,
+                    )
+                }
+            }
         }
     }
 }

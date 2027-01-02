@@ -251,10 +251,10 @@ internal fun DisplayListBuilder.paintChildrenWithScroll(
         val clipChildren = placed.children.isNotEmpty() && (node.propBool("clip") == true || roundedClip)
         if (clipChildren) {
             clip(bounds, cornerRadius = corner, nodeId = node.id) {
-                for (child in placed.children) paintChild(child)
+                for (child in placed.stackingChildren()) paintChild(child)
             }
         } else {
-            for (child in placed.children) paintChild(child)
+            for (child in placed.stackingChildren()) paintChild(child)
         }
         return
     }
@@ -296,7 +296,7 @@ private fun DisplayListBuilder.paintScrolledChildren(
     paintChild: DisplayListBuilder.(PlacedNode) -> Unit,
 ) {
     fun DisplayListBuilder.paintEach() {
-        for (child in placed.children) {
+        for (child in placed.stackingChildren()) {
             val shift = stickyShift(placed, child, scroll, density, fontScale)
             if (shift == Point.ZERO) {
                 paintChild(child)
@@ -628,4 +628,29 @@ public fun PlacedNode.snapOffset(
             if (abs(nearest - clamped) <= threshold) nearest else clamped
         }
     }
+}
+
+/**
+ * Children in CSS painting order within this stacking context:
+ * positioned children with negative `z-index` first (ascending),
+ * then non-positioned children in document order, then positioned
+ * children with `z-index: auto`/0 in document order, then positive
+ * `z-index` ascending. Flex/grid items honor `z-index` even when
+ * static, as CSS says; other static children ignore it. Cross-
+ * subtree stacking (a child's z-index escaping its parent) is not
+ * modeled — each parent orders only its own children.
+ */
+internal fun PlacedNode.stackingChildren(): List<PlacedNode> {
+    fun group(child: PlacedNode): Int {
+        val z = child.node.propDp("zIndex")
+        val positioned = child.node.positionKeyword() != "static" ||
+            node.propEnum("display") in setOf("flex", "grid", "inlineflex", "inlinegrid")
+        return when {
+            !positioned || z == null -> if (positioned) 2 else 1
+            z < 0.0 -> 0
+            z > 0.0 -> 3
+            else -> 2
+        }
+    }
+    return children.sortedWith(compareBy({ group(it) }, { it.node.propDp("zIndex") ?: 0.0 }))
 }

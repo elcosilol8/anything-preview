@@ -72,6 +72,12 @@ internal class HtmlConverter(
 ) {
     private val cssParser: CssParser = CssParser(sink, budget)
     internal var rules: List<CssRule> = emptyList()
+
+    /** `@keyframes` rules by name; a later rule replaces an earlier one. */
+    internal var keyframes: Map<String, CssKeyframesRule> = emptyMap()
+
+    /** Keyframe properties already declared unsupported this evaluation. */
+    internal val warnedKeyframeProperties: MutableSet<String> = mutableSetOf()
     private var documentTitle: String? = null
     internal val actions: MutableList<HtmlActionInfo> = mutableListOf()
     internal val usedActionIds: MutableSet<String> = mutableSetOf()
@@ -83,7 +89,13 @@ internal class HtmlConverter(
     fun convert(roots: List<HtmlNode>): HtmlConversion {
         collectDocument(roots)
         val rootElement = selectRoot(roots)
-        var node = convertElement(rootElement, "0", emptyList(), InheritedStyle(), null, null, false, 0, false)
+        // The root's containing block is the viewport itself, so a
+        // root container's percentage/stretch size resolves against it.
+        val rootInherited = InheritedStyle(
+            containingWidthDp = viewport.widthDp,
+            containingHeightDp = viewport.heightDp,
+        )
+        var node = convertElement(rootElement, "0", emptyList(), rootInherited, null, null, false, 0, false)
         val extra = LinkedHashMap<String, PropValue>()
         documentTitle?.let { extra["documentTitle"] = PropValue.Str(it) }
         if (state.eventCounts.isNotEmpty()) {
@@ -100,14 +112,21 @@ internal class HtmlConverter(
     /** Collects `<style>` rules and the document title in document order. */
     private fun collectDocument(roots: List<HtmlNode>) {
         val collected = mutableListOf<CssRule>()
+        val collectedKeyframes = LinkedHashMap<String, CssKeyframesRule>()
         fun walk(node: HtmlNode) {
             if (node !is HtmlElement) return
             when (node.tag) {
-                "style" -> collected += cssParser.parseStylesheet(
-                    css = node.textContent(),
-                    span = node.span,
-                    orderStart = collected.size,
-                )
+                "style" -> {
+                    val sheet = cssParser.parseStylesheet(
+                        css = node.textContent(),
+                        span = node.span,
+                        // Orders may skip (dropped rules), so continue past
+                        // the highest order handed out, not past the count.
+                        orderStart = (collected.maxOfOrNull { it.order } ?: -1) + 1,
+                    )
+                    collected += sheet.rules
+                    for (rule in sheet.keyframes) collectedKeyframes[rule.name] = rule
+                }
                 "title" -> if (documentTitle == null) {
                     documentTitle = collapseWhitespace(node.textContent()).ifEmpty { null }
                 }
@@ -127,6 +146,7 @@ internal class HtmlConverter(
         }
         roots.forEach(::walk)
         rules = collected
+        keyframes = collectedKeyframes
     }
 
     private fun warnExternalStylesheet(element: HtmlElement) {
@@ -180,8 +200,13 @@ internal class HtmlConverter(
             inheritedCustomProperties = inherited.customProperties,
             sink = sink,
             span = element.span,
+            queryContext = CssQueryContext(viewport, inherited.containers),
         )
-        val childInherited = applyCss(draft, declarations, seeded)
+        val appliedInherited = applyCss(draft, declarations, seeded)
+        // Children (and this element's generated boxes) query against
+        // this element when it establishes a container; its computed
+        // content size is their containing block.
+        val childInherited = appliedInherited.withContainerContext(draft, inherited)
         // Block flow and flex-column both stretch block-level children on
         // the cross axis unless align-items says otherwise; inline-level
         // children opt out through alignSelf in seedDefaults.

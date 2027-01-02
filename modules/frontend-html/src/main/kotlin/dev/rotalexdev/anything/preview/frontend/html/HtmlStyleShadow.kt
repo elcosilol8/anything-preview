@@ -29,11 +29,11 @@ internal data class CssShadow(
 
 /**
  * `box-shadow` / `text-shadow` as a list of typed shadow maps
- * (`none` as an enum). A non-inset box shadow also feeds
- * `Style.elevation` — the renderer's one simple shadow command — from
- * its blur radius (or its larger offset when unblurred); that paint is
- * an approximation, the typed map stays exact. Text shadows have no
- * renderer command and stay declared.
+ * (`none` as an enum). The renderer paints both from the typed maps
+ * (offset/spread/color/inset exact, blur layered); a non-inset box
+ * shadow also feeds `Style.elevation` for surfaces that only read
+ * elevation, and the renderer suppresses that approximation when
+ * the typed declaration is present so the shadow never doubles.
  */
 internal fun HtmlConverter.applyShadows(
     draft: NodeDraft,

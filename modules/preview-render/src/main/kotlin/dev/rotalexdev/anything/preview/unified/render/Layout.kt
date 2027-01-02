@@ -711,6 +711,11 @@ public class LayoutEngine(
      * strategy hands them their own.
      */
     private fun measureNode(node: UiNode, constraints: Constraints, subgrid: SubgridContext? = null): MeasuredNode {
+        // `display: none` (and the visible=false marker) generates no
+        // box: zero size, no children measured. Parent strategies may
+        // still add the node's margins around the zero box — declared
+        // limit, margins of a removed box are not collapsed here.
+        if (node.isLayoutRemoved()) return MeasuredNode(node, Size.ZERO, emptyList())
         val padding = node.paddingInsets
         val specified = applySizeSpec(node, constraints)
         // A list marker reserves its box at the content inline start

@@ -192,6 +192,10 @@ public class StudioController(private val studio: PreviewStudio = PreviewStudio(
         log(LogLevel.Info, frontend, "Hit IR: ${region.kindId}$id (cursor=${region.cursor})")
     }
 
+    /** One animation frame of [outcome] at [timeMs]; see RenderAnimationClock.kt. */
+    public fun renderIrAt(outcome: IrOutcome.Success, timeMs: Double): IrOutcome.Success =
+        studio.renderIrAt(outcome, timeMs, darkTheme)
+
     /** Drag/`user-select: all` selection on the IR canvas, already copied. */
     public fun onIrTextSelected(text: String) {
         log(LogLevel.Info, frontend, "Texto seleccionado y copiado: «${text.take(60)}»")
