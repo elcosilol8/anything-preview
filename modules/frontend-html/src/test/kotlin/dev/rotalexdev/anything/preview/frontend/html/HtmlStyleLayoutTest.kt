@@ -274,19 +274,13 @@ class HtmlStyleLayoutTest {
         assertEquals("pre", pre.props.string("whiteSpace"))
         assertEquals("  a  b\n c", pre.props.string("text"))
 
-        val preWrap = rootOf(
-            """<p style="white-space: pre-wrap">a  b\n  c</p>""",
-        )
+        val preWrap = rootOf("<p style=\"white-space: pre-wrap\">a  b\n  c</p>")
         assertEquals("a  b\n  c", preWrap.props.string("text"))
 
-        val preLine = rootOf(
-            """<p style="white-space: pre-line">a   b\n   c   d</p>""",
-        )
+        val preLine = rootOf("<p style=\"white-space: pre-line\">a   b\n   c   d</p>")
         assertEquals("a b\nc d", preLine.props.string("text"))
 
-        val tabbed = rootOf(
-            """<p style="white-space: pre; tab-size: 4">a\tb</p>""",
-        )
+        val tabbed = rootOf("<p style=\"white-space: pre; tab-size: 4\">a\tb</p>")
         assertEquals("a   b", tabbed.props.string("text"))
         assertEquals(4.0, tabbed.props.double("tabSize"))
     }

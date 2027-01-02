@@ -1,8 +1,8 @@
 package dev.rotalexdev.anything.preview.unified.render
 
-import kotlin.test.Test
-import kotlin.test.assertEquals
-import kotlin.test.assertTrue
+import org.junit.jupiter.api.Assertions.assertEquals
+import org.junit.jupiter.api.Assertions.assertTrue
+import org.junit.jupiter.api.Test
 
 class WhiteSpaceMeasurerTest {
     private val measurer = DeterministicTextMeasurer()

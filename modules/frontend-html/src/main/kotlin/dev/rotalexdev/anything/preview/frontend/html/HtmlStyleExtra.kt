@@ -186,7 +186,7 @@ internal fun HtmlConverter.applyTextDecoration(
     take("text-decoration-style")?.let { value ->
         val keyword = value.trim().lowercase()
         if (keyword in setOf("solid", "double", "dotted", "dashed", "wavy")) {
-            draft.props["textDecorationStyle"] = PropValue.Str(keyword)
+            draft.props["textDecorationStyle"] = PropValue.EnumVal("TextDecorationStyle", keyword.replaceFirstChar { it.uppercaseChar() })
         } else {
             invalid("text-decoration-style", value, "solid, double, dotted, dashed or wavy")
         }
@@ -226,7 +226,7 @@ internal fun applyListAndControl(
     take("list-style-position")?.let { value ->
         val keyword = value.trim().lowercase()
         if (keyword == "inside" || keyword == "outside") {
-            draft.props["listStylePosition"] = PropValue.Str(keyword)
+            draft.props["listStylePosition"] = PropValue.EnumVal("ListStylePosition", keyword.replaceFirstChar { it.uppercaseChar() })
         } else {
             invalid("list-style-position", value, "inside or outside")
         }
@@ -242,7 +242,7 @@ internal fun applyListAndControl(
         val keywords = setOf("left", "right", "top", "bottom", "center")
         val valid = tokens.size in 1..2 && tokens.all { it in keywords || it.endsWith("%") }
         if (valid) {
-            draft.props["objectPosition"] = PropValue.Str(tokens.joinToString(" "))
+            draft.props["objectPosition"] = PropValue.EnumVal("ObjectPosition", tokens.joinToString("") { it.replaceFirstChar { c -> c.uppercaseChar() } })
         } else {
             invalid("object-position", value, "position keywords or percentages")
         }
@@ -258,7 +258,7 @@ internal fun applyGridAutoFlow(
     take("grid-auto-flow")?.let { value ->
         val tokens = value.trim().lowercase().split(Regex("\\s+"))
         if (tokens.all { it in setOf("row", "column", "dense") } && tokens.isNotEmpty()) {
-            draft.props["gridAutoFlow"] = PropValue.Str(tokens.joinToString(" "))
+            draft.props["gridAutoFlow"] = PropValue.EnumVal("GridAutoFlow", tokens.joinToString("") { it.replaceFirstChar { c -> c.uppercaseChar() } })
         } else {
             invalid("grid-auto-flow", value, "row, column and/or dense")
         }
