@@ -63,6 +63,9 @@ internal fun splitValueTokens(value: String): List<String> {
     return tokens
 }
 
+/** `dense` → `Dense`, for typed enum prop names. */
+internal fun enumName(keyword: String): String = keyword.replaceFirstChar { it.uppercaseChar() }
+
 /** Collapses whitespace runs (HTML text rendering) and trims; NBSP is preserved. */
 internal fun collapseWhitespace(text: String): String = text.replace(WHITESPACE_RUN, " ").trim()
 

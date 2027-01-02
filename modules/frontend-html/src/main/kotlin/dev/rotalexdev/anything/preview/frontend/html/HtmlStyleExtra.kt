@@ -284,6 +284,3 @@ internal fun applyGridAutoFlow(
         }
     }
 }
-
-/** `dense` → `Dense`, for typed enum prop names. */
-internal fun enumName(keyword: String): String = keyword.replaceFirstChar { it.uppercaseChar() }
