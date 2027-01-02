@@ -240,9 +240,8 @@ internal fun applyListAndControl(
     take("object-position")?.let { value ->
         val tokens = splitValueTokens(value.trim().lowercase())
         val keywords = setOf("left", "right", "top", "bottom", "center")
-        if (tokens.isNotEmpty() && tokens.size <= 2 &&
-            tokens.all { it in keywords || it.endsWith("%") }
-        ) {
+        val valid = tokens.size in 1..2 && tokens.all { it in keywords || it.endsWith("%") }
+        if (valid) {
             draft.props["objectPosition"] = PropValue.Str(tokens.joinToString(" "))
         } else {
             invalid("object-position", value, "position keywords or percentages")

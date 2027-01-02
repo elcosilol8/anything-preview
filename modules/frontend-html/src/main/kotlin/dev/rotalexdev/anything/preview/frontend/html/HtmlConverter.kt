@@ -453,25 +453,7 @@ internal class HtmlConverter(
         spaceAfter: Boolean = false,
         standaloneSpace: Boolean = false,
     ): UiNode? {
-        val mode = inherited.whiteSpace
-        val spaced = when {
-            preservesWhitespace(mode) || mode == "pre-line" -> {
-                val processed = applyWhiteSpace(text.text, mode, inherited.tabSize ?: 8)
-                if (processed.isEmpty()) return null
-                processed
-            }
-            else -> {
-                val collapsed = collapseWhitespace(text.text)
-                when {
-                    collapsed.isEmpty() -> if (standaloneSpace) " " else return null
-                    else -> buildString {
-                        if (spaceBefore && text.text.first().isWhitespace()) append(' ')
-                        append(collapsed)
-                        if (spaceAfter && text.text.last().isWhitespace()) append(' ')
-                    }
-                }
-            }
-        }
+        val spaced = spacedText(text, inherited, spaceBefore, spaceAfter, standaloneSpace) ?: return null
         val props = LinkedHashMap<String, PropValue>()
         props["sourceKind"] = PropValue.Str("#text")
         props["inline"] = PropValue.Bool(true)
@@ -494,6 +476,27 @@ internal class HtmlConverter(
             props["lineHeight"] = PropValue.Num(multiplier * (inherited.fontSizeDp ?: BASE_FONT_DP))
         }
         return UiNode(kind = NodeKinds.Text, props = Props.of(props), span = text.span)
+    }
+
+    /** The run's text after white-space processing; null when it drops. */
+    private fun spacedText(
+        text: HtmlText,
+        inherited: InheritedStyle,
+        spaceBefore: Boolean,
+        spaceAfter: Boolean,
+        standaloneSpace: Boolean,
+    ): String? {
+        val mode = inherited.whiteSpace
+        if (preservesWhitespace(mode) || mode == "pre-line") {
+            return applyWhiteSpace(text.text, mode, inherited.tabSize ?: 8).ifEmpty { null }
+        }
+        val collapsed = collapseWhitespace(text.text)
+        if (collapsed.isEmpty()) return if (standaloneSpace) " " else null
+        return buildString {
+            if (spaceBefore && text.text.first().isWhitespace()) append(' ')
+            append(collapsed)
+            if (spaceAfter && text.text.last().isWhitespace()) append(' ')
+        }
     }
 
     private fun applySelectValue(draft: NodeDraft, children: List<UiNode>) {
