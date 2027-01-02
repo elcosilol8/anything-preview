@@ -559,60 +559,60 @@ private class DisplayListPainter(
         }
     }
 
-    /**
-     * CSS blend mode as the Compose [BlendMode] with the same formula.
-     * Declared limits: `plus-lighter` is Compose `Plus` (the same
-     * saturating addition), and `plus-darker`, `hard-light` and
-     * `soft-light` have no Compose [BlendMode] equivalent, so they
-     * composite as [BlendMode.SrcOver] — visible
-     * and unblended rather than approximated by a different formula.
-     */
-    private fun PaintBlendMode.toComposeBlendMode(): BlendMode = when (this) {
-        PaintBlendMode.Normal -> BlendMode.SrcOver
-        PaintBlendMode.Multiply -> BlendMode.Multiply
-        PaintBlendMode.Screen -> BlendMode.Screen
-        PaintBlendMode.Overlay -> BlendMode.Overlay
-        PaintBlendMode.Darken -> BlendMode.Darken
-        PaintBlendMode.Lighten -> BlendMode.Lighten
-        PaintBlendMode.ColorDodge -> BlendMode.ColorDodge
-        PaintBlendMode.ColorBurn -> BlendMode.ColorBurn
-        PaintBlendMode.HardLight -> BlendMode.SrcOver
-        PaintBlendMode.SoftLight -> BlendMode.SrcOver
-        PaintBlendMode.Difference -> BlendMode.Difference
-        PaintBlendMode.Exclusion -> BlendMode.Exclusion
-        PaintBlendMode.Hue -> BlendMode.Hue
-        PaintBlendMode.Saturation -> BlendMode.Saturation
-        PaintBlendMode.Color -> BlendMode.Color
-        PaintBlendMode.Luminosity -> BlendMode.Luminosity
-        PaintBlendMode.PlusLighter -> BlendMode.Plus
-        PaintBlendMode.PlusDarker -> BlendMode.SrcOver
-    }
-
     private fun Double.px(): Float = (this * pxPerDp).toFloat()
-
-    private fun Argb.toColor(): Color = Color(packed)
 
     private fun PaintStroke.toDrawStroke(): Stroke = Stroke(
         width = width.px().coerceAtLeast(0f),
         cap = cap.toStrokeCap(),
         join = join.toStrokeJoin(),
     )
+}
 
-    private fun PaintStrokeCap.toStrokeCap(): StrokeCap = when (this) {
-        PaintStrokeCap.Butt -> StrokeCap.Butt
-        PaintStrokeCap.Round -> StrokeCap.Round
-        PaintStrokeCap.Square -> StrokeCap.Square
-    }
+/**
+ * CSS blend mode as the Compose [BlendMode] with the same formula.
+ * Declared limits: `plus-lighter` is Compose `Plus` (the same
+ * saturating addition), and `plus-darker`, `hard-light` and
+ * `soft-light` have no Compose [BlendMode] equivalent, so they
+ * composite as [BlendMode.SrcOver] — visible
+ * and unblended rather than approximated by a different formula.
+ */
+private fun PaintBlendMode.toComposeBlendMode(): BlendMode = when (this) {
+    PaintBlendMode.Normal -> BlendMode.SrcOver
+    PaintBlendMode.Multiply -> BlendMode.Multiply
+    PaintBlendMode.Screen -> BlendMode.Screen
+    PaintBlendMode.Overlay -> BlendMode.Overlay
+    PaintBlendMode.Darken -> BlendMode.Darken
+    PaintBlendMode.Lighten -> BlendMode.Lighten
+    PaintBlendMode.ColorDodge -> BlendMode.ColorDodge
+    PaintBlendMode.ColorBurn -> BlendMode.ColorBurn
+    PaintBlendMode.HardLight -> BlendMode.SrcOver
+    PaintBlendMode.SoftLight -> BlendMode.SrcOver
+    PaintBlendMode.Difference -> BlendMode.Difference
+    PaintBlendMode.Exclusion -> BlendMode.Exclusion
+    PaintBlendMode.Hue -> BlendMode.Hue
+    PaintBlendMode.Saturation -> BlendMode.Saturation
+    PaintBlendMode.Color -> BlendMode.Color
+    PaintBlendMode.Luminosity -> BlendMode.Luminosity
+    PaintBlendMode.PlusLighter -> BlendMode.Plus
+    PaintBlendMode.PlusDarker -> BlendMode.SrcOver
+}
 
-    private fun PaintStrokeJoin.toStrokeJoin(): StrokeJoin = when (this) {
-        PaintStrokeJoin.Miter -> StrokeJoin.Miter
-        PaintStrokeJoin.Round -> StrokeJoin.Round
-        PaintStrokeJoin.Bevel -> StrokeJoin.Bevel
-    }
+private fun Argb.toColor(): Color = Color(packed)
 
-    private fun PaintTextAlign.toTextAlign(): TextAlign = when (this) {
-        PaintTextAlign.Start -> TextAlign.Start
-        PaintTextAlign.Center -> TextAlign.Center
-        PaintTextAlign.End -> TextAlign.End
-    }
+private fun PaintStrokeCap.toStrokeCap(): StrokeCap = when (this) {
+    PaintStrokeCap.Butt -> StrokeCap.Butt
+    PaintStrokeCap.Round -> StrokeCap.Round
+    PaintStrokeCap.Square -> StrokeCap.Square
+}
+
+private fun PaintStrokeJoin.toStrokeJoin(): StrokeJoin = when (this) {
+    PaintStrokeJoin.Miter -> StrokeJoin.Miter
+    PaintStrokeJoin.Round -> StrokeJoin.Round
+    PaintStrokeJoin.Bevel -> StrokeJoin.Bevel
+}
+
+private fun PaintTextAlign.toTextAlign(): TextAlign = when (this) {
+    PaintTextAlign.Start -> TextAlign.Start
+    PaintTextAlign.Center -> TextAlign.Center
+    PaintTextAlign.End -> TextAlign.End
 }
