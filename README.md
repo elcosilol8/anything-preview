@@ -32,7 +32,7 @@ para la app; las versiones salen del mismo `gradle/libs.versions.toml`.
 | `:modules:frontend-xml` | Intérprete de layout XML Android. |
 | `:modules:frontend-compose` | Intérprete de Compose desde fuente. |
 | `:modules:frontend-xaml` | Frontend XAML (WPF/UWP/MAUI) → IR único. |
-| `:modules:frontend-html` | Frontend HTML/CSS propio (parser + cascada, sin JS) → IR único. Denominador CSS probe-verificado: 254 soportadas / 0 parciales / 29 no soportadas de 283 propiedades; cobertura UNPROVEN. |
+| `:modules:frontend-html` | Frontend HTML/CSS propio (parser + cascada, sin JS) → IR único. Denominador CSS probe-verificado: 283 soportadas / 0 parciales / 0 no soportadas de 283 propiedades; cobertura UNPROVEN. |
 | `:modules:frontend-qml` | Frontend QML/Qt Quick acotado (parser propio, sin JS) → IR único. |
 | `:modules:engine` | Engine de preview → `frontend-xml`, `frontend-compose`. |
 | `:modules:platform` | Parser incremental, quickfix, extensiones, completion, índice. |

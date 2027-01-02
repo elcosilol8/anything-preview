@@ -36,7 +36,9 @@ public data class CssPropertyProbe(public val name: String, public val group: St
  * `var()`), vendor-prefixed properties, at-rules and selectors (separate
  * axes, declared with their own warnings), and properties outside this
  * list — an unlisted property is not claimed either way, it degrades raw
- * with the same unsupported warning.
+ * with the same unsupported warning, except the few in
+ * [EXTRA_INTERPRETED_CSS_PROPERTIES] (`container-name`, `container`),
+ * which are interpreted but deliberately not counted here.
  *
  * This list is the *denominator definition*, not a support claim. The
  * classification is derived from the converter's own catalogs —
@@ -77,9 +79,12 @@ public data class CssPropertyProbe(public val name: String, public val group: St
  * consumes `isolation`/`mix-blend-mode`/`clip-path` at paint and
  * the multicol family at layout (balanced columns,
  * `column-span: all`, `break-inside` by construction;
- * `widows`/`orphans` declared only); `background-blend-mode`
- * (no background layers to blend) stays unconsumed.
-Counters and generated content are
+ * `widows`/`orphans` declared only). Background layers paint in the
+ * renderer: gradient layers with position/size/repeat/origin/clip/
+ * attachment and per-layer `background-blend-mode` in an isolated
+ * stack, `background-clip: text` masking to glyphs; `url()` layers
+ * are never fetched and paint nothing. Counters and generated
+ * content are
  * consumed here: `counter-reset`/`counter-set`/`counter-increment`
  * run in document order with CSS scoping, `content` (strings,
  * `counter()`/`counters()` in decimal/alpha/roman and related
@@ -89,14 +94,28 @@ Counters and generated content are
  * `text-decoration` shorthand land as typed props with real `li`
  * marker numbering (start/reversed/value/type hints). Limits:
  * `::marker`/`::first-letter`/`::first-line`/`::selection`/
- * `::placeholder` land as prefixed typed props (marker `content`
- * replaces the list marker; the renderer does not segment
- * first-letter/first-line or paint selection/placeholder yet),
+ * `::placeholder` land as prefixed typed props and the renderer
+ * paints them (marker chrome with a reserved layout box,
+ * first-letter/first-line text runs, selection and placeholder
+ * styling; segmentation covers the node's own text only),
  * other pseudo-elements drop with a warning, image `content`
  * stays raw, the
  * implicit `list-item` counter is not modelled, and a
  * `list-style-image` is declared but never fetched, so the text
- * marker remains the fallback. Coverage stays
+ * marker remains the fallback. The motion/containment batch is
+ * typed props the renderer does not consume yet: `transition` and
+ * `animation` expand to their longhands (millisecond times, easing
+ * maps with validated `cubic-bezier`/`steps`, iteration counts),
+ * `border-image` to source/slice/width/outset/repeat (source declared,
+ * never fetched), and `contain`/`content-visibility`/`container-type`/
+ * `text-justify`/`text-size-adjust`/`transform-style`/`perspective`/
+ * `backface-visibility` as enums, numbers or Dims — no animation,
+ * nine-slice paint, containment layout, container queries or 3D
+ * projection happens at paint, and `@keyframes` is not resolved.
+ * `all` is the exception: it resets the author declarations before
+ * it in cascade order (except `direction`/`unicode-bidi`/custom
+ * properties) and, except for `inherit`, the inherited text values;
+ * UA-seeded draft defaults such as link underline remain. Coverage stays
  * UNPROVEN until oracle evidence exists; a supported share is not a fidelity level.
  */
 public object CssDenominator {
@@ -531,4 +550,25 @@ internal val INTERPRETED_CSS_PROPERTIES: Set<String> = setOf(
     "image-rendering", "backdrop-filter", "mask-image", "column-rule",
     "break-before", "break-after", "fill", "stroke", "stroke-width",
     "stroke-dasharray", "stroke-linecap",
+    "all", "contain", "content-visibility", "container-type",
+    "border-image", "border-image-source", "border-image-slice",
+    "border-image-width", "border-image-outset", "border-image-repeat",
+    "text-justify", "text-size-adjust", "transform-style", "perspective",
+    "backface-visibility", "transition", "transition-property",
+    "transition-duration", "transition-timing-function", "transition-delay",
+    "animation", "animation-name", "animation-duration",
+    "animation-timing-function", "animation-delay",
+    "animation-iteration-count", "animation-direction",
+    "animation-fill-mode", "animation-play-state",
+)
+
+/**
+ * Properties the converter interprets that are deliberately outside
+ * the [CssDenominator] — interpreted so they do not degrade raw, but
+ * not counted in the denominator's supported share. Invalid values
+ * warn as `html.invalid-value`, like [INTERPRETED_CSS_PROPERTIES].
+ */
+internal val EXTRA_INTERPRETED_CSS_PROPERTIES: Set<String> = setOf(
+    "container-name",
+    "container",
 )

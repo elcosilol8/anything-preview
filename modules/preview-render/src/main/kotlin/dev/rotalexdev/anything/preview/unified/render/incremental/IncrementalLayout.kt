@@ -1,5 +1,6 @@
 package dev.rotalexdev.anything.preview.unified.render.incremental
 
+import dev.rotalexdev.anything.preview.unified.ir.Insets
 import dev.rotalexdev.anything.preview.unified.ir.SizeSpec
 import dev.rotalexdev.anything.preview.unified.ir.UiNode
 import dev.rotalexdev.anything.preview.unified.ir.Viewport
@@ -22,6 +23,8 @@ import dev.rotalexdev.anything.preview.unified.render.deflatedBy
 import dev.rotalexdev.anything.preview.unified.render.formsAbsoluteContainingBlock
 import dev.rotalexdev.anything.preview.unified.render.formsFixedContainingBlock
 import dev.rotalexdev.anything.preview.unified.render.isOutOfFlow
+import dev.rotalexdev.anything.preview.unified.render.markerLineHeight
+import dev.rotalexdev.anything.preview.unified.render.markerReserve
 import dev.rotalexdev.anything.preview.unified.render.paddingInsets
 import dev.rotalexdev.anything.preview.unified.render.relativeShift
 import dev.rotalexdev.anything.preview.unified.render.resolveOutOfFlow
@@ -181,13 +184,16 @@ public class IncrementalLayoutEngine(
     private fun measureUncached(node: UiNode, constraints: Constraints, subgrid: SubgridContext?): MeasuredNode {
         val padding = node.paddingInsets
         val specified = applySizeSpec(node, constraints)
+        // Same list-marker reserve as LayoutEngine.measureNode.
+        val markerReserve = node.markerReserve(textMeasurer)
         val contentConstraints = specified.deflate(padding)
+            .deflate(Insets(markerReserve, 0.0, 0.0, 0.0))
         val scope = EngineScope(subgrid.deflatedBy(padding))
         val content = registry.strategyFor(node).measure(node, contentConstraints, scope)
         val total = specified.constrain(
             Size(
-                width = content.size.width + padding.horizontal,
-                height = content.size.height + padding.vertical,
+                width = content.size.width + padding.horizontal + markerReserve,
+                height = maxOf(content.size.height, node.markerLineHeight()) + padding.vertical,
             ),
         )
         val children = content.children.map { child ->
@@ -202,7 +208,7 @@ public class IncrementalLayoutEngine(
             )
             PlacedChild(
                 offset = Point(
-                    child.offset.x + padding.left + shift.x,
+                    child.offset.x + padding.left + markerReserve + shift.x,
                     child.offset.y + padding.top + shift.y,
                 ),
                 measured = child.measured,

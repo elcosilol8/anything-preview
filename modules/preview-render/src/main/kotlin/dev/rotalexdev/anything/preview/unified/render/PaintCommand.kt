@@ -68,13 +68,28 @@ public sealed interface PaintCommand {
      * already include that indent, so the first line wraps narrower);
      * the deterministic [TextMeasurer] used at layout time implements the
      * same rules so measured and painted sizes agree.
+     *
+     * [runs] style character ranges of [text] over [paint] — CSS
+     * `::first-letter` / `::first-line` / `::selection` segments and
+     * friends. Runs paint in list order; for any one attribute the
+     * later run wins, attributes a run leaves null keep the base
+     * paint (or an earlier run). A surface that cannot style ranges
+     * paints [text] with [paint] alone and must declare that limit
+     * instead of pretending the segments were honored.
      */
     public data class Text(
         public val text: String,
         public val bounds: Bounds,
         public val paint: TextPaint = TextPaint(),
         override val nodeId: String? = null,
-    ) : PaintCommand
+        public val runs: List<TextRun> = emptyList(),
+    ) : PaintCommand {
+        init {
+            require(runs.all { it.start >= 0 && it.endExclusive <= text.length }) {
+                "run ranges must lie inside the text"
+            }
+        }
+    }
 
     /** An image reference fitted into [bounds]; decoding is the surface's job. */
     public data class Image(
@@ -90,6 +105,42 @@ public sealed interface PaintCommand {
             require(cornerRadius >= 0.0) { "cornerRadius must be >= 0" }
         }
     }
+
+    /**
+     * One background gradient tile: [gradient] resolved to dp geometry
+     * inside [bounds] (the tile; a repeating layer emits one command
+     * per tile, already clipped to the layer's painting area by the
+     * surrounding [Clip]). [blendMode] is the layer's CSS
+     * `background-blend-mode` against the background stack beneath it —
+     * the renderer wraps that stack in an isolated [Group] whenever a
+     * layer blends, so the blend never reaches the page backdrop. A
+     * surface paints this with its gradient brush primitive (Compose
+     * `Brush.linearGradient`/`radialGradient`/`sweepGradient`); a
+     * surface without one must declare that limit instead of painting
+     * a flat substitute color.
+     */
+    public data class Gradient(
+        public val bounds: Bounds,
+        public val gradient: GradientPaint,
+        public val blendMode: BlendMode = BlendMode.Normal,
+        override val nodeId: String? = null,
+    ) : PaintCommand
+
+    /**
+     * Paints [commands] keeping only where [mask] paints (destination-in
+     * compositing): CSS `background-clip: text`, where the background
+     * stack shows through the element's foreground text glyphs. The
+     * mask commands are the subtree's text commands with their color
+     * forced opaque — glyph coverage is the mask, so an author-declared
+     * transparent text color (the usual `background-clip: text` pairing)
+     * must not erase it. The text itself still paints afterwards in
+     * paint order with its declared color.
+     */
+    public data class Mask(
+        public val mask: List<PaintCommand>,
+        public val commands: List<PaintCommand>,
+        override val nodeId: String? = null,
+    ) : PaintCommand
 
     /**
      * Paints [commands] clipped to [shape], already resolved to dp
@@ -177,6 +228,68 @@ public enum class BlendMode {
 
 /** CSS `isolation`: [Isolate] forms an isolated group for descendant blending. */
 public enum class Isolation { Auto, Isolate }
+
+/** One gradient color stop: [position] is a fraction of the gradient line/radius/turn, 0.0–1.0. */
+public data class GradientStop(public val color: Argb, public val position: Double) {
+    init {
+        require(position.isFinite() && position in 0.0..1.0) {
+            "GradientStop position must be in 0.0..1.0, was $position"
+        }
+    }
+}
+
+/**
+ * A CSS gradient resolved to dp geometry for one background tile.
+ * [stops] are in non-decreasing [GradientStop.position] order (the CSS
+ * stop fixup already applied; equal positions are hard stops), at
+ * least two of them, so a surface can hand them to its brush primitive
+ * verbatim. Repeating gradients arrive pre-expanded into ordinary
+ * stops covering 0.0–1.0.
+ */
+public sealed interface GradientPaint {
+    public val stops: List<GradientStop>
+
+    /** CSS `linear-gradient`: the gradient line runs [start] → [end] through the tile center. */
+    public data class Linear(public val start: Point, public val end: Point, override val stops: List<GradientStop>) :
+        GradientPaint {
+        init {
+            require(stops.size >= 2) { "linear gradient needs at least 2 stops" }
+        }
+    }
+
+    /**
+     * CSS `radial-gradient`: an ellipse around [center] with radii
+     * [radiusX]/[radiusY] in dp (equal for `circle`); stop position
+     * 1.0 sits on the ellipse.
+     */
+    public data class Radial(
+        public val center: Point,
+        public val radiusX: Double,
+        public val radiusY: Double,
+        override val stops: List<GradientStop>,
+    ) : GradientPaint {
+        init {
+            require(radiusX >= 0.0 && radiusY >= 0.0) { "radial gradient radii must be >= 0" }
+            require(stops.size >= 2) { "radial gradient needs at least 2 stops" }
+        }
+    }
+
+    /**
+     * CSS `conic-gradient`: stops sweep clockwise around [center]
+     * starting at [startAngleDeg] (CSS angle: 0 points up, clockwise;
+     * stop position 1.0 is one full turn).
+     */
+    public data class Sweep(
+        public val center: Point,
+        public val startAngleDeg: Double,
+        override val stops: List<GradientStop>,
+    ) : GradientPaint {
+        init {
+            require(startAngleDeg.isFinite()) { "sweep gradient start angle must be finite" }
+            require(stops.size >= 2) { "sweep gradient needs at least 2 stops" }
+        }
+    }
+}
 
 /** One corner radius in dp; [y] differs from [x] only for elliptical corners (`round r / r`). */
 public data class ClipCornerRadius(public val x: Double, public val y: Double = x) {
@@ -361,6 +474,50 @@ public data class TextPaint(
 
 public enum class TextAlign { Start, Center, End }
 
+/**
+ * One styled character range inside a [PaintCommand.Text], UTF-16
+ * indexes `[start, endExclusive)` into its text. Every attribute is
+ * an override over the command's [TextPaint]: null keeps the base
+ * (or an earlier run's) value. [fontSize] and [letterSpacing] are
+ * sp-equivalent dp like [TextPaint]; [fontWeight] is the CSS numeric
+ * weight (100–900), so a surface with real weights need not collapse
+ * it to bold/normal; [background] paints behind the glyphs (CSS
+ * `::selection`); [fontFamily] is the declared family list as
+ * written — mapping generic families (`serif`, `monospace`, …) is
+ * the surface's job, an unmapped family falls back to its default.
+ */
+public data class TextRun(
+    public val start: Int,
+    public val endExclusive: Int,
+    public val color: Argb? = null,
+    public val background: Argb? = null,
+    public val fontSize: Double? = null,
+    public val fontWeight: Int? = null,
+    public val italic: Boolean? = null,
+    public val letterSpacing: Double? = null,
+    public val fontFamily: String? = null,
+    public val underline: Boolean = false,
+    public val strikethrough: Boolean = false,
+) {
+    init {
+        require(start >= 0 && endExclusive > start) { "run range must be non-empty and start >= 0" }
+        require(fontSize == null || fontSize > 0.0) { "run fontSize must be > 0" }
+        require(fontWeight == null || fontWeight in 1..1000) { "run fontWeight must be in 1..1000" }
+    }
+
+    /** True when this run overrides nothing (painters drop such runs). */
+    public val isEmptyStyle: Boolean
+        get() = color == null &&
+            background == null &&
+            fontSize == null &&
+            fontWeight == null &&
+            italic == null &&
+            letterSpacing == null &&
+            fontFamily == null &&
+            !underline &&
+            !strikethrough
+}
+
 /** CSS `white-space` modes, as far as wrapping/measurement care. */
 public enum class WhiteSpace { Normal, NoWrap, Pre, PreWrap, PreLine, BreakSpaces }
 
@@ -408,6 +565,10 @@ public class DisplayList(
                 is PaintCommand.Clip -> command.commands.forEach { visit(it) }
                 is PaintCommand.Transform -> command.commands.forEach { visit(it) }
                 is PaintCommand.Group -> command.commands.forEach { visit(it) }
+                is PaintCommand.Mask -> {
+                    command.commands.forEach { visit(it) }
+                    command.mask.forEach { visit(it) }
+                }
                 else -> Unit
             }
         }
@@ -499,8 +660,14 @@ public class DisplayListBuilder internal constructor() {
         add(PaintCommand.Line(from, to, stroke, nodeId))
     }
 
-    public fun text(text: String, bounds: Bounds, paint: TextPaint = TextPaint(), nodeId: String? = null) {
-        if (text.isNotEmpty()) add(PaintCommand.Text(text, bounds, paint, nodeId))
+    public fun text(
+        text: String,
+        bounds: Bounds,
+        paint: TextPaint = TextPaint(),
+        nodeId: String? = null,
+        runs: List<TextRun> = emptyList(),
+    ) {
+        if (text.isNotEmpty()) add(PaintCommand.Text(text, bounds, paint, nodeId, runs))
     }
 
     public fun image(
@@ -542,6 +709,28 @@ public class DisplayListBuilder internal constructor() {
     public fun clip(shape: ClipShape, nodeId: String? = null, block: DisplayListBuilder.() -> Unit) {
         val inner = DisplayListBuilder().apply(block).build()
         if (inner.isNotEmpty()) add(PaintCommand.Clip(shape, inner, nodeId))
+    }
+
+    /** One gradient tile; an empty tile paints nothing and is dropped. */
+    public fun gradient(
+        bounds: Bounds,
+        gradient: GradientPaint,
+        blendMode: BlendMode = BlendMode.Normal,
+        nodeId: String? = null,
+    ) {
+        if (bounds.width > 0.0 && bounds.height > 0.0) {
+            add(PaintCommand.Gradient(bounds, gradient, blendMode, nodeId))
+        }
+    }
+
+    /**
+     * [block]'s commands masked to where [mask] paints; dropped when
+     * either side is empty (nothing to show, or nothing to show it
+     * through).
+     */
+    public fun mask(mask: List<PaintCommand>, nodeId: String? = null, block: DisplayListBuilder.() -> Unit) {
+        val inner = DisplayListBuilder().apply(block).build()
+        if (inner.isNotEmpty() && mask.isNotEmpty()) add(PaintCommand.Mask(mask, inner, nodeId))
     }
 
     public fun transform(affine: Affine, nodeId: String? = null, block: DisplayListBuilder.() -> Unit) {

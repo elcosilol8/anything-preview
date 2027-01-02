@@ -2195,7 +2195,12 @@ public object LeafLayout : LayoutStrategy {
             scope.textMeasurer.measure(text, node.textPaint(Argb.BLACK), constraints.maxWidth)
         }
         return when (node.kind) {
-            NodeKinds.Text -> textSize()
+            // A larger ::first-letter/::first-line segment grows the
+            // first line box; wrapping itself stays at the base size
+            // (declared in PseudoElements.kt).
+            NodeKinds.Text -> textSize().let { size ->
+                Size(size.width, size.height + node.firstSegmentExtraHeight(node.textPaint(Argb.BLACK)))
+            }
             NodeKinds.Button -> paddedLabelSize(textSize(), minWidth = 58.0, minHeight = 40.0, padX = 48.0, padY = 16.0)
             NodeKinds.Chip -> paddedLabelSize(textSize(), minWidth = 48.0, minHeight = 32.0, padX = 24.0, padY = 12.0)
             NodeKinds.Tab -> paddedLabelSize(textSize(), minWidth = 72.0, minHeight = 48.0, padX = 32.0, padY = 0.0)

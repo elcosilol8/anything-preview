@@ -17,6 +17,7 @@ import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.RoundRect
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.BlendMode
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Paint
 import androidx.compose.ui.graphics.Path
@@ -28,16 +29,22 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.clipPath
 import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.graphics.drawscope.withTransform
+import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.TextMeasurer
 import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.drawText
+import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.style.TextIndent
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Constraints
+import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import dev.rotalexdev.anything.preview.unified.ir.Bounds
@@ -46,6 +53,8 @@ import dev.rotalexdev.anything.preview.unified.render.BlendMode as PaintBlendMod
 import dev.rotalexdev.anything.preview.unified.render.ClipShape
 import dev.rotalexdev.anything.preview.unified.render.CornerRadii
 import dev.rotalexdev.anything.preview.unified.render.DisplayList
+import dev.rotalexdev.anything.preview.unified.render.GradientPaint
+import dev.rotalexdev.anything.preview.unified.render.GradientStop
 import dev.rotalexdev.anything.preview.unified.render.ImageSource
 import dev.rotalexdev.anything.preview.unified.render.Isolation
 import dev.rotalexdev.anything.preview.unified.render.PaintCommand
@@ -53,6 +62,7 @@ import dev.rotalexdev.anything.preview.unified.render.Stroke as PaintStroke
 import dev.rotalexdev.anything.preview.unified.render.StrokeCap as PaintStrokeCap
 import dev.rotalexdev.anything.preview.unified.render.StrokeJoin as PaintStrokeJoin
 import dev.rotalexdev.anything.preview.unified.render.TextAlign as PaintTextAlign
+import dev.rotalexdev.anything.preview.unified.render.TextRun
 import kotlin.math.atan2
 import kotlin.math.hypot
 
@@ -71,7 +81,11 @@ import kotlin.math.hypot
  * action dispatch into the evaluated tree: clicks do not run
  * frontend handlers, that stays with the legacy Compose renderer.
  * Image commands paint a labelled placeholder, because the studio
- * loads no remote or resource pixels.
+ * loads no remote or resource pixels. Background gradient tiles
+ * paint through Compose [Brush] (linear/radial/sweep) with their
+ * layer blend mode, and `background-clip: text` masks composite
+ * destination-in; `plus-darker`/`hard-light`/`soft-light` layers
+ * composite unblended, the same declared limit as group blending.
  */
 
 @Composable
@@ -153,6 +167,8 @@ private class DisplayListPainter(
             )
             is PaintCommand.Text -> paintText(command)
             is PaintCommand.Image -> paintImage(command)
+            is PaintCommand.Gradient -> paintGradient(command)
+            is PaintCommand.Mask -> paintMask(command)
             is PaintCommand.Clip -> paintClip(command)
             is PaintCommand.Transform -> paintTransform(command)
             is PaintCommand.Group -> paintGroup(command)
@@ -201,7 +217,7 @@ private class DisplayListPainter(
             fontSizeSp * 1.25f
         }
         val layout = textMeasurer.measure(
-            text = command.text,
+            text = command.annotatedText(pxPerDp, fontScale),
             style = TextStyle(
                 color = colorOverride ?: command.paint.color.toColor(),
                 fontSize = fontSizeSp,
@@ -223,11 +239,65 @@ private class DisplayListPainter(
             maxLines = command.paint.maxLines,
             constraints = Constraints(
                 maxWidth = command.bounds.width.px().toInt().coerceAtLeast(1),
-                maxHeight = command.bounds.height.px().toInt().coerceAtLeast(1),
+                // A run with a larger font (::first-letter) grows its
+                // line box past the bounds layout measured at the base
+                // size; let it paint instead of clipping the block.
+                maxHeight = if (command.runs.any { (it.fontSize ?: 0.0) > command.paint.fontSize }) {
+                    Constraints.Infinity
+                } else {
+                    command.bounds.height.px().toInt().coerceAtLeast(1)
+                },
             ),
         )
         scope.drawText(layout, topLeft = Offset(command.bounds.x.px(), command.bounds.y.px()))
     }
+
+    /**
+     * The command text with its styled runs (`::first-letter`,
+     * `::first-line`, `::selection`, …) as span styles, in run
+     * order so a later run wins per attribute. Run sizes convert
+     * dp -> sp with the same factor as the base paint.
+     */
+    private fun PaintCommand.Text.annotatedText(pxPerDp: Float, fontScale: Float): AnnotatedString =
+        buildAnnotatedString {
+            append(text)
+            for (run in runs) {
+                addStyle(run.toSpanStyle(pxPerDp, fontScale), run.start, run.endExclusive)
+            }
+        }
+
+    private fun TextRun.toSpanStyle(pxPerDp: Float, fontScale: Float): SpanStyle = SpanStyle(
+        color = color?.toColor() ?: Color.Unspecified,
+        background = background?.toColor() ?: Color.Unspecified,
+        fontSize = fontSize?.let { (it.toFloat() * pxPerDp / fontScale).sp }
+            ?: TextUnit.Unspecified,
+        fontWeight = fontWeight?.let { FontWeight(it.coerceIn(1, 1000)) },
+        fontStyle = italic?.let { if (it) FontStyle.Italic else FontStyle.Normal },
+        fontFamily = fontFamily?.let { genericFontFamily(it) },
+        letterSpacing = letterSpacing?.let { (it.toFloat() * pxPerDp / fontScale).sp }
+            ?: TextUnit.Unspecified,
+        textDecoration = when {
+            underline && strikethrough ->
+                TextDecoration.combine(listOf(TextDecoration.Underline, TextDecoration.LineThrough))
+            underline -> TextDecoration.Underline
+            strikethrough -> TextDecoration.LineThrough
+            else -> null
+        },
+    )
+
+    /**
+     * First family of the declared list mapped when it is a CSS
+     * generic; a named family the app does not bundle falls back to
+     * the default instead of pretending to load it.
+     */
+    private fun genericFontFamily(declared: String): FontFamily? =
+        when (declared.substringBefore(',').trim().trim('"', '\'').lowercase()) {
+            "serif", "ui-serif", "georgia", "times new roman", "times" -> FontFamily.Serif
+            "sans-serif", "ui-sans-serif", "system-ui", "arial", "helvetica" -> FontFamily.SansSerif
+            "monospace", "ui-monospace", "courier new", "courier" -> FontFamily.Monospace
+            "cursive" -> FontFamily.Cursive
+            else -> null
+        }
 
     private fun paintImage(command: PaintCommand.Image) {
         val bounds = command.bounds
@@ -262,6 +332,118 @@ private class DisplayListPainter(
             ),
             colorOverride = placeholderInk,
         )
+    }
+
+    /**
+     * One background gradient tile through the matching Compose
+     * [Brush]: linear start/end and radial center/radius convert dp
+     * to px directly; an elliptical radial scales the canvas around
+     * its center, and a sweep rotates around its center (Compose
+     * sweeps start at 3 o'clock, CSS conic at 0deg = up), each
+     * clipped to the tile so the transform cannot paint outside it.
+     * The layer blend mode rides the draw, inside the isolated group
+     * the renderer wraps a blending stack in.
+     */
+    private fun paintGradient(command: PaintCommand.Gradient) {
+        val bounds = command.bounds
+        val topLeft = Offset(bounds.x.px(), bounds.y.px())
+        val size = Size(bounds.width.px(), bounds.height.px())
+        val blendMode = command.blendMode.toComposeBlendMode()
+        when (val gradient = command.gradient) {
+            is GradientPaint.Linear -> scope.drawRect(
+                brush = Brush.linearGradient(
+                    colorStops = gradient.stops.colorStops(),
+                    start = Offset(gradient.start.x.px(), gradient.start.y.px()),
+                    end = Offset(gradient.end.x.px(), gradient.end.y.px()),
+                ),
+                topLeft = topLeft,
+                size = size,
+                blendMode = blendMode,
+            )
+            is GradientPaint.Radial -> paintRadialGradient(gradient, topLeft, size, blendMode)
+            is GradientPaint.Sweep -> paintSweepGradient(gradient, bounds, blendMode)
+        }
+    }
+
+    private fun paintRadialGradient(
+        gradient: GradientPaint.Radial,
+        topLeft: Offset,
+        size: Size,
+        blendMode: BlendMode,
+    ) {
+        val center = Offset(gradient.center.x.px(), gradient.center.y.px())
+        val radiusX = gradient.radiusX.px()
+        if (radiusX <= 0f || gradient.radiusY <= 0.0) return
+        val brush = Brush.radialGradient(
+            colorStops = gradient.stops.colorStops(),
+            center = center,
+            radius = radiusX,
+        )
+        val scaleY = (gradient.radiusY / gradient.radiusX).toFloat()
+        if (scaleY == 1f) {
+            scope.drawRect(brush, topLeft, size, blendMode = blendMode)
+        } else {
+            // Ellipse: squash the canvas around the center and draw
+            // the tile pre-compensated, clipped to the real tile.
+            scope.clipRect(topLeft.x, topLeft.y, topLeft.x + size.width, topLeft.y + size.height) {
+                withTransform({ scale(1f, scaleY, center) }) {
+                    drawRect(
+                        brush = brush,
+                        topLeft = Offset(topLeft.x, center.y + (topLeft.y - center.y) / scaleY),
+                        size = Size(size.width, size.height / scaleY),
+                        blendMode = blendMode,
+                    )
+                }
+            }
+        }
+    }
+
+    private fun paintSweepGradient(gradient: GradientPaint.Sweep, bounds: Bounds, blendMode: BlendMode) {
+        val center = Offset(gradient.center.x.px(), gradient.center.y.px())
+        val brush = Brush.sweepGradient(
+            colorStops = gradient.stops.colorStops(),
+            center = center,
+        )
+        // Rotating the tile rect would uncover its corners, so draw a
+        // center square covering the tile diagonal, clipped to the tile.
+        val halfDiagonal = hypot(bounds.width, bounds.height).toFloat() / 2f * pxPerDp
+        scope.clipRect(bounds.x.px(), bounds.y.px(), bounds.right.px(), bounds.bottom.px()) {
+            withTransform({ rotate((gradient.startAngleDeg - 90.0).toFloat(), center) }) {
+                drawRect(
+                    brush = brush,
+                    topLeft = Offset(center.x - halfDiagonal, center.y - halfDiagonal),
+                    size = Size(halfDiagonal * 2f, halfDiagonal * 2f),
+                    blendMode = blendMode,
+                )
+            }
+        }
+    }
+
+    private fun List<GradientStop>.colorStops(): Array<Pair<Float, Color>> =
+        map { it.position.toFloat() to it.color.toColor() }.toTypedArray()
+
+    /**
+     * `background-clip: text`: the background stack paints into its
+     * own layer, then the text mask composites destination-in over
+     * it, keeping only the glyph coverage.
+     */
+    private fun paintMask(command: PaintCommand.Mask) {
+        val canvas = scope.drawContext.canvas
+        canvas.saveLayer(Rect(Offset.Zero, scope.size), Paint())
+        try {
+            command.commands.forEach { paint(it) }
+            canvas.saveLayer(
+                Rect(Offset.Zero, scope.size),
+                Paint().apply { blendMode = BlendMode.DstIn },
+            )
+            try {
+                command.mask.forEach { paint(it) }
+            } finally {
+                canvas.restore()
+            }
+        } finally {
+            canvas.restore()
+        }
     }
 
     private fun paintClip(command: PaintCommand.Clip) {

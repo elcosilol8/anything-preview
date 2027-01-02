@@ -72,7 +72,9 @@ internal fun HtmlConverter.applyCss(
     inherited: InheritedStyle,
 ): InheritedStyle {
     val consumed = mutableSetOf<String>()
-    fun take(property: String): String? = declarations[property]?.also { consumed += property }
+    var effective = declarations
+    var effectiveInherited = inherited
+    fun take(property: String): String? = effective[property]?.also { consumed += property }
     fun invalid(property: String, value: String, expected: String) {
         consumed.remove(property)
         sink.warning(
@@ -82,41 +84,78 @@ internal fun HtmlConverter.applyCss(
         )
     }
 
+    // `all` resets every property except `direction`, `unicode-bidi`
+    // and custom properties: author declarations before it in cascade
+    // order drop out, later ones still apply. `inherit` keeps the
+    // inherited style; the other keywords also drop the inherited
+    // text values (and with them the UA typography seeds) so initial
+    // values apply. The declarations map keeps first-offer order, so
+    // a higher-specificity declaration offered earlier can still be
+    // reset by a later lower-specificity `all` (declared limit, same
+    // as the border family).
+    declarations["all"]?.let { value ->
+        val entry = ALL_KEYWORDS[value.trim().lowercase()]
+        if (entry == null) {
+            invalid("all", value, "one of ${ALL_KEYWORDS.keys.joinToString(", ")}")
+        } else {
+            consumed += "all"
+            draft.props["all"] = PropValue.EnumVal("All", entry)
+            effective = resetDeclarationsBeforeAll(declarations)
+            if (entry != "Inherit") {
+                effectiveInherited = InheritedStyle(customProperties = inherited.customProperties)
+            }
+        }
+    }
+
     // The direction that reshapes `display: flex` may come from the
     // `flex-flow` shorthand when no longhand declares one.
-    val effectiveDirection = declarations["flex-direction"]
-        ?: declarations["flex-flow"]?.let { parseFlexFlow(it)?.direction }
+    val effectiveDirection = effective["flex-direction"]
+        ?: effective["flex-flow"]?.let { parseFlexFlow(it)?.direction }
     applyDisplay(draft, take("display"), effectiveDirection)
     applyVisibility(draft, take("visibility"))
     take("opacity")?.let { value ->
         val opacity = parseCssOpacity(value)
         if (opacity == null) invalid("opacity", value, "a number in 0..1 or a percentage") else draft.alpha = opacity
     }
-    applySizes(draft, declarations, ::take, ::invalid)
-    applyBox(draft, "padding", declarations, ::take, ::invalid)
-    applyBox(draft, "margin", declarations, ::take, ::invalid)
-    applyBackground(draft, declarations, ::take, ::invalid)
-    applyBorder(draft, declarations, ::take, ::invalid)
-    applyBorderRadius(draft, declarations, ::take, ::invalid)
-    applyOutline(draft, declarations, ::take, ::invalid)
+    applySizes(draft, effective, ::take, ::invalid)
+    applyBox(draft, "padding", effective, ::take, ::invalid)
+    applyBox(draft, "margin", effective, ::take, ::invalid)
+    applyBackground(draft, effective, ::take, ::invalid)
+    applyBorder(draft, effective, ::take, ::invalid)
+    applyBorderRadius(draft, effective, ::take, ::invalid)
+    applyOutline(draft, effective, ::take, ::invalid)
     applyTableCss(draft, ::take, ::invalid)
-    var childInherited = applyTextStyle(draft, declarations, inherited, ::take, ::invalid)
+    var childInherited = applyTextStyle(draft, effective, effectiveInherited, ::take, ::invalid)
     applyFlex(draft, ::take, ::invalid)
     applyPositioning(draft, ::take, ::invalid)
     applyTransform(draft, ::take, ::invalid)
-    applyExtraCss(draft, ::take, ::invalid)
+    applyExtraCss(draft, effective, ::take, ::invalid)
     // `quotes` and the `list-style` family inherit: declared values on
     // this element replace the inherited ones for its subtree (and for
     // its generated boxes, which read the same resolved style).
     childInherited = childInherited.withDeclaredQuotesAndListStyle(draft)
     // Last: box-sizing/aspect-ratio/min-max/margin-auto need the final
     // padding, border, sizes and author align-self.
-    applyBoxModel(draft, declarations, ::take, ::invalid)
+    applyBoxModel(draft, effective, ::take, ::invalid)
     for (property in RAW_PROP_PROPERTIES) {
         take(property)?.let { draft.props[camelCase(property)] = PropValue.Str(it) }
     }
-    preserveRawDeclarations(draft, declarations, consumed)
+    preserveRawDeclarations(draft, effective, consumed)
     return childInherited
+}
+
+/**
+ * The declarations that survive an `all` reset: everything from `all`
+ * onward, plus `direction`, `unicode-bidi` and custom properties from
+ * before it (the properties `all` does not reset).
+ */
+private fun resetDeclarationsBeforeAll(declarations: Map<String, String>): Map<String, String> {
+    val allIndex = declarations.keys.indexOf("all")
+    return declarations.entries.filterIndexed { index, (property, _) ->
+        index >= allIndex ||
+            property in setOf("direction", "unicode-bidi") ||
+            property.startsWith("--")
+    }.associate { it.key to it.value }
 }
 
 /**
@@ -150,7 +189,10 @@ internal fun HtmlConverter.preserveRawDeclarations(
     for ((property, value) in declarations) {
         if (property in consumed || property.startsWith("--")) continue
         draft.cssRaw[property] = value
-        if (property !in INTERPRETED_CSS_PROPERTIES && property !in RAW_PROP_PROPERTIES) {
+        if (property !in INTERPRETED_CSS_PROPERTIES &&
+            property !in RAW_PROP_PROPERTIES &&
+            property !in EXTRA_INTERPRETED_CSS_PROPERTIES
+        ) {
             sink.warning(
                 code = "html.css-property-unsupported",
                 message = "CSS property '$property' is not interpreted; kept raw, not rendered",

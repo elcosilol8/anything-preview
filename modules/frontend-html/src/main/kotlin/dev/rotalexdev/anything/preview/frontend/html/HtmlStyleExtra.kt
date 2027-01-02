@@ -11,6 +11,7 @@ import dev.rotalexdev.anything.preview.unified.ir.PropValue
  */
 internal fun HtmlConverter.applyExtraCss(
     draft: NodeDraft,
+    declarations: Map<String, String>,
     take: (String) -> String?,
     invalid: (String, String, String) -> Unit,
 ) {
@@ -29,6 +30,10 @@ internal fun HtmlConverter.applyExtraCss(
     applyBackgroundLayers(draft, take, invalid)
     applyShadows(draft, take, invalid)
     applyPaintMisc(draft, take, invalid)
+    applyContainCss(draft, declarations, take, invalid)
+    applyBorderImageFamily(draft, declarations, take, invalid)
+    applyTransitionFamily(draft, declarations, take, invalid)
+    applyAnimationFamily(draft, declarations, take, invalid)
 }
 
 /** `vertical-align` keyword as the typed enum the inline-flow reads. */

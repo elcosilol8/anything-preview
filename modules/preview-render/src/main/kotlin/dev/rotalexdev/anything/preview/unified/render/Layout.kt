@@ -713,13 +713,19 @@ public class LayoutEngine(
     private fun measureNode(node: UiNode, constraints: Constraints, subgrid: SubgridContext? = null): MeasuredNode {
         val padding = node.paddingInsets
         val specified = applySizeSpec(node, constraints)
+        // A list marker reserves its box at the content inline start
+        // (see PseudoElements.kt): children measure in what remains
+        // and shift right by the reserve, the node grows by it, and
+        // its height floors at the marker's line height.
+        val markerReserve = node.markerReserve(textMeasurer)
         val contentConstraints = specified.deflate(padding)
+            .deflate(Insets(markerReserve, 0.0, 0.0, 0.0))
         val scope = EngineScope(subgrid.deflatedBy(padding))
         val content = registry.strategyFor(node).measure(node, contentConstraints, scope)
         val total = specified.constrain(
             Size(
-                width = content.size.width + padding.horizontal,
-                height = content.size.height + padding.vertical,
+                width = content.size.width + padding.horizontal + markerReserve,
+                height = max(content.size.height, node.markerLineHeight()) + padding.vertical,
             ),
         )
         val children = content.children.map { child ->
@@ -738,7 +744,7 @@ public class LayoutEngine(
             )
             PlacedChild(
                 offset = Point(
-                    child.offset.x + padding.left + shift.x,
+                    child.offset.x + padding.left + markerReserve + shift.x,
                     child.offset.y + padding.top + shift.y,
                 ),
                 measured = child.measured,

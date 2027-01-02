@@ -91,10 +91,51 @@ import dev.rotalexdev.anything.preview.unified.ir.UiNode
  * | `isolation` | EnumVal/Str | CSS `isolation`: `isolate` forces that
  * group layer even at alpha 1 so descendant blend modes composite
  * inside it only |
+ * | `backgroundImage` | ListVal of MapVal, or `None` enum | CSS
+ * `background-image` layers, topmost first: each map carries a `kind`
+ * enum (`LinearGradient`/`RadialGradient`/`ConicGradient`, the
+ * `Repeating…` forms, `Url` and the other image functions), gradient
+ * `stops` (color plus `positionPercent`/`position` dp/
+ * `positionEndPercent`), `angleDeg`, `shape`, `position` text and
+ * `sizePercent`. Gradient layers paint as [PaintCommand.Gradient]
+ * tiles over the background color; `url(…)` layers are never fetched
+ * and paint nothing (no placeholder), but still count for list
+ * matching. With no `backgroundImage`, a flat
+ * `backgroundGradientColors` list (+ `backgroundGradientAngleDeg`)
+ * paints as one linear layer. See Background.kt for the limits |
+ * | `backgroundPosition` | ListVal of MapVal | CSS
+ * `background-position` per layer: `x`/`y` components (Num percent of
+ * area−tile, Dim dp) or the edge form (`xEdge`/`yEdge` enums plus
+ * `xOffset`/`yOffset`, percent of the positioning area or dp).
+ * Undeclared layers default to `0% 0%`; lists cycle to the layer
+ * count, as do the rows below |
+ * | `backgroundSize` | ListVal of EnumVal/MapVal | CSS
+ * `background-size` per layer: `Cover`/`Contain` enums or a
+ * `width`/`height` map (Dim dp, Dim fraction of the positioning
+ * area, `Auto` enum). Gradients have no intrinsic size, so
+ * cover/contain/auto fill the positioning area |
+ * | `backgroundRepeat` | ListVal of MapVal | CSS `background-repeat`
+ * per layer as `x`/`y` axis enums (`Repeat`/`NoRepeat`/`Space`/
+ * `Round`); repeat grids fill the painting area, `space` distributes
+ * whole tiles flush to its edges, `round` rescales the tile to a
+ * whole count. Default `repeat` |
+ * | `backgroundOrigin` | ListVal of EnumVal | CSS `background-origin`
+ * per layer (`BorderBox`/`PaddingBox`/`ContentBox`), the positioning
+ * area; default `padding-box` |
+ * | `backgroundClip` | ListVal of EnumVal | CSS `background-clip`
+ * per layer (the origin boxes plus `Text`), the painting area;
+ * default `border-box`. `Text` masks the layer — and the background
+ * color when the final clip value is `Text` — to the subtree's text
+ * glyphs ([PaintCommand.Mask]) |
+ * | `backgroundAttachment` | ListVal of EnumVal | CSS
+ * `background-attachment` per layer (`Scroll`/`Fixed`/`Local`):
+ * `fixed` positions against the viewport, `local` against the
+ * content box shifted by the declared scroll offset, `scroll`
+ * against the origin box. Default `scroll` |
  * | `backgroundBlendMode` | ListVal of EnumVal | CSS
- * `background-blend-mode`, NOT consumed: the renderer paints one
- * background color per node, so there are no background layers to
- * blend between; declared here so the gap is visible, not faked as
+ * `background-blend-mode` per layer: each painted gradient layer
+ * blends against the background stack beneath it inside an isolated
+ * group, never against the page backdrop and never as
  * `mix-blend-mode` |
  * | `clipPathShape` + `clipPath` | EnumVal + Str | CSS `clip-path`
  * basic shape (`circle`/`ellipse`/`inset`/`polygon`/`rect`/`xywh`)
@@ -191,6 +232,16 @@ import dev.rotalexdev.anything.preview.unified.ir.UiNode
  * flags arrive as `layoutAlignmentExpression`); acts as `alignSelf` when none is declared |
  * | `visibility` | EnumVal/Str | `gone` subtree was never placed: bounds stay null |
  * | `bounds` | MapVal | frontend-placed x/y/width/height in dp, promoted by the bounds pass |
+ * | `marker` | Str | list marker text (already `::marker` content-resolved);
+ * layout reserves its measured box at the content inline start and paint
+ * draws it there, children shifted by the reserve |
+ * | `marker*`, `firstLetter*`, `firstLine*`, `selection*`, `placeholder*` |
+ * prefixed typed props | CSS pseudo-element styles (`Color`/`Background`
+ * Color, `FontSize` Dim(sp), `FontWeight` Num, `FontStyle`/`FontFamily`/
+ * `TextTransform` Str, `Opacity` Num, `TextDecorationLine` Str,
+ * `LetterSpacing` Dim, `LineHeight` Num, `Display` Str `none`): consumed
+ * as [TextRun] segments / hint style / marker paint; see
+ * PseudoElements.kt for the segmentation rules and declared limits |
  *
  * Sizes that both frontends share (padding, margin, background, corner,
  * alpha, border, width/height spec, weight) live in `Style`, not props.

@@ -13,11 +13,9 @@ import kotlin.math.sqrt
  * border box into a [ClipShape] in dp.
  *
  * Declared limits, so nothing here fakes an effect:
- * - `backgroundBlendMode` is NOT consumed. The renderer paints one
- *   background color per node — there are no background image/gradient
- *   layers to blend between — so the prop stays interpreted IR until
- *   background layers exist; painting it as `mix-blend-mode` would be
- *   a different effect.
+ * - `backgroundBlendMode` blends background layers, not the element:
+ *   it is consumed with the layer stack in Background.kt, never as
+ *   `mix-blend-mode` here.
  * - `clip-path: path()` / `url()` resolve to no clip at all: SVG path
  *   data and external clip references are preserved in the IR, not
  *   resolved, and a substitute rectangle would clip wrongly.
@@ -28,7 +26,10 @@ import kotlin.math.sqrt
  */
 
 /** CSS `mix-blend-mode` of this node; [BlendMode.Normal] when undeclared/unknown. */
-public fun UiNode.blendModeProp(): BlendMode = when (propEnum("mixBlendMode")) {
+public fun UiNode.blendModeProp(): BlendMode = blendModeNamed(propEnum("mixBlendMode"))
+
+/** A normalized blend keyword (`multiply`, `colordodge`, …) as [BlendMode]. */
+internal fun blendModeNamed(name: String?): BlendMode = when (name) {
     "multiply" -> BlendMode.Multiply
     "screen" -> BlendMode.Screen
     "overlay" -> BlendMode.Overlay

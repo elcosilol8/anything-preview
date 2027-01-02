@@ -237,7 +237,7 @@ private fun PlacedNode.clipsOwnOverflow(): Boolean {
 internal fun DisplayListBuilder.paintChildrenWithScroll(
     placed: PlacedNode,
     corner: Double,
-    background: Argb?,
+    backgroundPainted: Boolean,
     theme: RenderTheme,
     density: Float,
     fontScale: Float,
@@ -246,7 +246,7 @@ internal fun DisplayListBuilder.paintChildrenWithScroll(
     val node = placed.node
     val bounds = placed.bounds
     val scroll = placed.scrollInfo(density, fontScale)
-    val roundedClip = corner > 0.0 && background != null
+    val roundedClip = corner > 0.0 && backgroundPainted
     if (scroll == null) {
         val clipChildren = placed.children.isNotEmpty() && (node.propBool("clip") == true || roundedClip)
         if (clipChildren) {

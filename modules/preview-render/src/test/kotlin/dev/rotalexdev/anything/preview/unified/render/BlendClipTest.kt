@@ -18,7 +18,8 @@ import org.junit.jupiter.api.Test
  * `isolation` wrap the node in one [PaintCommand.Group] layer,
  * `clipPath` basic shapes resolve against the 200x100 border box at
  * the origin into a [ClipShape], and the declared degradations hold —
- * `backgroundBlendMode` (no background layers to blend) and
+ * `backgroundBlendMode` with no background layers to blend (the
+ * layered consumption lives in BackgroundPaintTest) and
  * `clip-path: path()`/`url()`/`none` emit no fake effect.
  */
 class BlendClipTest {
@@ -127,7 +128,7 @@ class BlendClipTest {
     }
 
     @Test
-    fun `background-blend-mode is declared unconsumed, not faked as mix-blend`() {
+    fun `background-blend-mode without layers fakes no mix-blend group`() {
         val props = mapOf(
             "backgroundBlendMode" to PropValue.ListVal(
                 listOf(PropValue.EnumVal("BlendMode", "Multiply")),

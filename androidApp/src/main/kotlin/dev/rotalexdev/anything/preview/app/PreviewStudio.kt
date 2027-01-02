@@ -307,6 +307,10 @@ private fun DisplayList.dumpCommands(): String {
             is PaintCommand.Clip -> command.commands.forEach { visit(it, depth + 1) }
             is PaintCommand.Transform -> command.commands.forEach { visit(it, depth + 1) }
             is PaintCommand.Group -> command.commands.forEach { visit(it, depth + 1) }
+            is PaintCommand.Mask -> {
+                command.commands.forEach { visit(it, depth + 1) }
+                command.mask.forEach { visit(it, depth + 1) }
+            }
             else -> Unit
         }
     }
@@ -335,6 +339,10 @@ private fun PaintCommand.describe(): String {
         is PaintCommand.Text -> "text ${bounds.describe()} size=${paint.fontSize} " +
             "color=${paint.color.toHexString()} \"${text.take(60)}\"$node"
         is PaintCommand.Image -> "image ${bounds.describe()} source=$source scale=$contentScale$node"
+        is PaintCommand.Gradient ->
+            "gradient ${bounds.describe()} kind=${gradient::class.simpleName} " +
+                "stops=${gradient.stops.size} blend=$blendMode$node"
+        is PaintCommand.Mask -> "mask commands=${commands.size} mask=${mask.size}$node"
         is PaintCommand.Clip -> "clip ${shape.describe()}$node"
         is PaintCommand.Transform ->
             "transform a=${affine.a} b=${affine.b} c=${affine.c} " +

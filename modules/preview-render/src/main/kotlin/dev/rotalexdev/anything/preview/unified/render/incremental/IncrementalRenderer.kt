@@ -22,10 +22,12 @@ import dev.rotalexdev.anything.preview.unified.render.Size
 import dev.rotalexdev.anything.preview.unified.render.Stroke
 import dev.rotalexdev.anything.preview.unified.render.TextAlign
 import dev.rotalexdev.anything.preview.unified.render.TextPaint
+import dev.rotalexdev.anything.preview.unified.render.nodeBackground
 import dev.rotalexdev.anything.preview.unified.render.paintChildrenWithScroll
+import dev.rotalexdev.anything.preview.unified.render.paintChromeWithBackground
+import dev.rotalexdev.anything.preview.unified.render.paintMarker
 import dev.rotalexdev.anything.preview.unified.render.toArgb
 import dev.rotalexdev.anything.preview.unified.render.transformAffine
-import dev.rotalexdev.anything.preview.unified.render.translated
 import kotlin.math.min
 
 /**
@@ -62,7 +64,14 @@ public class IncrementalRenderer(
         require(maxPaintCacheEntries > 0) { "maxPaintCacheEntries must be > 0" }
     }
 
-    private data class PaintKey(val subtree: SubtreeHash, val bounds: Bounds, val fingerprint: String)
+    // Viewport is part of the key: `background-attachment: fixed`
+    // layers position against it, so a resized viewport repaints.
+    private data class PaintKey(
+        val subtree: SubtreeHash,
+        val bounds: Bounds,
+        val viewport: Bounds,
+        val fingerprint: String,
+    )
 
     private val paintCache = LinkedHashMap<PaintKey, List<PaintCommand>>(256, 0.75f, true)
     private val layoutEngines = HashMap<RenderMode, IncrementalLayoutEngine>()
@@ -100,7 +109,7 @@ public class IncrementalRenderer(
         if (paintViewportBackground) {
             builder.rect(viewport.bounds, fill = theme.background)
         }
-        builder.addAll(paintSubtree(placed, options))
+        builder.addAll(paintSubtree(placed, viewport.bounds, options))
         val displayList = DisplayList(
             builder.build(),
             Size(viewport.widthDp, viewport.heightDp),
@@ -134,8 +143,8 @@ public class IncrementalRenderer(
         "${options.fingerprint};theme=${theme.hashCode()};painters=$paintersVersion;" +
             "placeholderUnknown=$placeholderUnknown"
 
-    private fun paintSubtree(placed: PlacedNode, options: ModeRenderOptions): List<PaintCommand> {
-        val key = PaintKey(hasher.hash(placed.node), placed.bounds, fingerprint(options))
+    private fun paintSubtree(placed: PlacedNode, viewport: Bounds, options: ModeRenderOptions): List<PaintCommand> {
+        val key = PaintKey(hasher.hash(placed.node), placed.bounds, viewport, fingerprint(options))
         paintCache[key]?.let { cached ->
             paintCacheHits++
             reusedPaintNodes += placed.node.nodeCount
@@ -144,7 +153,7 @@ public class IncrementalRenderer(
         paintCacheMisses++
         paintedNodes++
         val builder = DisplayListBuilder()
-        paintNode(builder, placed, options)
+        paintNode(builder, placed, viewport, options)
         val commands = builder.build()
         paintCache[key] = commands
         while (paintCache.size > maxPaintCacheEntries) {
@@ -156,57 +165,95 @@ public class IncrementalRenderer(
     }
 
     /** Mirrors Renderer.paintNode / paintNodeContent, with cache + mode hooks. */
-    private fun paintNode(builder: DisplayListBuilder, placed: PlacedNode, options: ModeRenderOptions) {
+    private fun paintNode(
+        builder: DisplayListBuilder,
+        placed: PlacedNode,
+        viewport: Bounds,
+        options: ModeRenderOptions,
+    ) {
         // Same paint-time transform wrap as Renderer.paintNode; the
         // incremental layout engine runs at density/fontScale 1.
         val affine = placed.node.transformAffine(placed.bounds)
         if (affine != null && !affine.isIdentity) {
             builder.transform(affine, nodeId = placed.node.id) {
-                paintNodeAlpha(this, placed, options)
+                paintNodeAlpha(this, placed, viewport, options)
             }
         } else {
-            paintNodeAlpha(builder, placed, options)
+            paintNodeAlpha(builder, placed, viewport, options)
         }
     }
 
-    private fun paintNodeAlpha(builder: DisplayListBuilder, placed: PlacedNode, options: ModeRenderOptions) {
+    private fun paintNodeAlpha(
+        builder: DisplayListBuilder,
+        placed: PlacedNode,
+        viewport: Bounds,
+        options: ModeRenderOptions,
+    ) {
         val alpha = placed.node.style.alpha?.toDouble() ?: 1.0
         if (alpha < 1.0) {
             builder.group(alpha = alpha, nodeId = placed.node.id) {
-                paintNodeContent(this, placed, options)
+                paintNodeContent(this, placed, viewport, options)
             }
         } else {
-            paintNodeContent(builder, placed, options)
+            paintNodeContent(builder, placed, viewport, options)
         }
     }
 
-    private fun paintNodeContent(builder: DisplayListBuilder, placed: PlacedNode, options: ModeRenderOptions) {
+    private fun paintNodeContent(
+        builder: DisplayListBuilder,
+        placed: PlacedNode,
+        viewport: Bounds,
+        options: ModeRenderOptions,
+    ) {
         val node = placed.node
         val bounds = placed.bounds
         val corner = node.style.cornerRadius ?: defaultCorner(node)
-        val background = paintChrome(builder, node, bounds, corner, options)
+        val color = node.style.background?.toArgb() ?: defaultBackground(node)
+        val background = node.nodeBackground()
 
-        val painter = painters.painterFor(node)
-        when {
-            painter != null -> {
-                val inner = DisplayListBuilder()
-                painter.paint(PaintScope(inner, node, bounds, theme, options.textMeasurer))
-                val painted = inner.build()
-                builder.addAll(
-                    if (options.placeholderImages) placeholderImages(painted) else painted,
-                )
+        // Same chrome as Renderer (shadow, background color and
+        // layers, border, then content; `background-clip: text`
+        // collects content first — see Background.kt). The incremental
+        // layout engine runs at density/fontScale 1.
+        builder.paintChromeWithBackground(
+            placed = placed,
+            corner = corner,
+            color = color,
+            background = background,
+            viewport = viewport,
+            density = 1f,
+            fontScale = 1f,
+            paintShadow = options.paintShadows,
+        ) {
+            // Same list-marker chrome as Renderer.paintNodeContent.
+            paintMarker(node, bounds, theme, options.textMeasurer)
+
+            val painter = painters.painterFor(node)
+            when {
+                painter != null -> {
+                    val inner = DisplayListBuilder()
+                    painter.paint(PaintScope(inner, node, bounds, theme, options.textMeasurer))
+                    val painted = inner.build()
+                    addAll(if (options.placeholderImages) placeholderImages(painted) else painted)
+                }
+                placeholderUnknown && placed.children.isEmpty() && !isSilentKind(node) ->
+                    paintPlaceholder(this, node, bounds, options)
+                else -> Unit
             }
-            placeholderUnknown && placed.children.isEmpty() && !isSilentKind(node) ->
-                paintPlaceholder(builder, node, bounds, options)
-            else -> Unit
-        }
 
-        // Same scroll rules as Renderer (see Scroll.kt); the wrappers
-        // are emitted around the cached child commands, so the paint
-        // cache key needs no scroll state. The incremental layout
-        // engine runs at density/fontScale 1.
-        builder.paintChildrenWithScroll(placed, corner, background, theme, 1f, 1f) { child ->
-            addAll(paintSubtree(child, options))
+            // Same scroll rules as Renderer (see Scroll.kt); the
+            // wrappers are emitted around the cached child commands,
+            // so the paint cache key needs no scroll state.
+            paintChildrenWithScroll(
+                placed,
+                corner,
+                color != null || background?.paintsLayer == true,
+                theme,
+                1f,
+                1f,
+            ) { child ->
+                addAll(paintSubtree(child, viewport, options))
+            }
         }
     }
 
@@ -233,37 +280,6 @@ public class IncrementalRenderer(
             is PaintCommand.Group -> listOf(command.copy(commands = placeholderImages(command.commands)))
             else -> listOf(command)
         }
-    }
-
-    private fun paintChrome(
-        builder: DisplayListBuilder,
-        node: UiNode,
-        bounds: Bounds,
-        corner: Double,
-        options: ModeRenderOptions,
-    ): Argb? {
-        val elevation = node.style.elevation ?: 0.0
-        if (options.paintShadows && elevation > 0.0 && bounds.width > 0.0 && bounds.height > 0.0) {
-            builder.roundRect(
-                bounds = bounds.translated(0.0, elevation / 2),
-                radius = corner,
-                fill = Argb.BLACK.multipliedAlpha(min(0.35, 0.08 + elevation * 0.02)),
-                nodeId = node.id,
-            )
-        }
-        val background = node.style.background?.toArgb() ?: defaultBackground(node)
-        if (background != null) {
-            builder.roundRect(bounds, radius = corner, fill = background, nodeId = node.id)
-        }
-        node.style.border?.let { border ->
-            builder.roundRect(
-                bounds = bounds,
-                radius = border.cornerRadiusDp ?: corner,
-                stroke = Stroke(border.color.toArgb(), border.width),
-                nodeId = node.id,
-            )
-        }
-        return background
     }
 
     private fun paintPlaceholder(

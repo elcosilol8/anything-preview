@@ -146,12 +146,12 @@ public class Renderer(
             if (paintViewportBackground) {
                 rect(viewport.bounds, fill = theme.background)
             }
-            paintNode(placed)
+            paintNode(placed, viewport.bounds)
         }
         return RenderResult(displayList, placed)
     }
 
-    private fun DisplayListBuilder.paintNode(placed: PlacedNode) {
+    private fun DisplayListBuilder.paintNode(placed: PlacedNode, viewport: Bounds) {
         // CSS transform is paint-time: layout bounds stay the
         // untransformed box, and the node plus its descendants paint
         // under the composed affine (around the transform origin).
@@ -163,9 +163,9 @@ public class Renderer(
             layoutEngine.fontScale,
         )
         if (affine != null && !affine.isIdentity) {
-            transform(affine, nodeId = placed.node.id) { paintNodeLayer(placed) }
+            transform(affine, nodeId = placed.node.id) { paintNodeLayer(placed, viewport) }
         } else {
-            paintNodeLayer(placed)
+            paintNodeLayer(placed, viewport)
         }
     }
 
@@ -175,11 +175,11 @@ public class Renderer(
      * as CSS composites the element), then `clip-path` clipping the
      * element's whole painting — background, shadow, content and
      * children — inside that layer. A node declaring none of them emits
-     * exactly the commands it always did. `background-blend-mode` is
-     * not consumed here: there are no background layers to blend (see
-     * BlendClip.kt).
+     * exactly the commands it always did. `background-blend-mode`
+     * blends the background layers inside the chrome instead (see
+     * Background.kt).
      */
-    private fun DisplayListBuilder.paintNodeLayer(placed: PlacedNode) {
+    private fun DisplayListBuilder.paintNodeLayer(placed: PlacedNode, viewport: Bounds) {
         val node = placed.node
         val alpha = node.style.alpha?.toDouble() ?: 1.0
         val blendMode = node.blendModeProp()
@@ -187,79 +187,70 @@ public class Renderer(
         val layered = alpha < 1.0 || blendMode != BlendMode.Normal || isolation == Isolation.Isolate
         if (layered) {
             group(alpha = alpha, blendMode = blendMode, isolation = isolation, nodeId = node.id) {
-                paintNodeClipped(placed)
+                paintNodeClipped(placed, viewport)
             }
         } else {
-            paintNodeClipped(placed)
+            paintNodeClipped(placed, viewport)
         }
     }
 
-    private fun DisplayListBuilder.paintNodeClipped(placed: PlacedNode) {
+    private fun DisplayListBuilder.paintNodeClipped(placed: PlacedNode, viewport: Bounds) {
         val shape = placed.node.clipPathShape(placed.bounds)
         if (shape != null) {
-            clip(shape, nodeId = placed.node.id) { paintNodeContent(placed) }
+            clip(shape, nodeId = placed.node.id) { paintNodeContent(placed, viewport) }
         } else {
-            paintNodeContent(placed)
+            paintNodeContent(placed, viewport)
         }
     }
 
-    private fun DisplayListBuilder.paintNodeContent(placed: PlacedNode) {
+    private fun DisplayListBuilder.paintNodeContent(placed: PlacedNode, viewport: Bounds) {
         val node = placed.node
         val bounds = placed.bounds
         val corner = node.style.cornerRadius ?: defaultCorner(node)
+        val color = node.style.background?.toArgb() ?: defaultBackground(node)
+        val background = node.nodeBackground()
 
-        val background = paintChrome(node, bounds, corner)
+        // Shadow, background color and layers, border — then content.
+        // `background-clip: text` collects the content first so the
+        // stack can mask to its glyphs (see Background.kt).
+        paintChromeWithBackground(
+            placed = placed,
+            corner = corner,
+            color = color,
+            background = background,
+            viewport = viewport,
+            density = layoutEngine.density,
+            fontScale = layoutEngine.fontScale,
+            paintShadow = true,
+        ) {
+            // List marker (`::marker`): chrome, not a kind painter — an
+            // `li` reshaped by `display` keeps its marker, and layout
+            // reserved the box it paints in (see PseudoElements.kt).
+            paintMarker(node, bounds, theme, layoutEngine.textMeasurer)
 
-        val painter = painters.painterFor(node)
-        when {
-            painter != null -> painter.paint(
-                PaintScope(this, node, bounds, theme, layoutEngine.textMeasurer),
-            )
-            placeholderUnknown && placed.children.isEmpty() && !isSilentKind(node) ->
-                paintPlaceholder(node, bounds)
-            else -> Unit
+            val painter = painters.painterFor(node)
+            when {
+                painter != null -> painter.paint(
+                    PaintScope(this, node, bounds, theme, layoutEngine.textMeasurer),
+                )
+                placeholderUnknown && placed.children.isEmpty() && !isSilentKind(node) ->
+                    paintPlaceholder(node, bounds)
+                else -> Unit
+            }
+
+            // Children paint through the scroll rules (overflow clip,
+            // declared offset, sticky, scrollbars); a node with no
+            // scroll state keeps the historical clip behavior exactly.
+            // See Scroll.kt.
+            paintChildrenWithScroll(
+                placed,
+                corner,
+                color != null || background?.paintsLayer == true,
+                theme,
+                layoutEngine.density,
+                layoutEngine.fontScale,
+            ) { child -> paintNode(child, viewport) }
         }
-
-        // Children paint through the scroll rules (overflow clip,
-        // declared offset, sticky, scrollbars); a node with no scroll
-        // state keeps the historical clip behavior exactly. See
-        // Scroll.kt.
-        paintChildrenWithScroll(
-            placed,
-            corner,
-            background,
-            theme,
-            layoutEngine.density,
-            layoutEngine.fontScale,
-        ) { child -> paintNode(child) }
-    }
-
-    /** Shadow, background and border; returns the background actually painted. */
-    private fun DisplayListBuilder.paintChrome(node: UiNode, bounds: Bounds, corner: Double): Argb? {
-        val elevation = node.style.elevation ?: 0.0
-        if (elevation > 0.0 && bounds.width > 0.0 && bounds.height > 0.0) {
-            roundRect(
-                bounds = bounds.translated(0.0, elevation / 2),
-                radius = corner,
-                fill = Argb.BLACK.multipliedAlpha(min(0.35, 0.08 + elevation * 0.02)),
-                nodeId = node.id,
-            )
-        }
-
-        val background = node.style.background?.toArgb() ?: defaultBackground(node)
-        if (background != null) {
-            roundRect(bounds, radius = corner, fill = background, nodeId = node.id)
-        }
-        node.style.border?.let { border ->
-            roundRect(
-                bounds = bounds,
-                radius = border.cornerRadiusDp ?: corner,
-                stroke = Stroke(border.color.toArgb(), border.width),
-                nodeId = node.id,
-            )
-        }
-
-        return background
     }
 
     private fun DisplayListBuilder.paintPlaceholder(node: UiNode, bounds: Bounds) {
@@ -311,11 +302,17 @@ internal object DefaultPainters {
     val all: Map<NodeKind, NodePainter> = mapOf(
         NodeKinds.Text to NodePainter { scope ->
             val text = scope.node.textContent() ?: return@NodePainter
-            scope.out.text(
+            scope.out.styledText(
+                node = scope.node,
                 text = text,
                 bounds = scope.contentBounds,
                 paint = scope.textPaint(scope.theme.onSurface),
-                nodeId = scope.node.id,
+                measurer = scope.textMeasurer,
+                segments = setOf(
+                    PseudoSegment.FirstLetter,
+                    PseudoSegment.FirstLine,
+                    PseudoSegment.Selection,
+                ),
             )
         },
         NodeKinds.Image to NodePainter { scope ->
@@ -369,13 +366,15 @@ internal object DefaultPainters {
             }
             val label = node.textContent()
             if (label != null && node.children.isEmpty()) {
-                scope.out.text(
+                scope.out.styledText(
+                    node = node,
                     text = label,
                     bounds = scope.contentBounds,
                     paint = scope.textPaint(
                         if (node.semantics.disabled) scope.theme.muted else scope.theme.onPrimary,
                     ).copy(align = TextAlign.Center, bold = node.propBool("bold") ?: true),
-                    nodeId = node.id,
+                    measurer = scope.textMeasurer,
+                    segments = setOf(PseudoSegment.Selection),
                 )
             }
         },
@@ -391,11 +390,13 @@ internal object DefaultPainters {
             }
             val label = node.textContent()
             if (label != null && node.children.isEmpty()) {
-                scope.out.text(
+                scope.out.styledText(
+                    node = node,
                     text = label,
                     bounds = scope.contentBounds,
                     paint = scope.textPaint(scope.theme.onSurface).copy(align = TextAlign.Center),
-                    nodeId = node.id,
+                    measurer = scope.textMeasurer,
+                    segments = setOf(PseudoSegment.Selection),
                 )
             }
         },
@@ -415,17 +416,19 @@ internal object DefaultPainters {
             val hint = node.propString("hint", "placeholder", "label")
             val textBounds = Bounds(bounds.x + 16.0, bounds.y, maxOf(0.0, bounds.width - 32.0), bounds.height)
             when {
-                !value.isNullOrEmpty() -> scope.out.text(
+                !value.isNullOrEmpty() -> scope.out.styledText(
+                    node = node,
                     text = value,
                     bounds = textBounds,
                     paint = scope.textPaint(scope.theme.onSurface),
-                    nodeId = node.id,
+                    measurer = scope.textMeasurer,
+                    segments = setOf(PseudoSegment.Selection),
                 )
-                !hint.isNullOrEmpty() -> scope.out.text(
-                    text = hint,
+                !hint.isNullOrEmpty() -> scope.out.placeholderText(
+                    node = node,
+                    hint = hint,
                     bounds = textBounds,
-                    paint = scope.textPaint(scope.theme.muted),
-                    nodeId = node.id,
+                    base = scope.textPaint(scope.theme.muted),
                 )
                 else -> Unit
             }
@@ -588,13 +591,15 @@ internal object DefaultPainters {
             val selected = scope.node.propBool("selected") ?: false
             val label = scope.node.textContent()
             if (label != null && scope.node.children.isEmpty()) {
-                scope.out.text(
+                scope.out.styledText(
+                    node = scope.node,
                     text = label,
                     bounds = scope.contentBounds,
                     paint = scope.textPaint(
                         if (selected) scope.theme.primary else scope.theme.muted,
                     ).copy(align = TextAlign.Center, bold = selected),
-                    nodeId = scope.node.id,
+                    measurer = scope.textMeasurer,
+                    segments = setOf(PseudoSegment.Selection),
                 )
             }
             if (selected) {
@@ -609,7 +614,8 @@ internal object DefaultPainters {
         NodeKinds.TopBar to NodePainter { scope ->
             val title = scope.node.textContent()
             if (title != null && scope.node.children.isEmpty()) {
-                scope.out.text(
+                scope.out.styledText(
+                    node = scope.node,
                     text = title,
                     bounds = Bounds(
                         scope.bounds.x + 16.0,
@@ -618,7 +624,8 @@ internal object DefaultPainters {
                         scope.bounds.height,
                     ),
                     paint = scope.textPaint(scope.theme.onSurface, defaultSize = 20.0),
-                    nodeId = scope.node.id,
+                    measurer = scope.textMeasurer,
+                    segments = setOf(PseudoSegment.Selection),
                 )
             }
         },
