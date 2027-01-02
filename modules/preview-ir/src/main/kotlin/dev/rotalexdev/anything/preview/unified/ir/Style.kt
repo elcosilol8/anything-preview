@@ -53,6 +53,23 @@ public sealed interface SizeSpec {
             }
         }
     }
+
+    /**
+     * A CSS `calc()` size: [fraction] of the space the parent offers
+     * plus a fixed [dp] offset (`calc(100% - 16px)` is fraction 1.0,
+     * dp -16). Either component may be negative or exceed the offered
+     * space; layout floors the resolved size at zero, as CSS does.
+     */
+    public data class Calc(public val fraction: Double, public val dp: Double) : SizeSpec {
+        init {
+            require(fraction.isFinite() && dp.isFinite()) {
+                "SizeSpec.Calc must be finite, was fraction=$fraction dp=$dp"
+            }
+        }
+
+        /** Resolved dp against [offered] parent space, floored at zero. */
+        public fun resolve(offered: Double): Double = (fraction * offered + dp).coerceAtLeast(0.0)
+    }
 }
 
 /** A stroke around a node; [width] and [cornerRadiusDp] are in dp.

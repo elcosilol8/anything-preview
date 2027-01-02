@@ -291,7 +291,10 @@ class HtmlFrontendTest {
         assertTrue(result.diagnostics.all { it.severity == Severity.WARNING })
         val root = result.root
         assertEquals("panel", (root.props.map("data")?.get("kind") as? PropValue.Str)?.value)
-        assertEquals("calc(100% - 8px)", (root.props.map("css")?.get("width") as? PropValue.Str)?.value)
+        assertEquals(
+            SizeSpec.Calc(1.0, -8.0),
+            root.style.width,
+        )
         assertEquals("1", (root.props.map("css")?.get("made-up-prop") as? PropValue.Str)?.value)
         val widget = root.children[0]
         assertEquals("html.my-widget", widget.kind.id)

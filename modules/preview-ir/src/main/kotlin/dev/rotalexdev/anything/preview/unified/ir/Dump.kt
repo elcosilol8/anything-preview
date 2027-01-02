@@ -72,6 +72,9 @@ private fun SizeSpec.render(): String = when (this) {
     SizeSpec.Fill -> "fill"
     SizeSpec.Wrap -> "wrap"
     is SizeSpec.Fraction -> "${formatNumber(fraction * 100)}%"
+    is SizeSpec.Calc -> "calc(${formatNumber(
+        fraction * 100,
+    )}% ${if (dp >= 0) "+" else "-"} ${formatNumber(kotlin.math.abs(dp))}dp)"
 }
 
 /** Dump of a whole evaluation: meta line, tree, then diagnostics. */

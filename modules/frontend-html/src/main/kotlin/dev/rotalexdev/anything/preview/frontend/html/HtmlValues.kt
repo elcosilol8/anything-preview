@@ -11,19 +11,47 @@ import kotlin.math.roundToInt
 // Unit contract (declared, not hidden): CSS `px` is a logical unit and maps
 // 1:1 to IR dp; `rem`/`em` resolve against a 16dp base (`em` against the
 // element font size when known); `vw`/`vh` resolve against the request
-// viewport; `%` stays a fraction for the layout pass. `calc()`/`min()`/
-// `max()`/`clamp()` are outside the subset and return null.
+// viewport; `%` stays a fraction for the layout pass. CSS math
+// functions (`calc()`/`min()`/`max()`/`clamp()`, see HtmlCalc.kt)
+// evaluate to the same shapes, mixed `%` + length as [CssSize.Mixed].
 
 /** A resolved CSS size: absolute dp, a parent fraction, or a sizing keyword. */
 internal sealed interface CssSize {
     data class Dp(val value: Double) : CssSize
     data class Fraction(val value: Double) : CssSize
+
+    /** A `calc()` length: [fraction] of the basis plus [dp] (`calc(100% - 16px)`). */
+    data class Mixed(val fraction: Double, val dp: Double) : CssSize
     data object Auto : CssSize
     data object Wrap : CssSize
 }
 
+/**
+ * The typed prop for a definite size: a Dim for pure dp/fraction, a
+ * `fraction`/`dp` map for a mixed calc length (the renderer resolves
+ * it against the same basis a fraction Dim would use). Null for the
+ * sizing keywords.
+ */
+internal fun CssSize.toPropValue(): PropValue? = when (this) {
+    is CssSize.Dp -> PropValue.Dim(value, dev.rotalexdev.anything.preview.unified.ir.DimUnit.DP)
+    is CssSize.Fraction ->
+        PropValue.Dim(value, dev.rotalexdev.anything.preview.unified.ir.DimUnit.FRACTION)
+    is CssSize.Mixed -> PropValue.MapVal(
+        mapOf("fraction" to PropValue.Num(fraction), "dp" to PropValue.Num(dp)),
+    )
+    CssSize.Auto, CssSize.Wrap -> null
+}
+
 /** A finite number (`12`, `-3.5`, `.5`, `1e2`); `NaN`/`Infinity` are rejected. */
 internal fun parseCssNumber(value: String): Double? = value.trim().toDoubleOrNull()?.takeIf { it.isFinite() }
+    ?: if (isCssMathFunction(value)) {
+        // A math function in a number context (`opacity: calc(1 / 2)`)
+        // has no basis/font context; viewport units cannot appear in
+        // a unitless result, so a zero viewport is honest here.
+        (parseCssMath(value, Viewport(0.0, 0.0), BASE_FONT_DP) as? CalcValue.Number)?.value
+    } else {
+        null
+    }
 
 /**
  * A CSS length: `16px`, `1.5rem`, `50%`, `100vw`, `12pt`, unitless `0`, or
@@ -37,6 +65,17 @@ internal fun parseCssSize(value: String, viewport: Viewport, fontSizeDp: Double 
         "auto" -> return CssSize.Auto
         "fit-content", "max-content", "min-content" -> return CssSize.Wrap
         "0" -> return CssSize.Dp(0.0)
+    }
+    if (isCssMathFunction(text)) {
+        return when (val math = parseCssMath(text, viewport, fontSizeDp)) {
+            is CalcValue.Length -> when {
+                math.fraction == 0.0 -> CssSize.Dp(math.dp)
+                math.dp == 0.0 -> CssSize.Fraction(math.fraction)
+                else -> CssSize.Mixed(math.fraction, math.dp)
+            }
+            is CalcValue.Number -> if (math.value == 0.0) CssSize.Dp(0.0) else null
+            else -> null
+        }
     }
     val match = LENGTH_PATTERN.matchEntire(text) ?: return null
     val amount = match.groupValues[1].toDoubleOrNull()?.takeIf { it.isFinite() } ?: return null
@@ -65,6 +104,7 @@ internal fun cssLengthDp(
 ): Double? = when (val size = parseCssSize(value, viewport, fontSizeDp)) {
     is CssSize.Dp -> size.value
     is CssSize.Fraction -> size.value * percentBaseDp
+    is CssSize.Mixed -> size.fraction * percentBaseDp + size.dp
     else -> null
 }
 

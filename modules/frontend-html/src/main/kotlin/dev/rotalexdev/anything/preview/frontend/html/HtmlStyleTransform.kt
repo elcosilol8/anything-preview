@@ -2,6 +2,7 @@ package dev.rotalexdev.anything.preview.frontend.html
 
 import dev.rotalexdev.anything.preview.unified.ir.DimUnit
 import dev.rotalexdev.anything.preview.unified.ir.PropValue
+import dev.rotalexdev.anything.preview.unified.ir.Viewport
 
 /**
  * CSS transforms and the containing-block triggers around them, as the
@@ -11,12 +12,16 @@ import dev.rotalexdev.anything.preview.unified.ir.PropValue
  *  - `transform` becomes a `transform` ListVal of MapVal functions in
  *    declared order (`none` is the empty list): `translate`/
  *    `translateX`/`translateY` with Dim `x`/`y` (percentages stay
- *    fractions of the element's own size), `scale`/`scaleX`/`scaleY`
- *    with Num `x`/`y` factors (percentages divide by 100), `rotate`
- *    with Num `deg`, and `matrix(a, b, c, d, e, f)` with Num fields
- *    (`e`/`f` are px, stored as dp numbers). Composition order is the
- *    list order; the renderer folds it into one affine around the
- *    transform origin at paint time.
+ *    fractions of the element's own size, a mixed `calc()` a
+ *    fraction/dp map), `scale`/`scaleX`/`scaleY` with Num `x`/`y`
+ *    factors (percentages divide by 100), `rotate` with Num `deg`,
+ *    `skew`/`skewX`/`skewY` with Num `xDeg`/`yDeg`, and
+ *    `matrix(a, b, c, d, e, f)` with Num fields (`e`/`f` are px,
+ *    stored as dp numbers). Arguments may be `calc()` math. The
+ *    individual `translate`/`rotate`/`scale` properties prepend
+ *    their functions in that CSS order, before the `transform` list.
+ *    Composition order is the list order; the renderer folds it into
+ *    one affine around the transform origin at paint time.
  *  - `transform-origin` becomes `transformOriginX`/`transformOriginY`
  *    Dims (keywords as fractions, lengths as dp, percentages as
  *    fractions); undeclared stays undeclared and the renderer applies
@@ -27,26 +32,43 @@ import dev.rotalexdev.anything.preview.unified.ir.PropValue
  *    value as a `filter`/`willChange` string prop. No filter is
  *    painted — the flag is the whole effect, declared.
  *
- * Anything outside this subset (3D functions, `skew`, `calc()`, a
- * malformed argument list) warns through [invalid] and stays raw, so
- * the element simply renders untransformed instead of guessing.
+ * Anything outside this subset (3D functions, a malformed argument
+ * list) warns through [invalid] and stays raw, so the element simply
+ * renders untransformed instead of guessing.
  */
 internal fun HtmlConverter.applyTransform(
     draft: NodeDraft,
     take: (String) -> String?,
     invalid: (String, String, String) -> Unit,
 ) {
+    val individual = mutableListOf<PropValue.MapVal>()
+    var individualValid = true
+    for (property in listOf("translate", "rotate", "scale")) {
+        take(property)?.let { value ->
+            val function = parseIndividualTransform(property, value, draft)
+            if (function == null && value.trim().lowercase() != "none") {
+                individualValid = false
+                invalid(property, value, "none or the individual transform value")
+            } else if (function != null) {
+                individual += function
+            }
+        }
+    }
+    var listFunctions: List<PropValue.MapVal>? = null
     take("transform")?.let { value ->
         val functions = parseTransformList(value, draft)
         if (functions == null) {
             invalid(
                 "transform",
                 value,
-                "none or a list of translate/scale/rotate/matrix functions",
+                "none or a list of translate/scale/rotate/skew/matrix functions",
             )
         } else {
-            draft.props["transform"] = PropValue.ListVal(functions)
+            listFunctions = functions
         }
+    }
+    if (individualValid && (individual.isNotEmpty() || listFunctions != null)) {
+        draft.props["transform"] = PropValue.ListVal(individual + listFunctions.orEmpty())
     }
     take("transform-origin")?.let { value ->
         val origin = parseTransformOrigin(value, draft)
@@ -128,16 +150,12 @@ private fun HtmlConverter.parseTransformFunction(token: String, draft: NodeDraft
     // Comma syntax and space syntax both occur; a comma list with an
     // empty segment (`scale(2,)`) is invalid, not a shorter list.
     val rawArgs = token.substring(open + 1, token.length - 1)
-    val args = if (',' in rawArgs) {
-        rawArgs.split(',').map { it.trim() }
-    } else {
-        rawArgs.split(' ', '\t').filter { it.isNotBlank() }
-    }
-    if (args.any { it.isBlank() || it.any { char -> char.isWhitespace() } }) return null
+    val args = splitTransformArgs(rawArgs) ?: return null
     return when (name) {
         "translate", "translatex", "translatey" -> parseTranslateFunction(name, args, draft)
         "scale", "scalex", "scaley" -> parseScaleFunction(name, args)
         "rotate", "matrix" -> parseRotateMatrixFunction(name, args)
+        "skew", "skewx", "skewy" -> parseSkewFunction(name, args, draft)
         else -> null
     }
 }
@@ -152,11 +170,7 @@ private fun HtmlConverter.parseTranslateFunction(
     args: List<String>,
     draft: NodeDraft,
 ): PropValue.MapVal? {
-    fun length(arg: String): PropValue.Dim? = when (val size = parseCssSize(arg, viewport, draft.fontSizeDp)) {
-        is CssSize.Dp -> PropValue.Dim(size.value, DimUnit.DP)
-        is CssSize.Fraction -> PropValue.Dim(size.value, DimUnit.FRACTION)
-        else -> null
-    }
+    fun length(arg: String): PropValue? = parseCssSize(arg, viewport, draft.fontSizeDp)?.toPropValue()
     val zero = PropValue.Dim(0.0, DimUnit.DP)
     return when (name) {
         "translate" -> {
@@ -255,6 +269,13 @@ private fun parseRotateMatrixFunction(name: String, args: List<String>): PropVal
 internal fun parseCssAngleDegrees(value: String): Double? {
     val text = value.trim().lowercase()
     if (text == "0") return 0.0
+    if (isCssMathFunction(text)) {
+        return when (val math = parseCssMath(text, Viewport(0.0, 0.0), BASE_FONT_DP)) {
+            is CalcValue.Angle -> math.degrees
+            is CalcValue.Number -> if (math.value == 0.0) 0.0 else null
+            else -> null
+        }
+    }
     return when {
         text.endsWith("deg") -> parseCssNumber(text.dropLast(3))
         text.endsWith("grad") -> parseCssNumber(text.dropLast(4))?.times(0.9)
@@ -272,7 +293,7 @@ internal fun parseCssAngleDegrees(value: String): Double? {
  * y for `top`/`bottom`) and centers the other axis; two keyword
  * values may arrive in either axis order (`top left` = `left top`).
  */
-internal fun HtmlConverter.parseTransformOrigin(value: String, draft: NodeDraft): Pair<PropValue.Dim, PropValue.Dim>? {
+internal fun HtmlConverter.parseTransformOrigin(value: String, draft: NodeDraft): Pair<PropValue, PropValue>? {
     val tokens = splitValueTokens(value.trim().lowercase())
     if (tokens.size !in 1..2) return null
     val center = PropValue.Dim(0.5, DimUnit.FRACTION)
@@ -299,16 +320,108 @@ internal fun HtmlConverter.parseTransformOrigin(value: String, draft: NodeDraft)
  * axis as a fraction, a length as dp, a percentage as a fraction;
  * null for a keyword of the other axis or an unreadable value.
  */
-private fun HtmlConverter.transformOriginAxis(token: String, horizontal: Boolean, draft: NodeDraft): PropValue.Dim? =
+private fun HtmlConverter.transformOriginAxis(token: String, horizontal: Boolean, draft: NodeDraft): PropValue? =
     when (token) {
         "left" -> if (horizontal) PropValue.Dim(0.0, DimUnit.FRACTION) else null
         "right" -> if (horizontal) PropValue.Dim(1.0, DimUnit.FRACTION) else null
         "top" -> if (horizontal) null else PropValue.Dim(0.0, DimUnit.FRACTION)
         "bottom" -> if (horizontal) null else PropValue.Dim(1.0, DimUnit.FRACTION)
         "center" -> PropValue.Dim(0.5, DimUnit.FRACTION)
-        else -> when (val size = parseCssSize(token, viewport, draft.fontSizeDp)) {
-            is CssSize.Dp -> PropValue.Dim(size.value, DimUnit.DP)
-            is CssSize.Fraction -> PropValue.Dim(size.value, DimUnit.FRACTION)
-            else -> null
+        else -> parseCssSize(token, viewport, draft.fontSizeDp)?.toPropValue()
+    }
+
+/**
+ * Transform arguments split at top level: commas when present, else
+ * whitespace — nested `calc(…)` parentheses (and their spaces/commas)
+ * stay inside one argument. Null on an empty segment (`scale(2,)`).
+ */
+internal fun splitTransformArgs(raw: String): List<String>? {
+    fun splitTopLevel(separator: (Char) -> Boolean): List<String> {
+        val parts = mutableListOf<String>()
+        var depth = 0
+        var start = 0
+        for (index in raw.indices) {
+            when {
+                raw[index] == '(' -> depth++
+                raw[index] == ')' -> depth--
+                depth == 0 && separator(raw[index]) -> {
+                    parts += raw.substring(start, index)
+                    start = index + 1
+                }
+            }
+        }
+        parts += raw.substring(start)
+        return parts
+    }
+    val hasComma = splitTopLevel { it == ',' }.size > 1
+    val parts = if (hasComma) {
+        splitTopLevel { it == ',' }.map { it.trim() }
+    } else {
+        splitTopLevel { it.isWhitespace() }.map { it.trim() }.filter { it.isNotEmpty() }
+    }
+    return parts.takeIf { it.isNotEmpty() && it.none { part -> part.isEmpty() } }
+}
+
+/** `skew`/`skewX`/`skewY` as a `skew` map with Num `xDeg`/`yDeg`. */
+private fun HtmlConverter.parseSkewFunction(name: String, args: List<String>, draft: NodeDraft): PropValue.MapVal? {
+    fun angle(arg: String): Double? = if (isCssMathFunction(arg)) {
+        (parseCssMath(arg, viewport, draft.fontSizeDp) as? CalcValue.Angle)?.degrees
+    } else {
+        parseCssAngleDegrees(arg)
+    }
+    return when (name) {
+        "skew" -> {
+            if (args.size !in 1..2) {
+                null
+            } else {
+                val x = angle(args[0])
+                val y = if (args.size == 2) angle(args[1]) else 0.0
+                if (x == null || y == null) {
+                    null
+                } else {
+                    transformFnMap("skew", "xDeg" to PropValue.Num(x), "yDeg" to PropValue.Num(y))
+                }
+            }
+        }
+        "skewx" -> {
+            if (args.size != 1) {
+                null
+            } else {
+                angle(args[0])?.let {
+                    transformFnMap("skew", "xDeg" to PropValue.Num(it), "yDeg" to PropValue.Num(0.0))
+                }
+            }
+        }
+        else -> {
+            if (args.size != 1) {
+                null
+            } else {
+                angle(args[0])?.let {
+                    transformFnMap("skew", "xDeg" to PropValue.Num(0.0), "yDeg" to PropValue.Num(it))
+                }
+            }
         }
     }
+}
+
+/**
+ * One individual transform property (`translate`/`rotate`/`scale`) as
+ * its function map; null for `none` and for unreadable values (the
+ * caller distinguishes by the raw text). Axis forms of `rotate`
+ * (`x 45deg`) are 3D and degrade.
+ */
+internal fun HtmlConverter.parseIndividualTransform(
+    property: String,
+    value: String,
+    draft: NodeDraft,
+): PropValue.MapVal? {
+    val text = value.trim().lowercase()
+    if (text == "none") return null
+    val args = splitTransformArgs(text) ?: return null
+    return when (property) {
+        "translate" -> parseTranslateFunction("translate", args, draft)
+        "rotate" -> parseRotateMatrixFunction("rotate", args)
+        "scale" -> parseScaleFunction("scale", args)
+        else -> null
+    }
+}

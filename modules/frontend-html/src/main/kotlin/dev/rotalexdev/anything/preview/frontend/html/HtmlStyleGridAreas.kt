@@ -41,18 +41,39 @@ internal fun gridAreasShape(value: String): Pair<Int, Int>? {
     return columns to rows.size
 }
 
-/** A `grid-area` value: one area name, or 1–4 numeric line/`span N`/`auto` parts. */
+/** A `grid-area` value: one area name, or 1–4 line/named-line/`span`/`auto` parts. */
 internal fun isValidGridArea(value: String): Boolean {
     val text = value.trim()
     if (text.isEmpty()) return false
     if ('/' !in text && GRID_IDENT.matches(text) && text.lowercase() !in setOf("auto", "span")) return true
     val parts = text.split('/').map { it.trim().lowercase() }
     if (parts.size !in 1..4) return false
-    return parts.all { part ->
-        part == "auto" ||
-            part.toIntOrNull()?.let { it != 0 } == true ||
-            (part.startsWith("span") && part.removePrefix("span").trim().toIntOrNull()?.let { it > 0 } == true)
+    return parts.all { isValidGridLinePart(it) }
+}
+
+/** One placement part: `auto`, a line, a named line, `span N`, `span name`. */
+internal fun isValidGridLinePart(part: String): Boolean = part == "auto" ||
+    part.toIntOrNull()?.let { it != 0 } == true ||
+    isNamedLineToken(part) ||
+    isSpanNameToken(part) ||
+    (part.startsWith("span") && part.removePrefix("span").trim().toIntOrNull()?.let { it > 0 } == true)
+
+/** A named-line reference: `name`, `name 2`, `2 name` (not a keyword). */
+internal fun isNamedLineToken(token: String): Boolean {
+    val parts = token.trim().lowercase().split(Regex("\\s+")).filter { it.isNotEmpty() }
+    fun ident(text: String): Boolean = GRID_IDENT.matches(text) && text !in setOf("auto", "span", "default")
+    return when (parts.size) {
+        1 -> ident(parts[0])
+        2 -> (ident(parts[0]) && parts[1].toIntOrNull()?.let { it != 0 } == true) ||
+            (ident(parts[1]) && parts[0].toIntOrNull()?.let { it != 0 } == true)
+        else -> false
     }
+}
+
+/** A `span name` part (span to the next line with that name). */
+internal fun isSpanNameToken(token: String): Boolean {
+    val text = token.trim().lowercase()
+    return text.startsWith("span ") && isNamedLineToken(text.removePrefix("span").trim())
 }
 
 /** Splits on top-level whitespace, keeping `(…)` and `[…]` groups whole. */

@@ -17,6 +17,7 @@ internal fun HtmlConverter.applyGrid(
     take: (String) -> String?,
     invalid: (String, String, String) -> Unit,
 ) {
+    applyGridTemplateShorthand(draft, take, invalid)
     for (property in listOf("grid-template-columns", "grid-template-rows")) {
         take(property)?.let { value ->
             val normalized = normalizeGridTrackList(draft, value)
@@ -82,8 +83,22 @@ internal fun applyGridAreaDecomposition(draft: NodeDraft, value: String) {
         return
     }
     val parts = value.split('/').map { it.trim().lowercase() }
-    decomposeGridAreaAxis(draft, parts.getOrNull(0), parts.getOrNull(2), "gridRowStart", "rowSpan")
-    decomposeGridAreaAxis(draft, parts.getOrNull(1), parts.getOrNull(3), "gridColumnStart", "columnSpan")
+    decomposeGridAreaAxis(
+        draft,
+        parts.getOrNull(0),
+        parts.getOrNull(2),
+        "gridRowStart",
+        "gridRowEnd",
+        "rowSpan",
+    )
+    decomposeGridAreaAxis(
+        draft,
+        parts.getOrNull(1),
+        parts.getOrNull(3),
+        "gridColumnStart",
+        "gridColumnEnd",
+        "columnSpan",
+    )
 }
 
 /** One axis of a numeric `grid-area`: start line and/or span as typed props. */
@@ -92,8 +107,17 @@ private fun decomposeGridAreaAxis(
     startToken: String?,
     endToken: String?,
     startKey: String,
+    endKey: String,
     spanKey: String,
 ) {
+    // Named lines stay string props; the renderer resolves them
+    // against the container template (unknown here).
+    if (startToken != null && isNamedLineToken(startToken)) {
+        draft.props[startKey] = PropValue.Str(startToken)
+    }
+    if (endToken != null && (isNamedLineToken(endToken) || isSpanNameToken(endToken))) {
+        draft.props[endKey] = PropValue.Str(endToken)
+    }
     fun line(token: String?): Int? = token?.toIntOrNull()?.takeIf { it != 0 }
     fun span(token: String?): Int? = token
         ?.takeIf { it.startsWith("span") }
@@ -113,8 +137,9 @@ internal val GRID_IDENT: Regex = Regex("""^-?[A-Za-z_][A-Za-z0-9_-]*$""")
 /**
  * A track list normalized for the renderer: keywords lowercased, lengths
  * resolved to px, `repeat()`/`minmax()` structure kept. Null when any
- * token is outside the supported grammar (`calc()`, `fit-content()`,
- * `repeat(auto-fill, …)`, negative or unitless-nonzero sizes).
+ * token is outside the supported grammar (`repeat(auto-fill, …)`,
+ * negative or unitless-nonzero sizes). A mixed `calc()` bound stays
+ * as a normalized `calc(fraction% ± dp)` string for the renderer.
  */
 internal fun HtmlConverter.normalizeGridTrackList(draft: NodeDraft, value: String): String? {
     val text = value.trim().lowercase()
@@ -128,6 +153,12 @@ internal fun HtmlConverter.normalizeGridTrackList(draft: NodeDraft, value: Strin
                     .split(Regex("\\s+")).filter { it.isNotEmpty() }
                 if (!token.endsWith("]") || names.isEmpty() || names.any { !GRID_IDENT.matches(it) }) return null
                 normalized += token
+            }
+            token.startsWith("fit-content(") -> {
+                val inner = token.substring(token.indexOf('(') + 1, token.length - 1)
+                val bound = normalizeGridBound(draft, inner, allowFr = false) ?: return null
+                normalized += "minmax(auto, $bound)"
+                expanded++
             }
             token.startsWith("repeat(") -> {
                 val repeat = normalizeGridRepeat(draft, token) ?: return null
@@ -182,6 +213,18 @@ private fun HtmlConverter.normalizeGridTrack(draft: NodeDraft, token: String): S
 private fun HtmlConverter.normalizeGridBound(draft: NodeDraft, token: String, allowFr: Boolean): String? {
     val text = token.trim()
     if (text in setOf("auto", "min-content", "max-content")) return text
+    if (isCssMathFunction(text)) {
+        val math = parseCssMath(text, viewport, draft.fontSizeDp) as? CalcValue.Length ?: return null
+        return when {
+            math.fraction == 0.0 -> math.dp.takeIf { it >= 0.0 }?.let { "${formatGridDp(it)}px" }
+            math.dp == 0.0 -> (math.fraction * 100).takeIf { it >= 0.0 }
+                ?.let { "${formatGridDp(it)}%" }
+            else -> {
+                val sign = if (math.dp >= 0) "+" else "-"
+                "calc(${formatGridDp(math.fraction * 100)}% $sign ${formatGridDp(kotlin.math.abs(math.dp))}px)"
+            }
+        }
+    }
     val match = GRID_LENGTH.matchEntire(text) ?: return null
     val number = match.groupValues[1]
     return when (val unit = match.groupValues[2]) {

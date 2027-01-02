@@ -111,6 +111,16 @@ public data class Affine(
         }
 
         /** Rotation around [pivot] instead of the origin. */
+        /** CSS `skew(xDeg, yDeg)`: x shears by tan(x), y by tan(y). */
+        public fun skew(xDegrees: Double, yDegrees: Double = 0.0): Affine = Affine(
+            1.0,
+            kotlin.math.tan(Math.toRadians(yDegrees)),
+            kotlin.math.tan(Math.toRadians(xDegrees)),
+            1.0,
+            0.0,
+            0.0,
+        )
+
         public fun rotate(degrees: Double, pivot: Point): Affine =
             translate(pivot.x, pivot.y) * rotate(degrees) * translate(-pivot.x, -pivot.y)
     }

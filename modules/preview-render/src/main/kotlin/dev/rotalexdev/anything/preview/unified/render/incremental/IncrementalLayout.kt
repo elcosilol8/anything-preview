@@ -227,6 +227,7 @@ public class IncrementalLayoutEngine(
             is SizeSpec.Fixed -> spec.dp
             SizeSpec.Fill -> if (maxOffered.isFinite()) maxOffered else null
             is SizeSpec.Fraction -> if (maxOffered.isFinite()) maxOffered * spec.fraction else null
+            is SizeSpec.Calc -> if (maxOffered.isFinite()) spec.resolve(maxOffered) else null
         }
         if (pinned == null) return constraints
         val clamped = if (horizontal) constraints.constrainWidth(pinned) else constraints.constrainHeight(pinned)

@@ -137,6 +137,7 @@ internal fun HtmlConverter.flexBasisProp(value: String, draft: NodeDraft): PropV
     return when (val size = parseCssSize(value, viewport, draft.fontSizeDp)) {
         is CssSize.Dp -> size.value.takeIf { it >= 0.0 }?.let { PropValue.Dim(it, DimUnit.DP) }
         is CssSize.Fraction -> size.value.takeIf { it >= 0.0 }?.let { PropValue.Dim(it, DimUnit.FRACTION) }
+        is CssSize.Mixed -> size.toPropValue()
         else -> null
     }
 }

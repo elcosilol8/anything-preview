@@ -402,7 +402,7 @@ class HtmlStyleLayoutTest {
         assertTrue(autoFill.diagnostics.any { it.code == "html.invalid-value" }, autoFill.diagnostics.toString())
         assertNull(autoFill.root.props.string("gridTemplateColumns"))
 
-        val bogusArea = success("""<div style="grid-area: 1 / banana">x</div>""")
+        val bogusArea = success("""<div style="grid-area: 1 / span 0">x</div>""")
         assertTrue(bogusArea.diagnostics.any { it.code == "html.invalid-value" }, bogusArea.diagnostics.toString())
         assertNull(bogusArea.root.props.string("gridArea"))
     }

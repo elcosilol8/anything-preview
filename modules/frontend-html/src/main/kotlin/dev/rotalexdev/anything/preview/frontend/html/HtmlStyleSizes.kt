@@ -45,6 +45,8 @@ internal fun HtmlConverter.applyDeclaredSize(
             val spec = if (size.value >= 1.0) SizeSpec.Fill else SizeSpec.Fraction(size.value)
             setDeclaredSize(draft, isWidth, spec, fixedDp = null)
         }
+        is CssSize.Mixed ->
+            setDeclaredSize(draft, isWidth, SizeSpec.Calc(size.fraction, size.dp), fixedDp = null)
         // `auto` keeps the axis auto-or-absent for aspect-ratio; a
         // sizing keyword is a definite wrap and clears the flag.
         CssSize.Auto -> setDeclaredSize(draft, isWidth, SizeSpec.Wrap, fixedDp = null, definite = false)
@@ -98,6 +100,7 @@ internal fun HtmlConverter.applySizeConstraint(
         } else {
             draft.props[camelCase(property)] = PropValue.Dim(size.value, DimUnit.FRACTION)
         }
+        is CssSize.Mixed -> draft.props[camelCase(property)] = size.toPropValue()!!
         else -> invalid(property, value, "a non-negative length or percentage")
     }
 }

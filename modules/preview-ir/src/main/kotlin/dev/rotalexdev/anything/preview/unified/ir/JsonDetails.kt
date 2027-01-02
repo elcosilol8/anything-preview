@@ -47,6 +47,11 @@ private fun SizeSpec.sizeSpecJson(level: Int, indent: Int): String {
         SizeSpec.Fill -> listOf("type" to jsonString("fill"))
         SizeSpec.Wrap -> listOf("type" to jsonString("wrap"))
         is SizeSpec.Fraction -> listOf("type" to jsonString("fraction"), "fraction" to formatNumber(fraction))
+        is SizeSpec.Calc -> listOf(
+            "type" to jsonString("calc"),
+            "fraction" to formatNumber(fraction),
+            "dp" to formatNumber(dp),
+        )
     }
     return jsonObject(fields, level, indent)
 }

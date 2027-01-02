@@ -131,6 +131,7 @@ internal fun HtmlConverter.offsetProp(token: String, draft: NodeDraft): PropValu
     when (val size = parseCssSize(token, viewport, draft.fontSizeDp)) {
         is CssSize.Dp -> PropValue.Dim(size.value, DimUnit.DP)
         is CssSize.Fraction -> PropValue.Dim(size.value, DimUnit.FRACTION)
+        is CssSize.Mixed -> size.toPropValue()
         else -> null
     }
 

@@ -14,21 +14,23 @@ import kotlin.math.max
  * IR convenience spelling), percentages, `fr`, `auto` (with
  * `min-content`/`max-content` approximated as `auto`),
  * `repeat(n, …)`, `minmax(a, b)` with `a` a length/percentage/`auto`
- * and `b` an `fr`/length/percentage/`auto`, `none`, and named lines
- * (`[name]`, skipped: line names are not resolved). Anything else —
- * `repeat(auto-fill, …)`, `fit-content(…)`, `calc(…)`, negative sizes —
- * makes the whole template unreadable and the caller degrades to the
- * uniform-track behavior instead of guessing.
+ * and `b` an `fr`/length/percentage/`auto`, `fit-content(bound)` as
+ * `minmax(auto, bound)`, a mixed `calc(fraction% ± dp)` bound, `none`,
+ * and named lines (`[name …]`, resolved by placement, including
+ * inside `repeat()`). Anything else — `repeat(auto-fill, …)`,
+ * negative sizes — makes the whole template unreadable and the
+ * caller degrades to the uniform-track behavior instead of guessing.
  */
 
 /** One bound of a `minmax()`, or the floor of a flexible track. */
-internal enum class TrackBoundKind { FIXED, PERCENT, AUTO }
+internal enum class TrackBoundKind { FIXED, PERCENT, AUTO, CALC }
 
-internal data class TrackBound(val kind: TrackBoundKind, val value: Double = 0.0) {
+internal data class TrackBound(val kind: TrackBoundKind, val value: Double = 0.0, val dp: Double = 0.0) {
     /** Definite dp for [extent], or null when content-sized/indefinite. */
     fun resolve(extent: Double?): Double? = when (kind) {
         TrackBoundKind.FIXED -> value
         TrackBoundKind.PERCENT -> extent?.let { it * value }
+        TrackBoundKind.CALC -> extent?.let { (it * value + dp).coerceAtLeast(0.0) }
         TrackBoundKind.AUTO -> null
     }
 }
@@ -77,38 +79,127 @@ private val AREA_NAME: Regex = Regex("""^-?[A-Za-z_][A-Za-z0-9_-]*$""")
  * Parses a track-list string. Null when unreadable; an empty list for
  * `none` (a valid template with no explicit tracks).
  */
-internal fun parseGridTracks(value: String?): List<GridTrack>? {
+internal fun parseGridTracks(value: String?): List<GridTrack>? = parseGridTemplate(value)?.tracks
+
+/** A parsed track list plus its named lines (name to 0-based line indexes). */
+internal data class GridTemplate(val tracks: List<GridTrack>, val lineNames: Map<String, List<Int>>)
+
+/**
+ * Parses a track list keeping `[name …]` line names at their line
+ * position (line 0 before the first track), expanding names inside
+ * `repeat()` once per iteration. Null when unreadable.
+ */
+internal fun parseGridTemplate(value: String?): GridTemplate? {
     val text = value?.trim().orEmpty()
     if (text.isEmpty()) return null
-    if (text.equals("none", ignoreCase = true)) return emptyList()
+    if (text.equals("none", ignoreCase = true)) return GridTemplate(emptyList(), emptyMap())
     val tracks = mutableListOf<GridTrack>()
-    for (token in splitTrackTokens(text)) {
-        if (token.startsWith("[")) continue // named line: skipped, not resolved
-        val expanded = expandTrackToken(token) ?: return null
-        tracks += expanded
-        if (tracks.size > MAX_TRACKS) return null
+    val lineNames = mutableMapOf<String, MutableList<Int>>()
+    fun recordNames(token: String, atLine: Int): Boolean {
+        val names = bracketNames(token) ?: return false
+        for (name in names) lineNames.getOrPut(name) { mutableListOf() } += atLine
+        return true
     }
-    return tracks.takeIf { it.isNotEmpty() }
+    for (token in splitTrackTokens(text)) {
+        when {
+            token.startsWith("[") -> if (!recordNames(token, tracks.size)) return null
+            token.lowercase().startsWith("repeat(") -> {
+                val repeat = expandRepeatToken(token) ?: return null
+                repeat(repeat.count) {
+                    for ((name, lines) in repeat.lineNames) {
+                        for (line in lines) {
+                            lineNames.getOrPut(name) { mutableListOf() } += tracks.size + line
+                        }
+                    }
+                    tracks += repeat.tracks
+                }
+                if (tracks.size > MAX_TRACKS) return null
+            }
+            else -> {
+                tracks += parseGridTrack(token) ?: return null
+                if (tracks.size > MAX_TRACKS) return null
+            }
+        }
+    }
+    return tracks.takeIf { it.isNotEmpty() }?.let { GridTemplate(it, lineNames) }
 }
 
-/** One token as tracks: a plain track, or a `repeat(n, …)` expansion. */
-private fun expandTrackToken(token: String): List<GridTrack>? {
-    val lower = token.lowercase()
-    if (!lower.startsWith("repeat(")) return parseGridTrack(token)?.let { listOf(it) }
-    if (!lower.endsWith(")")) return null
+/** The names inside a `[name …]` token; null when malformed. */
+private fun bracketNames(token: String): List<String>? {
+    if (!token.endsWith("]")) return null
+    val names = token.removeSurrounding("[", "]").trim()
+        .split(Regex("\\s+")).filter { it.isNotEmpty() }
+    return names.takeIf { it.isNotEmpty() && it.all { name -> AREA_NAME.matches(name) } }
+}
+
+/** One `repeat(n, …)` expansion: its tracks, inner line names, count. */
+private class RepeatExpansion(val tracks: List<GridTrack>, val lineNames: Map<String, List<Int>>, val count: Int)
+
+private fun expandRepeatToken(token: String): RepeatExpansion? {
+    if (!token.endsWith(")")) return null
     val inner = token.substring(token.indexOf('(') + 1, token.length - 1)
     val comma = topLevelComma(inner) ?: return null
     val count = inner.substring(0, comma).trim().toIntOrNull()?.takeIf { it in 1..MAX_TRACKS }
         ?: return null
-    val repeated = mutableListOf<GridTrack>()
+    val tracks = mutableListOf<GridTrack>()
+    val lineNames = mutableMapOf<String, MutableList<Int>>()
     for (part in splitTrackTokens(inner.substring(comma + 1))) {
-        if (part.startsWith("[")) continue
-        // Nested repeat() is invalid CSS and stays unreadable here.
-        if (part.lowercase().startsWith("repeat(")) return null
-        repeated += parseGridTrack(part) ?: return null
+        when {
+            part.startsWith("[") -> {
+                val names = bracketNames(part) ?: return null
+                for (name in names) lineNames.getOrPut(name) { mutableListOf() } += tracks.size
+            }
+            part.lowercase().startsWith("repeat(") -> return null
+            else -> tracks += parseGridTrack(part) ?: return null
+        }
     }
-    if (repeated.isEmpty() || repeated.size * count > MAX_TRACKS) return null
-    return List(count) { repeated }.flatten()
+    if (tracks.isEmpty() || tracks.size * count > MAX_TRACKS) return null
+    return RepeatExpansion(tracks, lineNames, count)
+}
+
+/**
+ * Resolves a named-line reference (`name`, `name 2`, `2 name`,
+ * `name -1`) to a 0-based line index against [lineNames] plus the
+ * implicit `area-start`/`area-end` lines of [areas] on this axis.
+ * Null when the name or occurrence does not exist.
+ */
+internal fun resolveNamedLine(
+    token: String,
+    lineNames: Map<String, List<Int>>,
+    areas: GridAreas?,
+    horizontal: Boolean,
+): Int? {
+    val parts = token.trim().lowercase().split(Regex("\\s+")).filter { it.isNotEmpty() }
+    val (name, occurrence) = when (parts.size) {
+        1 -> parts[0] to 1
+        2 -> {
+            val first = parts[0].toIntOrNull()
+            val second = parts[1].toIntOrNull()
+            when {
+                first != null && second == null -> parts[1] to first
+                second != null && first == null -> parts[0] to second
+                else -> return null
+            }
+        }
+        else -> return null
+    }
+    if (!AREA_NAME.matches(name) || occurrence == 0) return null
+    val lines = lineNames[name] ?: implicitAreaLine(name, areas, horizontal)?.let { listOf(it) }
+        ?: return null
+    val index = if (occurrence > 0) occurrence - 1 else lines.size + occurrence
+    return lines.getOrNull(index)
+}
+
+/** The implicit `name-start`/`name-end` line of a named area, if any. */
+private fun implicitAreaLine(name: String, areas: GridAreas?, horizontal: Boolean): Int? {
+    if (areas == null) return null
+    for ((areaName, rect) in areas.rects) {
+        if (name == "$areaName-start") return if (horizontal) rect.column else rect.row
+        if (name == "$areaName-end") {
+            return if (horizontal) rect.column + rect.columnSpan else rect.row + rect.rowSpan
+        }
+    }
+    return null
 }
 
 /** One track token; null when outside the supported grammar. */
@@ -117,12 +208,20 @@ private fun parseGridTrack(token: String): GridTrack? {
     return when {
         lower == "auto" || lower == "min-content" || lower == "max-content" -> GridTrack(auto = true)
         lower.startsWith("minmax(") && lower.endsWith(")") -> parseMinMax(token)
+        lower.startsWith("fit-content(") && lower.endsWith(")") -> {
+            val inner = token.substring(token.indexOf('(') + 1, token.length - 1)
+            when (val bound = parseTrackBound(inner, allowFr = false)) {
+                is ParsedBound.Definite -> GridTrack(auto = true, cap = bound.bound)
+                else -> null
+            }
+        }
         else -> when (val bound = parseTrackBound(lower, allowFr = true)) {
             null -> null
             is ParsedBound.Flexible -> GridTrack(fr = bound.weight, floor = TrackBound(TrackBoundKind.AUTO))
             is ParsedBound.Definite -> when (bound.bound.kind) {
                 TrackBoundKind.FIXED -> GridTrack(fixed = bound.bound.value)
                 TrackBoundKind.PERCENT -> GridTrack(percent = bound.bound.value)
+                TrackBoundKind.CALC -> GridTrack(fixed = bound.bound.dp, percent = bound.bound.value)
                 TrackBoundKind.AUTO -> GridTrack(auto = true)
             }
         }
@@ -140,6 +239,7 @@ private fun parseTrackBound(token: String, allowFr: Boolean): ParsedBound? {
     if (lower == "auto" || lower == "min-content" || lower == "max-content") {
         return ParsedBound.Definite(TrackBound(TrackBoundKind.AUTO))
     }
+    if (lower.startsWith("calc(") && lower.endsWith(")")) return parseCalcBound(lower)
     val match = TRACK_NUMBER.matchEntire(lower) ?: return null
     val number = match.groupValues[1].toDoubleOrNull() ?: return null
     return when (match.groupValues[2]) {
@@ -148,6 +248,22 @@ private fun parseTrackBound(token: String, allowFr: Boolean): ParsedBound? {
         else -> ParsedBound.Definite(TrackBound(TrackBoundKind.FIXED, number))
     }
 }
+
+/**
+ * A normalized mixed calc bound (`calc(50% - 10px)`, as the HTML
+ * frontend emits): fraction plus dp. Pure forms stay plain bounds.
+ */
+private fun parseCalcBound(token: String): ParsedBound? {
+    val inner = token.substring(5, token.length - 1).trim()
+    val match = CALC_BOUND.matchEntire(inner) ?: return null
+    val fraction = match.groupValues[1].toDoubleOrNull()?.div(100.0) ?: return null
+    val dp = match.groupValues[3].toDoubleOrNull() ?: return null
+    val signedDp = if (match.groupValues[2] == "-") -dp else dp
+    return ParsedBound.Definite(TrackBound(TrackBoundKind.CALC, fraction, signedDp))
+}
+
+private val CALC_BOUND: Regex =
+    Regex("^(-?\\d+(?:\\.\\d+)?|-?\\.\\d+)%\\s*([+-])\\s*(\\d+(?:\\.\\d+)?|\\.\\d+)(?:px|dp)$")
 
 /** `minmax(a, b)`: `a` length/percentage/`auto`; `b` `fr`/length/percentage/`auto`. */
 private fun parseMinMax(token: String): GridTrack? {
@@ -165,6 +281,8 @@ private fun parseMinMax(token: String): GridTrack? {
                 GridTrack(fixed = min.value, cap = maxBound.bound)
             min.kind == TrackBoundKind.PERCENT ->
                 GridTrack(percent = min.value, cap = maxBound.bound)
+            min.kind == TrackBoundKind.CALC ->
+                GridTrack(fixed = min.dp, percent = min.value, cap = maxBound.bound)
             else -> GridTrack(auto = true, cap = maxBound.bound)
         }
     }
@@ -279,13 +397,19 @@ private fun rectOf(rows: List<List<String?>>, name: String): GridAreaRect? {
 }
 
 /**
- * Reads a `grid-area` value against [areas]: a bare name looks the
- * area up (unknown/non-rectangular names return null, degrading to
- * auto-placement); slash forms are numeric lines/spans in
+ * Reads a `grid-area` value against [areas] and the templates' named
+ * lines: a bare name looks the area up (unknown/non-rectangular names
+ * return null, degrading to auto-placement); slash forms are lines,
+ * named lines, `span N`, `span name` or `auto` in
  * row/column/row-end/column-end order. Negative lines count back
  * from the last declared line of [areas] when it is known.
  */
-internal fun parseGridArea(value: String?, areas: GridAreas?): GridAreaPlacement? {
+internal fun parseGridArea(
+    value: String?,
+    areas: GridAreas?,
+    columnLines: Map<String, List<Int>> = emptyMap(),
+    rowLines: Map<String, List<Int>> = emptyMap(),
+): GridAreaPlacement? {
     val text = value?.trim().orEmpty()
     if (text.isEmpty()) return null
     if ('/' !in text && AREA_NAME.matches(text) && text.lowercase() !in setOf("auto", "span")) {
@@ -294,30 +418,70 @@ internal fun parseGridArea(value: String?, areas: GridAreas?): GridAreaPlacement
     }
     val parts = text.split('/').map { it.trim().lowercase() }
     if (parts.size !in 1..4) return null
-    val row = areaAxis(parts.getOrNull(0), parts.getOrNull(2), areas?.rows) ?: return null
-    val column = areaAxis(parts.getOrNull(1), parts.getOrNull(3), areas?.columns) ?: return null
+    val row = areaAxis(parts.getOrNull(0), parts.getOrNull(2), areas?.rows, rowLines, areas, false)
+        ?: return null
+    val column = areaAxis(parts.getOrNull(1), parts.getOrNull(3), areas?.columns, columnLines, areas, true)
+        ?: return null
     if (row.first == null && row.second == null && column.first == null && column.second == null) return null
     return GridAreaPlacement(column.first, row.first, column.second, row.second)
 }
 
-/** (start index, span) for one axis of a numeric `grid-area`; null pair when unreadable. */
-private fun areaAxis(startToken: String?, endToken: String?, declaredTracks: Int?): Pair<Int?, Int?>? {
+/**
+ * One axis of a slash placement (`grid-area` axis, `grid-column`,
+ * `grid-row`): (start index, span), either may be indefinite. A
+ * `span name` end spans to the next line with that name after the
+ * start; without a definite start it degrades to span 1, declared.
+ * Null pair when a part is unreadable.
+ */
+internal fun gridAxisPlacement(
+    startToken: String?,
+    endToken: String?,
+    declaredTracks: Int?,
+    lineNames: Map<String, List<Int>>,
+    areas: GridAreas?,
+    horizontal: Boolean,
+): Pair<Int?, Int?>? = areaAxis(startToken, endToken, declaredTracks, lineNames, areas, horizontal)
+
+/** (start index, span) for one axis; null pair when unreadable. */
+private fun areaAxis(
+    startToken: String?,
+    endToken: String?,
+    declaredTracks: Int?,
+    lineNames: Map<String, List<Int>>,
+    areas: GridAreas?,
+    horizontal: Boolean,
+): Pair<Int?, Int?>? {
     fun line(token: String): Int? {
-        val number = token.toIntOrNull()?.takeIf { it != 0 } ?: return null
-        return if (number > 0) number - 1 else declaredTracks?.let { max(0, it + 1 + number) }
+        val number = token.toIntOrNull()?.takeIf { it != 0 }
+        if (number != null) {
+            return if (number > 0) number - 1 else declaredTracks?.let { max(0, it + 1 + number) }
+        }
+        return resolveNamedLine(token, lineNames, areas, horizontal)
     }
-    fun span(token: String): Int? = token.removePrefix("span").trim().toIntOrNull()
+    fun spanCount(token: String): Int? = token.removePrefix("span").trim().toIntOrNull()
         ?.takeIf { token.startsWith("span") && it > 0 }
+    fun spanName(token: String): String? = token.removePrefix("span").trim()
+        .takeIf { token.startsWith("span") && spanCount(token) == null && it.isNotEmpty() }
     val start = when {
         startToken == null || startToken == "auto" -> null
-        span(startToken) != null -> null
+        spanCount(startToken) != null || spanName(startToken) != null -> null
         else -> line(startToken) ?: return null
     }
-    val startSpan = startToken?.let { span(it) }
+    val startSpan = startToken?.let { spanCount(it) }
     var resolvedStart = start
     val endSpan = when {
         endToken == null || endToken == "auto" -> null
-        span(endToken) != null -> span(endToken)
+        spanCount(endToken) != null -> spanCount(endToken)
+        spanName(endToken) != null -> {
+            val name = spanName(endToken)!!
+            val from = (start ?: 0) + 1
+            val target = (
+                lineNames[name].orEmpty() +
+                    listOfNotNull(implicitAreaLine(name, areas, horizontal))
+                )
+                .filter { it >= from }.minOrNull()
+            if (start != null && target != null) target - start else 1
+        }
         else -> {
             val end = line(endToken) ?: return null
             when {
@@ -386,10 +550,17 @@ private fun contentSizes(trackCount: Int, contributions: List<TrackContribution>
 
 /** A track's size before flexible distribution and span deficits. */
 private fun baseSize(track: GridTrack, content: Double, extent: Double?): Double = when {
+    track.fixed != null && track.percent != null ->
+        extent?.let { (it * track.percent + track.fixed).coerceAtLeast(0.0) } ?: content
     track.fixed != null -> track.fixed
     track.percent != null -> extent?.let { it * track.percent } ?: content
     track.isFlexible -> track.floor?.resolve(extent) ?: content
-    else -> max(content, track.floor?.resolve(extent) ?: 0.0)
+    else -> {
+        val base = max(content, track.floor?.resolve(extent) ?: 0.0)
+        // A cap also bounds content (`fit-content(50px)` with 80dp of
+        // content is 50), not only growth toward it.
+        track.cap?.resolve(extent)?.let { minOf(base, it) } ?: base
+    }
 }
 
 /**

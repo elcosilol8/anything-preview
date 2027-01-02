@@ -103,6 +103,16 @@ internal fun deriveBoxModelSizes(draft: NodeDraft, borderBox: Boolean, ratio: Do
     val border = borderAxisDp(draft)
     widthDp?.let { draft.width = boxModelSpec(it, padding.left + padding.right + border, borderBox) }
     heightDp?.let { draft.height = boxModelSpec(it, padding.top + padding.bottom + border, borderBox) }
+    // A calc() size under content-box grows by the extras on its dp
+    // component; border-box already declares the total.
+    if (!borderBox) {
+        (draft.width as? SizeSpec.Calc)?.let {
+            draft.width = it.copy(dp = it.dp + padding.left + padding.right + border)
+        }
+        (draft.height as? SizeSpec.Calc)?.let {
+            draft.height = it.copy(dp = it.dp + padding.top + padding.bottom + border)
+        }
+    }
 }
 
 /** The missing axis from the ratio, when this axis is auto/absent. */
@@ -128,7 +138,9 @@ internal fun boxModelSpec(declared: Double, extras: Double, borderBox: Boolean):
 
 /** Horizontal auto margins, unless the author declared `align-self`. */
 internal fun applyAutoMargins(draft: NodeDraft, declarations: Map<String, String>) {
-    val definiteWidth = draft.width is SizeSpec.Fixed || draft.width is SizeSpec.Fraction
+    val definiteWidth = draft.width is SizeSpec.Fixed ||
+        draft.width is SizeSpec.Fraction ||
+        draft.width is SizeSpec.Calc
     if (draft.marginLeftAuto && draft.marginRightAuto) {
         draft.props["marginAuto"] = PropValue.Bool(true)
         if (definiteWidth && "align-self" !in declarations) {

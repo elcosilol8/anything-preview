@@ -84,32 +84,43 @@ internal fun applyTextOverflow(
 }
 
 /**
- * `grid-column`/`grid-row` placement: `span N`, `start / span N` and
- * `start / end` resolve to the span props the grid strategy consumes,
- * plus the declared start line as a typed prop (auto-flow placement
- * does not honor explicit starts yet, declared rather than faked).
+ * `grid-column`/`grid-row` placement: numeric lines and `span N`
+ * resolve to the typed start/span props; named lines and `span name`
+ * stay as string start/end props plus the raw axis string, which the
+ * grid strategy resolves against the container template.
  */
 internal fun applyGridPlacement(
     draft: NodeDraft,
     take: (String) -> String?,
     invalid: (String, String, String) -> Unit,
 ) {
-    for ((property, spanKey, startKey) in listOf(
-        Triple("grid-column", "columnSpan", "gridColumnStart"),
-        Triple("grid-row", "rowSpan", "gridRowStart"),
+    for ((property, spanKey, startKey, endKey) in listOf(
+        GridAxisKeys("grid-column", "columnSpan", "gridColumnStart", "gridColumnEnd"),
+        GridAxisKeys("grid-row", "rowSpan", "gridRowStart", "gridRowEnd"),
     )) {
         take(property)?.let { value ->
-            val placement = parseGridPlacement(value)
-            if (placement == null) {
-                invalid(property, value, "span N, start / span N or start / end")
+            val parts = value.split('/').map { it.trim().lowercase() }
+            if (parts.size !in 1..2 || parts.any { !isValidGridLinePart(it) }) {
+                invalid(property, value, "span N, start / span N, start / end or named lines")
             } else {
-                draft.props[spanKey] = PropValue.Num(placement.second.toDouble())
-                placement.first?.let { draft.props[startKey] = PropValue.Num(it.toDouble()) }
+                val placement = parseGridPlacement(value)
+                if (placement != null) {
+                    draft.props[spanKey] = PropValue.Num(placement.second.toDouble())
+                    placement.first?.let { draft.props[startKey] = PropValue.Num(it.toDouble()) }
+                }
+                if (isNamedLineToken(parts[0])) draft.props[startKey] = PropValue.Str(parts[0])
+                parts.getOrNull(1)?.let { end ->
+                    if (isNamedLineToken(end) || isSpanNameToken(end)) {
+                        draft.props[endKey] = PropValue.Str(end)
+                    }
+                }
                 draft.props[camelCase(property)] = PropValue.Str(value.trim())
             }
         }
     }
 }
+
+private data class GridAxisKeys(val property: String, val spanKey: String, val startKey: String, val endKey: String)
 
 /** (start line or null, span) for one grid placement value. */
 internal fun parseGridPlacement(value: String): Pair<Int?, Int>? {
@@ -279,7 +290,9 @@ internal fun applyGridAutoFlow(
                 line != null -> draft.props[key] = PropValue.Num(line.toDouble())
                 span != null -> draft.props[spanKey] = PropValue.Num(span.toDouble())
                 token == "auto" -> Unit
-                else -> invalid(property, value, "a line number, span N or auto")
+                isNamedLineToken(token) || isSpanNameToken(token) ->
+                    draft.props[key] = PropValue.Str(token)
+                else -> invalid(property, value, "a line number, named line, span N, span name or auto")
             }
         }
     }

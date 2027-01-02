@@ -172,6 +172,7 @@ internal fun CanonicalWriter.sizeSpec(tag: String, spec: SizeSpec?): CanonicalWr
         SizeSpec.Fill -> field(tag, "fill")
         SizeSpec.Wrap -> field(tag, "wrap")
         is SizeSpec.Fraction -> field(tag, "fraction").field("f", spec.fraction)
+        is SizeSpec.Calc -> field(tag, "calc").field("f", spec.fraction).field("dp", spec.dp)
     }
     return this
 }

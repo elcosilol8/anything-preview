@@ -236,6 +236,12 @@ internal fun UiNode.resolveDimProp(key: String, density: Float, fontScale: Float
         } else {
             value.toDp(density, fontScale)
         }
+        // A mixed calc() length: fraction of the basis plus a dp offset.
+        is PropValue.MapVal -> {
+            val fraction = (value.entries["fraction"] as? PropValue.Num)?.value
+            val dp = (value.entries["dp"] as? PropValue.Num)?.value
+            if (fraction == null || dp == null || !basis.isFinite()) null else fraction * basis + dp
+        }
         else -> null
     }
 
@@ -280,7 +286,7 @@ internal fun UiNode.isOutOfFlow(): Boolean = positionKeyword() in setOf("absolut
 internal fun UiNode.isPositioned(): Boolean = positionKeyword() != "static"
 
 /** Transform function names the paint pass composes; see the `transform` row above. */
-private val TRANSFORM_FUNCTIONS: Set<String> = setOf("translate", "scale", "rotate", "matrix")
+private val TRANSFORM_FUNCTIONS: Set<String> = setOf("translate", "scale", "rotate", "skew", "matrix")
 
 /**
  * True when this node declares a transform other than `none` (a
@@ -352,6 +358,11 @@ private fun transformFunctionAffine(
         } else {
             value.toDp(density, fontScale)
         }
+        is PropValue.MapVal -> {
+            val fraction = (value.entries["fraction"] as? PropValue.Num)?.value
+            val dp = (value.entries["dp"] as? PropValue.Num)?.value
+            if (fraction == null || dp == null) null else fraction * basis + dp
+        }
         else -> null
     }
     return when ((fields["fn"] as? PropValue.Str)?.value) {
@@ -364,6 +375,7 @@ private fun transformFunctionAffine(
             Affine.scale(x, num("y") ?: x)
         }
         "rotate" -> num("deg")?.let { Affine.rotate(it) }
+        "skew" -> Affine.skew(num("xDeg") ?: 0.0, num("yDeg") ?: 0.0)
         "matrix" -> {
             val a = num("a") ?: return null
             val b = num("b") ?: return null

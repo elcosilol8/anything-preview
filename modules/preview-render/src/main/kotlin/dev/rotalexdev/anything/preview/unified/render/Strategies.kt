@@ -963,9 +963,15 @@ public object StackLayout : LayoutStrategy {
  * declared). Explicit placements and spans beyond the declared tracks
  * create implicit tracks, sized by `gridAutoColumns`/`gridAutoRows`
  * when declared. A negative start line counts back from the last
- * declared line; named lines are skipped, not resolved, and an
- * unknown or non-rectangular area name degrades its item to
- * auto-placement.
+ * declared line; named lines (`[name]`, including inside `repeat()`,
+ * plus implicit `area-start`/`area-end`) resolve in `grid-area`,
+ * `grid-column`/`grid-row` and the start/end longhands, with
+ * occurrence counts (`name 2`) and `span name`. An unknown or
+ * non-rectangular area name degrades its item to auto-placement.
+ * `justify-content`/`align-content` distribute leftover space
+ * between the tracks (start/center/end/space-*); an explicit
+ * `stretch` grows the auto tracks instead. `normal` keeps the
+ * historical start packing, declared.
  *
  * Track sizing (see GridTracks.kt) applies per axis when a template,
  * areas or an auto-track size is declared on it: `px`/`dp` and `%`
@@ -1041,13 +1047,50 @@ public object GridLayout : LayoutStrategy {
     }
 
     /** Declared span on one axis: explicit span prop, else end line minus start. */
-    private fun UiNode.spanOrNull(horizontal: Boolean, start: Int?): Int? {
+    private fun UiNode.spanOrNull(
+        horizontal: Boolean,
+        start: Int?,
+        lineNames: Map<String, List<Int>>,
+        areas: GridAreas?,
+    ): Int? {
         val explicit = propDp(if (horizontal) "columnSpan" else "rowSpan")
             ?: propDp(if (horizontal) "gridColumnSpan" else "gridRowSpan")
         if (explicit != null) return explicit.toInt().coerceAtLeast(1)
-        val endLine = propDp(if (horizontal) "gridColumnEnd" else "gridRowEnd")?.toInt()
+        val endKey = if (horizontal) "gridColumnEnd" else "gridRowEnd"
+        val endLine = propDp(endKey)?.toInt()
         if (endLine != null && start != null && endLine - 1 > start) return endLine - 1 - start
-        return null
+        val endText = propString(endKey)?.trim()?.lowercase() ?: return null
+        if (start == null) return null
+        return gridAxisPlacement(
+            (start + 1).toString(),
+            endText,
+            declaredTracks = null,
+            lineNames,
+            areas,
+            horizontal,
+        )?.second
+    }
+
+    /** A named start line from the string form of the start longhand. */
+    private fun UiNode.namedStart(horizontal: Boolean, lineNames: Map<String, List<Int>>, areas: GridAreas?): Int? {
+        val text = propString(if (horizontal) "gridColumnStart" else "gridRowStart")
+            ?.trim()?.lowercase() ?: return null
+        if (text.toIntOrNull() != null || text == "auto" || text.startsWith("span")) return null
+        return resolveNamedLine(text, lineNames, areas, horizontal)
+    }
+
+    /** The raw `grid-column`/`grid-row` string as (start, span), if declared. */
+    private fun UiNode.rawAxisPlacement(
+        horizontal: Boolean,
+        declaredTracks: Int?,
+        lineNames: Map<String, List<Int>>,
+        areas: GridAreas?,
+    ): Pair<Int?, Int?>? {
+        val text = propString(if (horizontal) "gridColumn" else "gridRow")
+            ?.trim()?.lowercase() ?: return null
+        val parts = text.split('/').map { it.trim() }
+        if (parts.size !in 1..2) return null
+        return gridAxisPlacement(parts[0], parts.getOrNull(1), declaredTracks, lineNames, areas, horizontal)
     }
 
     /** `gridAutoFlow` as (columnFlow, dense); row sparse when undeclared. */
@@ -1066,6 +1109,8 @@ public object GridLayout : LayoutStrategy {
         declaredColumns: Int?,
         declaredRows: Int?,
         areas: GridAreas?,
+        columnLines: Map<String, List<Int>> = emptyMap(),
+        rowLines: Map<String, List<Int>> = emptyMap(),
     ): Placement {
         val (columnFlow, dense) = node.autoFlow()
         val crossDeclared = if (columnFlow) {
@@ -1080,11 +1125,17 @@ public object GridLayout : LayoutStrategy {
         val items = inFlow.map { child ->
             // `gridArea` (named or numeric) supplies definite placement;
             // explicit start/span props win per axis when both are set.
-            val area = parseGridArea(child.propString("gridArea"), areas)
-            val columnStart = child.startIndex(horizontal = true, declaredColumns) ?: area?.column
-            val rowStart = child.startIndex(horizontal = false, declaredRows) ?: area?.row
-            val columnSpan = child.spanOrNull(horizontal = true, columnStart) ?: area?.columnSpan ?: 1
-            val rowSpan = child.spanOrNull(horizontal = false, rowStart) ?: area?.rowSpan ?: 1
+            val area = parseGridArea(child.propString("gridArea"), areas, columnLines, rowLines)
+            val rawColumn = child.rawAxisPlacement(true, declaredColumns, columnLines, areas)
+            val rawRow = child.rawAxisPlacement(false, declaredRows, rowLines, areas)
+            val columnStart = child.startIndex(horizontal = true, declaredColumns)
+                ?: child.namedStart(true, columnLines, areas) ?: rawColumn?.first ?: area?.column
+            val rowStart = child.startIndex(horizontal = false, declaredRows)
+                ?: child.namedStart(false, rowLines, areas) ?: rawRow?.first ?: area?.row
+            val columnSpan = child.spanOrNull(true, columnStart, columnLines, areas)
+                ?: rawColumn?.second ?: area?.columnSpan ?: 1
+            val rowSpan = child.spanOrNull(false, rowStart, rowLines, areas)
+                ?: rawRow?.second ?: area?.rowSpan ?: 1
             if (columnFlow) {
                 Item(child, crossStart = rowStart, flowStart = columnStart, crossSpan = rowSpan, flowSpan = columnSpan)
             } else {
@@ -1231,14 +1282,49 @@ public object GridLayout : LayoutStrategy {
     }
 
     /** Cumulative track offsets: track sizes plus the gaps between them. */
-    private fun trackOffsets(sizes: DoubleArray, gap: Double): DoubleArray {
+    private fun trackOffsets(sizes: DoubleArray, gap: Double, leading: Double = 0.0): DoubleArray {
         val offsets = DoubleArray(sizes.size)
-        var cursor = 0.0
+        var cursor = leading
         for (index in sizes.indices) {
             offsets[index] = cursor
             cursor += sizes[index] + gap
         }
         return offsets
+    }
+
+    /**
+     * `justify-content`/`align-content` distribution of [slack] over
+     * [count] tracks: (leading offset, extra gap between tracks).
+     * `stretch`/`normal`/start pack at the start here — stretch grows
+     * auto tracks in [stretchAutoTracks] instead.
+     */
+    private fun contentDistribution(value: String?, slack: Double, count: Int): Pair<Double, Double> {
+        if (slack <= 0.0 || count <= 0) return 0.0 to 0.0
+        return when (value) {
+            "center" -> slack / 2 to 0.0
+            "end", "flexend", "right", "bottom" -> slack to 0.0
+            "spacebetween" -> if (count > 1) 0.0 to slack / (count - 1) else 0.0 to 0.0
+            "spacearound" -> slack / count / 2 to slack / count
+            "spaceevenly" -> slack / (count + 1) to slack / (count + 1)
+            else -> 0.0 to 0.0
+        }
+    }
+
+    /** Explicit `stretch` content alignment grows auto tracks evenly. */
+    private fun stretchAutoTracks(
+        sizes: DoubleArray,
+        tracks: List<GridTrack>?,
+        gap: Double,
+        extent: Double?,
+        value: String?,
+    ) {
+        if (value != "stretch" || tracks == null || extent == null) return
+        val slack = extent - gap * max(0, sizes.size - 1) - sizes.sum()
+        if (slack <= 0.0) return
+        val auto = tracks.indices.filter { tracks[it].auto }
+        if (auto.isEmpty()) return
+        val extra = slack / auto.size
+        for (index in auto) sizes[index] += extra
     }
 
     /** Total extent of the tracks [start] spans, gaps included. */
@@ -1259,8 +1345,10 @@ public object GridLayout : LayoutStrategy {
         val rowGap = node.propDp("rowGap", density = scope.density) ?: gap
 
         val areas = parseGridAreas(node.propString("gridTemplateAreas"))
-        val columnTemplate = parseGridTracks(node.propString("gridTemplateColumns"))
-        val rowTemplate = parseGridTracks(node.propString("gridTemplateRows"))
+        val columnTemplateParsed = parseGridTemplate(node.propString("gridTemplateColumns"))
+        val rowTemplateParsed = parseGridTemplate(node.propString("gridTemplateRows"))
+        val columnTemplate = columnTemplateParsed?.tracks
+        val rowTemplate = rowTemplateParsed?.tracks
         val autoColumns = parseGridTracks(node.propString("gridAutoColumns"))?.takeIf { it.isNotEmpty() }
         val autoRows = parseGridTracks(node.propString("gridAutoRows"))?.takeIf { it.isNotEmpty() }
         // Declared counts: the widest of template, areas and the numeric
@@ -1276,7 +1364,15 @@ public object GridLayout : LayoutStrategy {
             areas?.rows,
             node.declaredTracks("rows", "rowCount"),
         ).maxOrNull()
-        val placement = placeCells(node, inFlow, declaredColumns, declaredRows, areas)
+        val placement = placeCells(
+            node,
+            inFlow,
+            declaredColumns,
+            declaredRows,
+            areas,
+            columnTemplateParsed?.lineNames.orEmpty(),
+            rowTemplateParsed?.lineNames.orEmpty(),
+        )
         val cells = placement.cells
         val columns = placement.columns.coerceAtLeast(1)
         val rows = placement.rows
@@ -1319,8 +1415,24 @@ public object GridLayout : LayoutStrategy {
             sizeGridTracks(tracks, columnGap, extent, contributions)
         } ?: uniformColumnSizes(cells, columns, columnGap, constraints, scope)
 
+        stretchAutoTracks(
+            columnSizes,
+            columnTracks,
+            columnGap,
+            if (constraints.hasBoundedWidth) constraints.maxWidth else null,
+            node.propEnum("justifyContent"),
+        )
+        val columnExtraGapEarly = if (constraints.hasBoundedWidth) {
+            contentDistribution(
+                node.propEnum("justifyContent"),
+                constraints.maxWidth - columnSizes.sum() - columnGap * max(0, columns - 1),
+                columns,
+            ).second
+        } else {
+            0.0
+        }
         for (cell in cells) {
-            measureCellWidth(node, cell, columnSizes, columnGap, constraints, scope)
+            measureCellWidth(node, cell, columnSizes, columnGap + columnExtraGapEarly, constraints, scope)
         }
 
         val rowSizes = rowTracks?.let { tracks ->
@@ -1343,7 +1455,38 @@ public object GridLayout : LayoutStrategy {
             sizeGridTracks(tracks, rowGap, extent, contributions)
         } ?: computeRowHeights(cells, rows, rowGap)
 
-        if (rowTracks != null) stretchCellsToRows(cells, columnSizes, columnGap, rowSizes, rowGap, scope)
+        stretchAutoTracks(
+            rowSizes,
+            rowTracks,
+            rowGap,
+            when {
+                constraints.hasTightHeight -> constraints.maxHeight
+                constraints.minHeight > 0.0 -> constraints.minHeight
+                else -> null
+            },
+            node.propEnum("alignContent"),
+        )
+        val rowExtraGapEarly = contentDistribution(
+            node.propEnum("alignContent"),
+            (
+                when {
+                    constraints.hasTightHeight -> constraints.maxHeight
+                    constraints.minHeight > 0.0 -> constraints.minHeight
+                    else -> 0.0
+                }
+                ) - rowSizes.sum() - rowGap * max(0, rows - 1),
+            rows,
+        ).second
+        if (rowTracks != null) {
+            stretchCellsToRows(
+                cells,
+                columnSizes,
+                columnGap + columnExtraGapEarly,
+                rowSizes,
+                rowGap + rowExtraGapEarly,
+                scope,
+            )
+        }
 
         // Trailing declared-but-empty rows add no height or gaps without
         // explicit row sizing; template/area rows always count.
@@ -1360,8 +1503,18 @@ public object GridLayout : LayoutStrategy {
         val contentHeight = rowSizes.take(heightRows).sum() + rowGap * max(0, heightRows - 1)
         val size = constraints.constrain(Size(contentWidth, contentHeight))
 
-        val columnOffsets = trackOffsets(columnSizes, columnGap)
-        val rowOffsets = trackOffsets(rowSizes, rowGap)
+        val (columnLeading, columnExtraGap) = contentDistribution(
+            node.propEnum("justifyContent"),
+            size.width - trackWidth,
+            columns,
+        )
+        val (rowLeading, rowExtraGap) = contentDistribution(
+            node.propEnum("alignContent"),
+            size.height - contentHeight,
+            heightRows,
+        )
+        val columnOffsets = trackOffsets(columnSizes, columnGap + columnExtraGap, columnLeading)
+        val rowOffsets = trackOffsets(rowSizes, rowGap + rowExtraGap, rowLeading)
         val placed = cells.map { cell ->
             val margin = cell.node.marginInsets
             PlacedChild(

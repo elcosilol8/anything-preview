@@ -734,6 +734,7 @@ public class LayoutEngine(
             is SizeSpec.Fixed -> spec.dp
             SizeSpec.Fill -> if (maxOffered.isFinite()) maxOffered else null
             is SizeSpec.Fraction -> if (maxOffered.isFinite()) maxOffered * spec.fraction else null
+            is SizeSpec.Calc -> if (maxOffered.isFinite()) spec.resolve(maxOffered) else null
         }
         if (pinned != null) {
             var size = pinned
