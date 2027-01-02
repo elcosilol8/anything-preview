@@ -26,8 +26,6 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.clipPath
 import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.graphics.drawscope.withTransform
-import androidx.compose.ui.platform.LocalClipboardManager
-import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.TextMeasurer
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.drawText
@@ -61,8 +59,8 @@ import kotlin.math.hypot
  * Interaction: when [interaction] regions are supplied, a pointer
  * layer over the canvas consumes the IR interaction props — hover
  * cursor, tap hit reporting ([onNodeHit]; `pointer-events: none`
- * regions never hit), drag text selection copied to the clipboard
- * (`user-select`), and resize-handle drags reported through
+ * regions never hit), drag text selection reported through
+ * [onTextSelected] (`user-select`; no clipboard write yet), and resize-handle drags reported through
  * [onResizeNode] for the host to re-render. There is still no
  * action dispatch into the evaluated tree: clicks do not run
  * frontend handlers, that stays with the legacy Compose renderer.
@@ -84,15 +82,11 @@ public fun RenderDisplayList(
     val placeholderInk = MaterialTheme.colorScheme.onSurfaceVariant
     val outline = MaterialTheme.colorScheme.outlineVariant
     val accent = MaterialTheme.colorScheme.primary
-    val clipboard = LocalClipboardManager.current
     val overlayState = remember(interaction) { InteractionOverlayState() }
-    val callbacks = remember(onNodeHit, onTextSelected, onResizeNode, clipboard) {
+    val callbacks = remember(onNodeHit, onTextSelected, onResizeNode) {
         InteractionCallbacks(
             onNodeHit = onNodeHit,
-            onTextSelected = { text ->
-                clipboard.setText(AnnotatedString(text))
-                onTextSelected(text)
-            },
+            onTextSelected = onTextSelected,
             onResizeNode = onResizeNode,
         )
     }
