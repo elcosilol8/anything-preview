@@ -22,7 +22,7 @@ import dev.rotalexdev.anything.preview.unified.render.Size
 import dev.rotalexdev.anything.preview.unified.render.Stroke
 import dev.rotalexdev.anything.preview.unified.render.TextAlign
 import dev.rotalexdev.anything.preview.unified.render.TextPaint
-import dev.rotalexdev.anything.preview.unified.render.propBool
+import dev.rotalexdev.anything.preview.unified.render.paintChildrenWithScroll
 import dev.rotalexdev.anything.preview.unified.render.toArgb
 import dev.rotalexdev.anything.preview.unified.render.transformAffine
 import dev.rotalexdev.anything.preview.unified.render.translated
@@ -201,14 +201,12 @@ public class IncrementalRenderer(
             else -> Unit
         }
 
-        val clipChildren = placed.children.isNotEmpty() &&
-            (node.propBool("clip") == true || (corner > 0.0 && background != null))
-        if (clipChildren) {
-            builder.clip(bounds, cornerRadius = corner, nodeId = node.id) {
-                for (child in placed.children) addAll(paintSubtree(child, options))
-            }
-        } else {
-            for (child in placed.children) builder.addAll(paintSubtree(child, options))
+        // Same scroll rules as Renderer (see Scroll.kt); the wrappers
+        // are emitted around the cached child commands, so the paint
+        // cache key needs no scroll state. The incremental layout
+        // engine runs at density/fontScale 1.
+        builder.paintChildrenWithScroll(placed, corner, background, theme, 1f, 1f) { child ->
+            addAll(paintSubtree(child, options))
         }
     }
 

@@ -60,13 +60,22 @@ public data class CssPropertyProbe(public val name: String, public val group: St
  * derivation, box-sizing spec adjustment, order sorting, absolute
  * min/max clamping). Logical sizes/overflow map to the physical axes
  * (horizontal-tb; `writing-mode` is unsupported), and the interaction/
- * scroll properties land as typed props the renderer does not consume
- * yet: keyword enums (cursor/pointer-events/user-select/resize/
+ * scroll properties land as typed props: the scroll ones the renderer
+ * consumes at paint (overflow clip/offsets/scrollbars/snap API), the
+ * interaction ones it does not consume yet: keyword enums
+ * (cursor/pointer-events/user-select/resize/
  * appearance/scroll-behavior/overscroll-behavior/scroll-snap-type/
  * scroll-snap-align/scrollbar-width), a `touch-action` enum list,
  * `scroll-margin`/`scroll-padding` side Dims (logical sides mapped
  * horizontal-tb, physical longhands win) and `scrollbar-color`
- * thumb/track colors. Coverage stays
+ * thumb/track colors. The effects/multicol/text batch is the same
+ * shape: `isolation`/`mix-blend-mode`/`font-kerning`/`break-inside`/
+ * `column-span` keyword enums, a `background-blend-mode` enum list,
+ * `clip-path` basic shapes (shape enum + normalized text), the
+ * `columns` family as `multicolCount`/`multicolWidth`, `widows`/
+ * `orphans` integers, `quotes` string pairs and
+ * `counter-reset`/`counter-increment` name-to-integer maps — typed
+ * props the renderer does not consume yet. Coverage stays
  * UNPROVEN until oracle evidence exists; a supported share is not a fidelity level.
  */
 public object CssDenominator {
@@ -475,4 +484,8 @@ internal val INTERPRETED_CSS_PROPERTIES: Set<String> = setOf(
     "scroll-padding-inline", "scroll-padding-inline-start", "scroll-padding-inline-end",
     "overscroll-behavior", "overscroll-behavior-x", "overscroll-behavior-y",
     "scroll-snap-type", "scroll-snap-align", "scrollbar-width", "scrollbar-color",
+    "isolation", "mix-blend-mode", "background-blend-mode", "clip-path",
+    "columns", "column-count", "column-width", "column-span", "break-inside",
+    "widows", "orphans", "font-kerning", "quotes",
+    "counter-reset", "counter-increment",
 )

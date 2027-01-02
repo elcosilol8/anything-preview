@@ -70,6 +70,41 @@ import dev.rotalexdev.anything.preview.unified.ir.UiNode
  * | `verticalAlign` | EnumVal/Str | line-box alignment: baseline/top/middle/bottom/sub/super |
  * | `lineHeight` | Num/Dim | text line height in dp (unitless CSS multipliers resolve in the frontend) |
  * | `clip` | Bool | clip children to node bounds |
+ * | `overflow`, `overflowX`, `overflowY` | Str | CSS overflow per axis
+ * (`visible`/`hidden`/`clip`/`scroll`/`auto`; per-axis props win, the
+ * combined prop fills an undeclared axis). Non-`visible` clips children
+ * to the scrollport at paint; `scroll` always paints a scrollbar,
+ * `auto` only when content overflows, `hidden` scrolls without one,
+ * `clip` never scrolls. The CSS computed adjustment applies (`visible`
+ * beside a scrolling axis computes to `auto`, `clip` to `hidden`). A
+ * `scroll`-kind node with no overflow props scrolls vertically (or
+ * horizontally with `vertical: false` / `horizontal: true`, the
+ * Compose/XML axis hints) and clips the other axis. See Scroll.kt |
+ * | `scrollTop`, `scrollLeft` | Num/Dim | declared scroll offset in dp,
+ * applied paint-time as a translate inside the clip and clamped to the
+ * scrollable range; layout bounds stay unscrolled. With no overflow
+ * declared on that axis the offset implies `overflow: auto` there, so a
+ * host can drive scroll position with these props alone; an explicit
+ * `visible`/`clip` ignores them, as in CSS |
+ * | `scrollbarWidth` | EnumVal/Str | CSS `scrollbar-width`:
+ * `auto` (12dp bar) / `thin` (6dp) / `none` (no bar painted; clipping
+ * and offsets still apply) |
+ * | `scrollbarThumbColor`, `scrollbarTrackColor` | Color | CSS
+ * `scrollbar-color` thumb/track; theme outline/track when undeclared |
+ * | `scrollSnapTypeAxis`, `scrollSnapTypeStrictness` | EnumVal/Str |
+ * CSS `scroll-snap-type`: axis `x`/`y`/`block`/`inline`/`both`/`none`
+ * plus `mandatory`/`proximity` (proximity when undeclared). Consumed
+ * by the snap API (`snapOffsets`/`snapOffset`/`clampScrollOffset` in
+ * Scroll.kt); paint does not auto-snap a declared offset |
+ * | `scrollSnapAlign`, `scrollSnapAlignBlock`, `scrollSnapAlignInline` |
+ * EnumVal/Str | CSS `scroll-snap-align` per axis (`none`/`start`/
+ * `center`/`end`); per-axis props win over the aggregate |
+ * | `scrollPaddingTop`/`Right`/`Bottom`/`Left` | Dim | CSS
+ * `scroll-padding` sides; fractions resolve against the scrollport
+ * extent on their axis, `auto`/undeclared = 0 |
+ * | `scrollMarginTop`/`Right`/`Bottom`/`Left` | Dim | CSS
+ * `scroll-margin` sides (negative kept); a snap child's margin box is
+ * what aligns to the snapport |
  * | `width`/`height` props | Num/Dim | intrinsic size hint for leaves |
  * | `minWidth`/`maxWidth`/`minHeight`/`maxHeight` | Num/Dim | own size limits, applied by
  * [LayoutEngine] on every node (QML aliases `layoutMinimumWidth`/`layoutMaximumWidth`/
@@ -78,9 +113,10 @@ import dev.rotalexdev.anything.preview.unified.ir.UiNode
  * and main-size base (length, fraction of the container main size, or
  * `auto`/`content`); resolved by the flex strategy |
  * | `position` | Str | CSS positioning: `static`/`relative`/`sticky` stay
- * in flow (relative shifts by its offsets; sticky has no scroll offset in
- * a preview, so it keeps its static position and its offsets act as the
- * stick thresholds they are, not as a shift), `absolute` leaves the flow
+ * in flow (relative shifts by its offsets; sticky keeps its static
+ * layout position and paint counter-shifts it against the scrollport
+ * edges its offsets name when its parent is a scroll container with a
+ * declared offset — see Scroll.kt), `absolute` leaves the flow
  * and places against its containing block — the padding box of the
  * nearest ancestor that forms one (positioned, transformed, or flagged
  * `formsContainingBlock`), or the viewport (initial containing block)
@@ -271,9 +307,10 @@ internal fun UiNode.positionKeyword(): String = when (val keyword = propEnum("po
 
 /**
  * True when CSS positioning takes this node out of its parent's flow.
- * `sticky` is not out of flow: without a scroll offset it occupies its
- * static position like a relative box (its `top`/`bottom` are stick
- * thresholds, not shifts), so strategies lay it out in flow.
+ * `sticky` is not out of flow: it occupies its static position like a
+ * relative box (its `top`/`bottom` are stick thresholds, not shifts),
+ * so strategies lay it out in flow and paint applies the stick
+ * counter-shift inside a scroll container (see Scroll.kt).
  */
 internal fun UiNode.isOutOfFlow(): Boolean = positionKeyword() in setOf("absolute", "fixed")
 
@@ -318,9 +355,12 @@ internal fun UiNode.formsAbsoluteContainingBlock(): Boolean = isPositioned() || 
  * viewport coordinates for a node laid out at [bounds]. Null when the
  * node declares no transform (`none`/absent/malformed entries only).
  * Percentage translates and origins resolve against the node's own
- * size, the CSS reference box; layout bounds are untouched.
+ * size, the CSS reference box; layout bounds are untouched. Public
+ * so hit testing outside this module composes exactly the transform
+ * paint applied (ancestors outer, this node inner) and inverts it,
+ * instead of re-deriving the `transform` prop grammar.
  */
-internal fun UiNode.transformAffine(bounds: Bounds, density: Float = 1f, fontScale: Float = 1f): Affine? {
+public fun UiNode.transformAffine(bounds: Bounds, density: Float = 1f, fontScale: Float = 1f): Affine? {
     val functions = props.list("transform").orEmpty()
         .mapNotNull { entry -> (entry as? PropValue.MapVal)?.entries }
         .mapNotNull { fields -> transformFunctionAffine(fields, bounds, density, fontScale) }

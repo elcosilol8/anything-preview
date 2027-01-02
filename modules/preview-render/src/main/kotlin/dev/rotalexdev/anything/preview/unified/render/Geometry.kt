@@ -91,6 +91,35 @@ public data class Affine(
         ty = b * other.tx + d * other.ty + ty,
     )
 
+    /** Signed area scale factor `a*d - b*c`; zero exactly when singular. */
+    public val determinant: Double get() = a * d - b * c
+
+    /**
+     * Inverse transform, or null when this transform is singular
+     * (determinant zero, e.g. `scale(0)`) or the inverse would not
+     * be finite (near-singular overflow, non-finite components).
+     * A singular transform collapses its subtree onto a line or a
+     * point, so it has no local space to map a viewport point back
+     * into; callers doing hit testing treat null as not hittable.
+     */
+    public fun inverseOrNull(): Affine? {
+        val det = determinant
+        if (det == 0.0 || !det.isFinite()) return null
+        // `+ 0.0` normalizes -0.0 (e.g. inverting identity) to 0.0,
+        // so the inverse compares equal to the transform it undoes.
+        val inverse = Affine(
+            a = d / det + 0.0,
+            b = -b / det + 0.0,
+            c = -c / det + 0.0,
+            d = a / det + 0.0,
+            tx = (c * ty - d * tx) / det + 0.0,
+            ty = (b * tx - a * ty) / det + 0.0,
+        )
+        val finite = listOf(inverse.a, inverse.b, inverse.c, inverse.d, inverse.tx, inverse.ty)
+            .all { it.isFinite() }
+        return if (finite) inverse else null
+    }
+
     public val isIdentity: Boolean get() = this == IDENTITY
 
     public val isTranslationOnly: Boolean get() = a == 1.0 && b == 0.0 && c == 0.0 && d == 1.0

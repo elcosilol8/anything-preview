@@ -235,8 +235,8 @@ private fun measureAgainstContainingBlock(
  * Visual shift of a `position: relative` child inside a content box of
  * [contentSize]; zero otherwise. `left`/`top` win over `right`/`bottom`,
  * fraction offsets resolve against the content box. `sticky` does not
- * shift: its offsets are stick thresholds and a preview has no scroll
- * offset to stick against (declared in NodeProps.kt).
+ * shift here: its offsets are stick thresholds, applied paint-time
+ * against the parent scroll container's declared offset (Scroll.kt).
  */
 internal fun relativeShift(child: UiNode, contentSize: Size, density: Float, fontScale: Float): Point {
     if (child.positionKeyword() != "relative") return Point.ZERO

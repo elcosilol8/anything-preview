@@ -4,7 +4,10 @@ import androidx.compose.ui.input.pointer.PointerIcon
 import dev.rotalexdev.anything.preview.unified.ir.Bounds
 import dev.rotalexdev.anything.preview.unified.ir.NodeKinds
 import dev.rotalexdev.anything.preview.unified.ir.UiNode
+import dev.rotalexdev.anything.preview.unified.render.Affine
 import dev.rotalexdev.anything.preview.unified.render.PlacedNode
+import dev.rotalexdev.anything.preview.unified.render.Point
+import dev.rotalexdev.anything.preview.unified.render.transformAffine
 
 /*
  * Interaction consumption for the IR / DisplayList surface: the typed
@@ -22,13 +25,25 @@ import dev.rotalexdev.anything.preview.unified.render.PlacedNode
  * Inheritance follows CSS: `cursor`, `pointer-events` and
  * `user-select` inherit, `resize` does not. A child may re-enable
  * hit testing under a `pointer-events: none` parent, exactly like a
+ * browser.
+ *
+ * Transforms are hit-tested where they paint: each region carries
+ * the accumulated paint transform (ancestors outer, own
+ * `transformAffine` inner — the nesting the renderer emits), and
+ * point/selection tests map the viewport point or rect back into
+ * the region's untransformed layout space through its inverse. A
+ * singular accumulated transform (`scale(0)` on the node or any
+ * ancestor) collapses the subtree to a line/point with no local
+ * space, so the region is not hittable and never selected, as in a
  * browser. Limits, declared: the SVG hit-testing values
  * (`visiblePainted`, `fill`, …) are approximated as hittable (the
- * surface has no fill/stroke geometry to test against), transforms
- * are not inverted for hit testing (bounds are the untransformed
- * layout box, as in the inspector), and selection is per text
+ * surface has no fill/stroke geometry to test against), ancestor
+ * clips are not tested (a transformed child painting outside a
+ * clipping ancestor still hits there), selection is per text
  * region, not per character — the canvas paint has no glyph
- * positions to select within.
+ * positions to select within — and the overlay highlight/grip and
+ * the resize drag delta still use untransformed bounds (only the
+ * hit tests here are transform-aware).
  */
 
 /**
@@ -36,7 +51,12 @@ import dev.rotalexdev.anything.preview.unified.render.PlacedNode
  * [path] is the child-index path from the IR root, which is how a
  * resize drag addresses the node for re-render. [text] is the node's
  * own selectable text (text kind, no text-bearing descendant), null
- * when the node contributes no text of its own.
+ * when the node contributes no text of its own. [bounds] is the
+ * untransformed layout box; [transform] is the accumulated paint
+ * transform (ancestors composed with the node's own), so the box
+ * paints at `transform.apply(bounds)` and hit tests invert it.
+ * Identity for untransformed subtrees, which keeps every existing
+ * construction and call site behaving exactly as before.
  */
 public data class InteractionRegion(
     public val path: List<Int>,
@@ -48,9 +68,36 @@ public data class InteractionRegion(
     public val cursor: String,
     public val resize: String,
     public val text: String?,
+    public val transform: Affine = Affine.IDENTITY,
 ) {
-    /** False only for `pointer-events: none`; SVG values approximate to hittable. */
-    public val hittable: Boolean get() = pointerEvents != "None" && !bounds.isEmpty
+    /**
+     * Inverse of [transform], computed once; null when singular.
+     * Body property, so it stays out of equals/copy: it is fully
+     * derived from [transform].
+     */
+    public val inverseTransform: Affine? by lazy { transform.inverseOrNull() }
+
+    /** Axis-aligned hull of the painted box; the painted quad itself may be rotated. */
+    public val paintedBounds: Bounds get() = transform.apply(bounds)
+
+    /**
+     * False for `pointer-events: none`, empty bounds, and a singular
+     * accumulated transform; SVG values approximate to hittable.
+     */
+    public val hittable: Boolean
+        get() = pointerEvents != "None" && !bounds.isEmpty && inverseTransform != null
+
+    /**
+     * Viewport point ([x], [y]) in this region's untransformed
+     * layout space, or null when [transform] is singular.
+     */
+    public fun localPoint(x: Double, y: Double): Point? = inverseTransform?.apply(Point(x, y))
+
+    /** True when the viewport point paints inside this region's box. */
+    public fun containsPoint(x: Double, y: Double): Boolean {
+        val local = localPoint(x, y) ?: return false
+        return bounds.contains(local.x, local.y)
+    }
 
     /** Selectable text: `none` opts out, `auto` keeps browser-default text selection. */
     public val selectable: Boolean get() = userSelect != "None" && !text.isNullOrEmpty()
@@ -70,16 +117,29 @@ public data class InteractionRegion(
  * Flattens [placedRoot] into regions in paint order (parent before
  * children, earlier siblings first), resolving inherited values.
  * The last region containing a point is therefore the topmost.
+ * Each region's transform accumulates down the tree — accumulated
+ * ancestor transform times the node's own `transformAffine` — the
+ * same nesting paint emits, so a child of a rotated parent hit-tests
+ * in the rotated frame even when it declares no transform itself.
+ * [density]/[fontScale] must match the renderer's layout engine
+ * (its defaults, used by the app, are 1f/1f) so `px`/`em` transform
+ * components resolve to the affine that actually painted.
  */
-public fun interactionRegions(placedRoot: PlacedNode): List<InteractionRegion> {
+public fun interactionRegions(
+    placedRoot: PlacedNode,
+    density: Float = 1f,
+    fontScale: Float = 1f,
+): List<InteractionRegion> {
     val regions = mutableListOf<InteractionRegion>()
-    fun visit(placed: PlacedNode, path: List<Int>, inherited: Inherited) {
+    fun visit(placed: PlacedNode, path: List<Int>, inherited: Inherited, accumulated: Affine) {
         val props = placed.node.props
         val effective = Inherited(
             pointerEvents = props.enumName("pointerEvents") ?: inherited.pointerEvents,
             userSelect = props.enumName("userSelect") ?: inherited.userSelect,
             cursor = props.enumName("cursor") ?: inherited.cursor,
         )
+        val own = placed.node.transformAffine(placed.bounds, density, fontScale)
+        val transform = if (own == null) accumulated else accumulated * own
         regions += InteractionRegion(
             path = path,
             nodeId = placed.node.id,
@@ -90,10 +150,13 @@ public fun interactionRegions(placedRoot: PlacedNode): List<InteractionRegion> {
             cursor = effective.cursor,
             resize = effectiveResize(placed.node),
             text = placed.node.ownSelectableText(),
+            transform = transform,
         )
-        placed.children.forEachIndexed { index, child -> visit(child, path + index, effective) }
+        placed.children.forEachIndexed { index, child ->
+            visit(child, path + index, effective, transform)
+        }
     }
-    visit(placedRoot, emptyList(), Inherited())
+    visit(placedRoot, emptyList(), Inherited(), Affine.IDENTITY)
     return regions
 }
 
@@ -132,22 +195,67 @@ private fun UiNode.ownSelectableText(): String? {
 
 /**
  * Topmost hittable region at ([x], [y]) in viewport dp, or null.
- * `pointer-events: none` regions are skipped, so the hit falls
- * through to whatever paints below — including a hittable child of
- * a none parent, which paints (and therefore hits) above it.
+ * The point is tested in each region's local (untransformed) space
+ * through the inverse accumulated transform, so a rotated/scaled/
+ * translated region hits where it paints and not where it laid out.
+ * `pointer-events: none` and singular-transform regions are
+ * skipped, so the hit falls through to whatever paints below —
+ * including a hittable child of a none parent, which paints (and
+ * therefore hits) above it.
  */
 public fun hitRegion(regions: List<InteractionRegion>, x: Double, y: Double): InteractionRegion? =
-    regions.lastOrNull { it.hittable && it.bounds.contains(x, y) }
+    regions.lastOrNull { it.hittable && it.containsPoint(x, y) }
 
 /**
  * Selectable regions intersecting [selection] (viewport dp), in
- * paint order. `user-select: none` and `pointer-events: none`
- * regions never contribute text.
+ * paint order. `user-select: none`, `pointer-events: none` and
+ * singular-transform regions never contribute text. The selection
+ * rect's corners are mapped into the region's local space through
+ * the inverse transform — a parallelogram there, not a rect — and
+ * tested against the layout box with a separating-axis test, so a
+ * selection covering only the axis-aligned hull of a rotated region
+ * does not select it.
  */
 public fun selectedRegions(regions: List<InteractionRegion>, selection: Bounds): List<InteractionRegion> =
-    regions.filter {
-        it.selectable && it.pointerEvents != "None" && it.bounds.intersects(selection)
+    regions.filter { region ->
+        if (!region.selectable || region.pointerEvents == "None") return@filter false
+        val inverse = region.inverseTransform ?: return@filter false
+        val localQuad = listOf(
+            inverse.apply(Point(selection.x, selection.y)),
+            inverse.apply(Point(selection.right, selection.y)),
+            inverse.apply(Point(selection.right, selection.bottom)),
+            inverse.apply(Point(selection.x, selection.bottom)),
+        )
+        quadIntersectsBounds(localQuad, region.bounds)
     }
+
+/**
+ * Separating-axis intersection of a convex quad with an axis-aligned
+ * box, interiors overlapping (touching edges do not intersect, as
+ * [Bounds.intersects]). Axes: the box's two, plus the quad's two
+ * distinct edge normals — a parallelogram from an affine inverse
+ * needs no more.
+ */
+private fun quadIntersectsBounds(quad: List<Point>, bounds: Bounds): Boolean {
+    val boxCorners = listOf(
+        Point(bounds.x, bounds.y),
+        Point(bounds.right, bounds.y),
+        Point(bounds.right, bounds.bottom),
+        Point(bounds.x, bounds.bottom),
+    )
+    val axes = mutableListOf(Point(1.0, 0.0), Point(0.0, 1.0))
+    for (edge in 0..1) {
+        val from = quad[edge]
+        val to = quad[edge + 1]
+        axes += Point(-(to.y - from.y), to.x - from.x)
+    }
+    return axes.all { axis ->
+        if (axis.x == 0.0 && axis.y == 0.0) return@all true
+        val quadProjection = quad.map { it.x * axis.x + it.y * axis.y }
+        val boxProjection = boxCorners.map { it.x * axis.x + it.y * axis.y }
+        quadProjection.min() < boxProjection.max() && boxProjection.min() < quadProjection.max()
+    }
+}
 
 /** Selected text as copied: region texts in paint order, space-joined. */
 public fun selectedText(regions: List<InteractionRegion>, selection: Bounds): String =
@@ -155,8 +263,13 @@ public fun selectedText(regions: List<InteractionRegion>, selection: Bounds): St
 
 /**
  * Resizable region whose bottom-right handle zone contains ([x], [y]):
- * the corner square of [handleDp] inside the region, topmost first.
- * A `pointer-events: none` region has no handle, as in a browser.
+ * the corner square of [handleDp] inside the region, topmost first,
+ * tested in local space through the inverse transform — the handle
+ * is the painted bottom-right corner, wherever rotation/scale put
+ * it, and [handleDp] is measured in local dp, so the grip scales
+ * with the region exactly as the painted grip does. A
+ * `pointer-events: none` or singular-transform region has no
+ * handle, as in a browser.
  */
 public fun resizeHandleRegion(
     regions: List<InteractionRegion>,
@@ -164,9 +277,10 @@ public fun resizeHandleRegion(
     y: Double,
     handleDp: Double = RESIZE_HANDLE_DP,
 ): InteractionRegion? = regions.lastOrNull { region ->
-    region.resizable && region.hittable &&
-        x in (region.bounds.right - handleDp)..region.bounds.right &&
-        y in (region.bounds.bottom - handleDp)..region.bounds.bottom
+    if (!region.resizable || !region.hittable) return@lastOrNull false
+    val local = region.localPoint(x, y) ?: return@lastOrNull false
+    local.x in (region.bounds.right - handleDp)..region.bounds.right &&
+        local.y in (region.bounds.bottom - handleDp)..region.bounds.bottom
 }
 
 public const val RESIZE_HANDLE_DP: Double = 18.0

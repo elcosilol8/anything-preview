@@ -195,15 +195,18 @@ public class Renderer(
             else -> Unit
         }
 
-        val clipChildren = placed.children.isNotEmpty() &&
-            (node.propBool("clip") == true || (corner > 0.0 && background != null))
-        if (clipChildren) {
-            clip(bounds, cornerRadius = corner, nodeId = node.id) {
-                for (child in placed.children) paintNode(child)
-            }
-        } else {
-            for (child in placed.children) paintNode(child)
-        }
+        // Children paint through the scroll rules (overflow clip,
+        // declared offset, sticky, scrollbars); a node with no scroll
+        // state keeps the historical clip behavior exactly. See
+        // Scroll.kt.
+        paintChildrenWithScroll(
+            placed,
+            corner,
+            background,
+            theme,
+            layoutEngine.density,
+            layoutEngine.fontScale,
+        ) { child -> paintNode(child) }
     }
 
     /** Shadow, background and border; returns the background actually painted. */

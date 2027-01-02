@@ -25,6 +25,7 @@ internal fun HtmlConverter.applyExtraCss(
     applyListAndControl(draft, take, invalid)
     applyInteractionCss(draft, take, invalid)
     applyScrollCss(draft, take, invalid)
+    applyEffectsCss(draft, take, invalid)
 }
 
 /** `vertical-align` keyword as the typed enum the inline-flow reads. */

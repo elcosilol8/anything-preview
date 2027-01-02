@@ -13,9 +13,10 @@ import dev.rotalexdev.anything.preview.unified.ir.PropValue
  * keeping no source order between the aliases), `overscroll-behavior`
  * per axis, `scroll-snap-type` as axis + strictness enums,
  * `scroll-snap-align` per axis, and `scrollbar-color` as thumb/track
- * colors. The renderer does not consume these yet — like `cursor`,
- * they are interpreted IR a scroll surface can read, not a claim that
- * scrolling, snapping or scrollbar paint renders. Limits:
+ * colors. The renderer consumes them at paint time (overflow clip,
+ * declared `scrollTop`/`scrollLeft` offsets, scrollbar paint, sticky
+ * children and the snap computation API; see preview-render's
+ * Scroll.kt). Limits:
  * `scroll-margin` takes lengths only (percentages are invalid CSS
  * there and warn), `scroll-padding` percentages stay fractions of the
  * scrollport instead of resolving against the viewport, and
