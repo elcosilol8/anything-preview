@@ -34,9 +34,10 @@ package dev.rotalexdev.anything.preview.frontend.html
  * to `decimal`, as CSS prescribes. The implicit `list-item` counter
  * is not modelled: list markers number through `list-style-type`
  * instead (see HtmlListStyle.kt).
+ *
+ * [DEFAULT_QUOTES] holds the UA-default quote pairs (`quotes: auto`
+ * in an English document).
  */
-
-/** UA-default quote pairs (`quotes: auto` in an English document). */
 internal val DEFAULT_QUOTES: List<Pair<String, String>> =
     listOf("“" to "”", "‘" to "’")
 
