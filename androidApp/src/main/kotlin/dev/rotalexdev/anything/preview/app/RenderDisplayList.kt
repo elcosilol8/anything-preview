@@ -308,7 +308,10 @@ private class DisplayListPainter(
         } else {
             addRoundRect(
                 RoundRect(
-                    rect = bounds.toRect(),
+                    left = bounds.x.px(),
+                    top = bounds.y.px(),
+                    right = bounds.right.px(),
+                    bottom = bounds.bottom.px(),
                     topLeftCornerRadius = CornerRadius(radii.topLeft.x.px(), radii.topLeft.y.px()),
                     topRightCornerRadius = CornerRadius(radii.topRight.x.px(), radii.topRight.y.px()),
                     bottomRightCornerRadius = CornerRadius(radii.bottomRight.x.px(), radii.bottomRight.y.px()),
@@ -377,8 +380,9 @@ private class DisplayListPainter(
     /**
      * CSS blend mode as the Compose [BlendMode] with the same formula.
      * Declared limits: `plus-lighter` is Compose `Plus` (the same
-     * saturating addition), and `plus-darker` has no Compose/Skia
-     * equivalent, so it composites as [BlendMode.SrcOver] — visible
+     * saturating addition), and `plus-darker`, `hard-light` and
+     * `soft-light` have no Compose [BlendMode] equivalent, so they
+     * composite as [BlendMode.SrcOver] — visible
      * and unblended rather than approximated by a different formula.
      */
     private fun PaintBlendMode.toComposeBlendMode(): BlendMode = when (this) {
@@ -390,8 +394,8 @@ private class DisplayListPainter(
         PaintBlendMode.Lighten -> BlendMode.Lighten
         PaintBlendMode.ColorDodge -> BlendMode.ColorDodge
         PaintBlendMode.ColorBurn -> BlendMode.ColorBurn
-        PaintBlendMode.HardLight -> BlendMode.HardLight
-        PaintBlendMode.SoftLight -> BlendMode.SoftLight
+        PaintBlendMode.HardLight -> BlendMode.SrcOver
+        PaintBlendMode.SoftLight -> BlendMode.SrcOver
         PaintBlendMode.Difference -> BlendMode.Difference
         PaintBlendMode.Exclusion -> BlendMode.Exclusion
         PaintBlendMode.Hue -> BlendMode.Hue
