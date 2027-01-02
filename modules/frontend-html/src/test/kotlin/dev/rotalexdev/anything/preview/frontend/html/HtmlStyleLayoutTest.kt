@@ -269,6 +269,42 @@ class HtmlStyleLayoutTest {
     }
 
     @Test
+    fun `white space pre family preserves spaces and breaks`() {
+        val pre = rootOf("<pre>\n  a  b\n c</pre>")
+        assertEquals("pre", pre.props.string("whiteSpace"))
+        assertEquals("  a  b\n c", pre.props.string("text"))
+
+        val preWrap = rootOf(
+            """<p style="white-space: pre-wrap">a  b\n  c</p>""",
+        )
+        assertEquals("a  b\n  c", preWrap.props.string("text"))
+
+        val preLine = rootOf(
+            """<p style="white-space: pre-line">a   b\n   c   d</p>""",
+        )
+        assertEquals("a b\nc d", preLine.props.string("text"))
+
+        val tabbed = rootOf(
+            """<p style="white-space: pre; tab-size: 4">a\tb</p>""",
+        )
+        assertEquals("a   b", tabbed.props.string("text"))
+        assertEquals(4.0, tabbed.props.double("tabSize"))
+    }
+
+    @Test
+    fun `word spacing indent break and decoration interpret`() {
+        val p = rootOf(
+            """<p style="word-spacing: 4px; text-indent: 16px; word-break: break-all;""" +
+                """ text-decoration-line: underline; accent-color: #112233">x</p>""",
+        )
+        assertEquals(4.0, p.props.dimDp("wordSpacing"))
+        assertEquals(16.0, p.props.dimDp("textIndent"))
+        assertEquals(true, p.props.bool("breakAll"))
+        assertEquals("underline", p.props.string("textDecorationLine"))
+        assertEquals(PropValue.Color(0xFF112233L), p.props["accentColor"])
+    }
+
+    @Test
     fun `object fit vertical align text overflow and direction interpret`() {
         val img = rootOf("""<img style="object-fit: cover" src="a.png">""")
         assertEquals("crop", img.props.string("contentScale"))

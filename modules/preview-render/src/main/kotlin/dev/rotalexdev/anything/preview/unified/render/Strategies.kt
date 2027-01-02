@@ -40,6 +40,16 @@ internal fun UiNode.textPaint(defaultColor: Argb, defaultSize: Double = 14.0): T
         ellipsis = propBool("ellipsis") ?: false,
         lineHeight = propDp("lineHeight") ?: 0.0,
         letterSpacing = propDp("letterSpacing") ?: 0.0,
+        whiteSpace = when (propEnum("whiteSpace")) {
+            "nowrap" -> WhiteSpace.NoWrap
+            "pre" -> WhiteSpace.Pre
+            "prewrap" -> WhiteSpace.PreWrap
+            "preline" -> WhiteSpace.PreLine
+            "breakspaces" -> WhiteSpace.BreakSpaces
+            else -> WhiteSpace.Normal
+        },
+        wordSpacing = propDp("wordSpacing") ?: 0.0,
+        breakAll = propBool("breakAll") ?: false,
     )
 }
 
@@ -136,64 +146,30 @@ internal fun UiNode.alignSelfCross(horizontal: Boolean): CrossAlignment? =
         ?: layoutAlignmentAxes()?.let { axes -> if (horizontal) axes.second else axes.first }
 
 /**
- * Places a CSS out-of-flow child (`position: absolute/fixed/sticky`)
- * against its containing block, approximated as the parent content box
- * [container] (a strategy has no viewport, so `fixed` anchors like
- * `absolute`; `sticky` has no scroll offset to stick against and also
- * places like absolute — both declared approximations). Offsets resolve
- * fractions against the container extent on their axis; declaring both
- * offsets of an axis with an auto size stretches the child between them
- * (margins inside), one offset positions that edge, none keeps the
- * static position at the content-box start. The child never contributes
- * to the container's size; callers append it after in-flow children
- * (positioned boxes paint above in-flow ones), ordered by `zIndex`.
+ * Appends CSS out-of-flow children (`position: absolute`/`fixed`) as
+ * unmeasured placeholders at the content-box start (margins included),
+ * `zIndex` ascending, after the in-flow children so positioned boxes
+ * paint above them within this parent. The containing block is rarely
+ * this parent — it is the nearest positioned ancestor, or the viewport
+ * for `fixed` and for `absolute` with no positioned ancestor — and it
+ * is only known once that ancestor has measured, so the engine
+ * measures and places these placeholders then (see
+ * ContainingBlock.kt). The placeholder offset doubles as the static
+ * position approximation for an axis that declares no offset.
+ * `sticky` never arrives here: it stays in flow.
  */
-internal fun placeOutOfFlow(child: UiNode, container: Size, scope: MeasureScope): PlacedChild {
-    val margin = child.marginInsets
-    val left = child.offsetProp("left", container.width, scope.density, scope.fontScale)
-    val right = child.offsetProp("right", container.width, scope.density, scope.fontScale)
-    val top = child.offsetProp("top", container.height, scope.density, scope.fontScale)
-    val bottom = child.offsetProp("bottom", container.height, scope.density, scope.fontScale)
-    val stretchWidth = if (left != null && right != null && child.style.width.isAutoSize()) {
-        max(0.0, container.width - left - right - margin.horizontal)
-    } else {
-        null
-    }
-    val stretchHeight = if (top != null && bottom != null && child.style.height.isAutoSize()) {
-        max(0.0, container.height - top - bottom - margin.vertical)
-    } else {
-        null
-    }
-    val measured = scope.measure(
-        child,
-        Constraints(
-            minWidth = stretchWidth ?: 0.0,
-            maxWidth = stretchWidth ?: max(0.0, container.width - margin.horizontal),
-            minHeight = stretchHeight ?: 0.0,
-            maxHeight = stretchHeight ?: max(0.0, container.height - margin.vertical),
-        ),
-    )
-    val x = when {
-        left != null -> left + margin.left
-        right != null -> container.width - right - margin.right - measured.size.width
-        else -> margin.left
-    }
-    val y = when {
-        top != null -> top + margin.top
-        bottom != null -> container.height - bottom - margin.bottom - measured.size.height
-        else -> margin.top
-    }
-    return PlacedChild(Point(x, y), measured)
-}
+internal fun placeOutOfFlowChildren(children: List<UiNode>): List<PlacedChild> =
+    children
+        .sortedBy { it.propDp("zIndex") ?: 0.0 }
+        .map { child ->
+            PlacedChild(
+                offset = Point(child.marginInsets.left, child.marginInsets.top),
+                measured = MeasuredNode(child, Size.ZERO),
+            )
+        }
 
 /** True when a size spec leaves the axis to content (`null`/`Wrap`). */
 internal fun SizeSpec?.isAutoSize(): Boolean = this == null || this == SizeSpec.Wrap
-
-/** Out-of-flow children placed against [container], `zIndex` ascending. */
-internal fun placeOutOfFlowChildren(children: List<UiNode>, container: Size, scope: MeasureScope): List<PlacedChild> =
-    children
-        .sortedBy { it.propDp("zIndex") ?: 0.0 }
-        .map { placeOutOfFlow(it, container, scope) }
 
 /**
  * Flexbox-style single-axis layout (row when [horizontal], column otherwise):
@@ -205,7 +181,7 @@ internal fun placeOutOfFlowChildren(children: List<UiNode>, container: Size, sco
  * [CrossAlignment] positions children on the cross axis. `wrap` packs
  * items into lines by base size, then resolves grow/shrink per line.
  * Out-of-flow children (`position: absolute` etc.) leave the line and
- * place against the container (see [placeOutOfFlow]).
+ * resolve against their containing block (see [placeOutOfFlowChildren]).
  */
 public class FlexLayout(public val horizontal: Boolean) : LayoutStrategy {
     private inner class Item(val node: UiNode, var measured: MeasuredNode, val weight: Double) {
@@ -275,7 +251,7 @@ public class FlexLayout(public val horizontal: Boolean) : LayoutStrategy {
             gap = gap,
             arrangement = if (reversed) node.mainArrangement().mirrored() else node.mainArrangement(),
             alignment = alignment,
-        ) + placeOutOfFlowChildren(outOfFlow, size, scope)
+        ) + placeOutOfFlowChildren(outOfFlow)
         return MeasuredNode(node, size, placed)
     }
 
@@ -608,8 +584,8 @@ public class FlexLayout(public val horizontal: Boolean) : LayoutStrategy {
  * (Fixed/Fill/stretch); a childless stack measures as a leaf, so controls
  * mapped here (button, chip) keep their intrinsic size when they have a
  * label prop instead of child nodes. Out-of-flow children
- * (`position: absolute` etc.) place against the container after the
- * in-flow ones (see [placeOutOfFlow]).
+ * (`position: absolute`/`fixed`) append after the in-flow ones and
+ * resolve against their containing block (see [placeOutOfFlowChildren]).
  *
  * Anchors (the `anchors` MapVal the QML frontend records): `fill` and
  * `centerIn` against `parent` or a sibling id, edge anchors
@@ -654,7 +630,7 @@ public object StackLayout : LayoutStrategy {
         val size = constraints.constrain(Size(contentWidth, contentHeight))
         val resolver = StackResolver(node, constraints, scope, size, inFlow, measured, margins)
         val placed = inFlow.indices.map { resolver.resolve(it) } +
-            placeOutOfFlowChildren(outOfFlow, size, scope)
+            placeOutOfFlowChildren(outOfFlow)
         return MeasuredNode(node, size, placed)
     }
 
@@ -920,11 +896,43 @@ public object StackLayout : LayoutStrategy {
 }
 
 /**
- * Uniform-column grid with row/column spans. Children place row-major
- * (sparse: the cursor never moves backwards, like CSS grid auto-flow),
- * columns share the offered width equally, and each row is as tall as its
- * tallest single-row item (spanned height deficits distribute evenly).
- * `columns` defaults to a near-square arrangement of the child count.
+ * Uniform-column grid with explicit placement, spans and CSS auto-flow.
+ *
+ * Placement follows the CSS grid auto-placement model, simplified to
+ * this strategy's uniform tracks:
+ *
+ *  1. items with a definite row and column (`gridColumnStart`/
+ *     `gridRowStart` 1-based lines, or XAML `gridColumn`/`gridRow`
+ *     0-based indexes) place first, in document order, overlapping
+ *     freely;
+ *  2. items locked to one flow track (definite row in row flow,
+ *     definite column in column flow) take the earliest fit in it;
+ *  3. the implicit cross-track count grows to cover declared tracks
+ *     (`columns`/`columnCount`, `rows`/`rowCount`), every definite
+ *     placement and the widest remaining span;
+ *  4. the rest auto-place from a cursor: sparse (the default) never
+ *     moves the cursor backwards, `dense` rescans from the start for
+ *     every item and backfills holes. An item with only a definite
+ *     column (row flow) pins the cursor to that column, advancing a
+ *     row when that would move it backwards in sparse mode.
+ *
+ * `gridAutoFlow` selects `row` (default) or `column` flow, each
+ * optionally `dense`. Column flow wraps at the declared row count;
+ * with no declared rows it is a single row of implicit columns, as in
+ * CSS. Row flow with no declared columns keeps the historical
+ * near-square default (or `ceil(count / rows)` when only rows are
+ * declared). Explicit placements and spans beyond the declared tracks
+ * create implicit tracks; columns then share the offered width across
+ * declared and implicit tracks alike (uniform-track approximation:
+ * no per-track `fr`/`px` sizing, rows stay content-height). Named
+ * lines/areas and negative end lines are not resolved; a negative
+ * start line counts back from the last declared line.
+ *
+ * Columns share the offered width equally, items stretch to their
+ * cell width unless `alignSelf`/QML alignment opts out, and each row
+ * is as tall as its tallest single-row item (spanned height deficits
+ * distribute evenly). Out-of-flow children are not cells; they append
+ * as placeholders for containing-block resolution.
  */
 public object GridLayout : LayoutStrategy {
     private class Cell(
@@ -937,51 +945,188 @@ public object GridLayout : LayoutStrategy {
         var xOffsetInCell: Double = 0.0,
     )
 
-    /** Row-major sparse placement over an occupancy grid that grows downward. */
-    private fun placeCells(node: UiNode, columns: Int): Pair<List<Cell>, Int> {
-        val occupancy = mutableListOf<BooleanArray>()
-        fun ensureRow(row: Int) {
-            while (occupancy.size <= row) occupancy += BooleanArray(columns)
+    /** One item in flow coordinates: cross = across the flow, flow = along it. */
+    private class Item(
+        val node: UiNode,
+        val crossStart: Int?,
+        val flowStart: Int?,
+        val crossSpan: Int,
+        val flowSpan: Int,
+    ) {
+        var cross: Int = 0
+        var flow: Int = 0
+        var placed: Boolean = false
+    }
+
+    private class Placement(val cells: List<Cell>, val columns: Int, val rows: Int)
+
+    /** Declared track count from either spelling; null when undeclared/invalid. */
+    private fun UiNode.declaredTracks(vararg keys: String): Int? {
+        for (key in keys) {
+            propDp(key)?.toInt()?.takeIf { it > 0 }?.let { return it }
         }
-        fun fits(column: Int, row: Int, columnSpan: Int, rowSpan: Int): Boolean {
-            if (column + columnSpan > columns) return false
-            for (r in row until row + rowSpan) {
-                ensureRow(r)
-                for (c in column until column + columnSpan) {
-                    if (occupancy[r][c]) return false
+        return null
+    }
+
+    /**
+     * Definite cell index on one axis: CSS `gridColumnStart`/
+     * `gridRowStart` are 1-based lines (negative counts back from the
+     * last declared line, unresolved without declared tracks), XAML
+     * `gridColumn`/`gridRow` are 0-based indexes. The CSS raw strings
+     * under the XAML keys are not numeric and read as absent.
+     */
+    private fun UiNode.startIndex(horizontal: Boolean, declaredTracks: Int?): Int? {
+        val line = propDp(if (horizontal) "gridColumnStart" else "gridRowStart")?.toInt()
+        if (line != null && line != 0) {
+            return if (line > 0) {
+                line - 1
+            } else {
+                declaredTracks?.let { max(0, it + 1 + line) }
+            }
+        }
+        return propDp(if (horizontal) "gridColumn" else "gridRow")?.toInt()?.takeIf { it >= 0 }
+    }
+
+    /** Span on one axis: explicit span prop, else end line minus start. */
+    private fun UiNode.span(horizontal: Boolean, start: Int?): Int {
+        val explicit = propDp(if (horizontal) "columnSpan" else "rowSpan")
+            ?: propDp(if (horizontal) "gridColumnSpan" else "gridRowSpan")
+        if (explicit != null) return explicit.toInt().coerceAtLeast(1)
+        val endLine = propDp(if (horizontal) "gridColumnEnd" else "gridRowEnd")?.toInt()
+        if (endLine != null && start != null && endLine - 1 > start) return endLine - 1 - start
+        return 1
+    }
+
+    /** `gridAutoFlow` as (columnFlow, dense); row sparse when undeclared. */
+    private fun UiNode.autoFlow(): Pair<Boolean, Boolean> {
+        val raw = (
+            propString("gridAutoFlow", "autoFlow")
+                ?: propEnum("gridAutoFlow")
+                ?: propEnum("autoFlow")
+            )?.lowercase() ?: return false to false
+        return ("column" in raw) to ("dense" in raw)
+    }
+
+    private fun placeCells(node: UiNode, inFlow: List<UiNode>): Placement {
+        val declaredColumns = node.declaredTracks("columns", "columnCount")
+        val declaredRows = node.declaredTracks("rows", "rowCount")
+        val (columnFlow, dense) = node.autoFlow()
+        val crossDeclared = if (columnFlow) {
+            declaredRows ?: 1
+        } else {
+            declaredColumns
+                ?: declaredRows?.let { rows -> ceil(inFlow.size.toDouble() / rows).toInt() }
+                ?: ceil(sqrt(inFlow.size.toDouble())).toInt()
+        }.coerceAtLeast(1)
+        val flowDeclared = (if (columnFlow) declaredColumns else declaredRows) ?: 0
+
+        val items = inFlow.map { child ->
+            val columnStart = child.startIndex(horizontal = true, declaredColumns)
+            val rowStart = child.startIndex(horizontal = false, declaredRows)
+            val columnSpan = child.span(horizontal = true, columnStart)
+            val rowSpan = child.span(horizontal = false, rowStart)
+            if (columnFlow) {
+                Item(child, crossStart = rowStart, flowStart = columnStart, crossSpan = rowSpan, flowSpan = columnSpan)
+            } else {
+                Item(child, crossStart = columnStart, flowStart = rowStart, crossSpan = columnSpan, flowSpan = rowSpan)
+            }
+        }
+
+        val occupied = HashSet<Long>()
+        fun key(cross: Int, flow: Int): Long = (flow.toLong() shl 32) or (cross.toLong() and 0xFFFF_FFFFL)
+        fun fits(item: Item, cross: Int, flow: Int): Boolean {
+            for (f in flow until flow + item.flowSpan) {
+                for (c in cross until cross + item.crossSpan) {
+                    if (key(c, f) in occupied) return false
                 }
             }
             return true
         }
-        val cells = mutableListOf<Cell>()
-        var cursorRow = 0
-        var cursorColumn = 0
-        for (child in node.children.filter { !it.isOutOfFlow() }) {
-            val columnSpan = (child.propDp("columnSpan")?.toInt() ?: 1).coerceIn(1, columns)
-            val rowSpan = (child.propDp("rowSpan")?.toInt() ?: 1).coerceAtLeast(1)
-            var row = cursorRow
-            var column = cursorColumn
-            while (!fits(column, row, columnSpan, rowSpan)) {
-                column++
-                if (column >= columns) {
-                    column = 0
-                    row++
-                }
-            }
-            for (r in row until row + rowSpan) {
-                ensureRow(r)
-                for (c in column until column + columnSpan) occupancy[r][c] = true
-            }
-            cells += Cell(child, column, row, columnSpan, rowSpan, MeasuredNode(child, Size.ZERO))
-            cursorRow = row
-            cursorColumn = column + columnSpan
-            if (cursorColumn >= columns) {
-                cursorColumn = 0
-                cursorRow++
+        fun place(item: Item, cross: Int, flow: Int) {
+            item.cross = cross
+            item.flow = flow
+            item.placed = true
+            for (f in flow until flow + item.flowSpan) {
+                for (c in cross until cross + item.crossSpan) occupied += key(c, f)
             }
         }
-        val rows = occupancy.size
-        return cells to occupancy.size
+
+        // 1. Definite row and column: place first, overlap allowed.
+        for (item in items) {
+            val cross = item.crossStart
+            val flow = item.flowStart
+            if (cross != null && flow != null) place(item, cross, flow)
+        }
+        // 2. Locked to a flow track: earliest fit inside it.
+        for (item in items) {
+            val flow = item.flowStart ?: continue
+            if (item.placed) continue
+            var cross = 0
+            while (!fits(item, cross, flow)) cross++
+            place(item, cross, flow)
+        }
+        // 3. Implicit cross tracks cover declared, definite and spans.
+        var crossTracks = crossDeclared
+        for (item in items) {
+            crossTracks = max(crossTracks, item.crossSpan)
+            if (item.placed) crossTracks = max(crossTracks, item.cross + item.crossSpan)
+            item.crossStart?.let { crossTracks = max(crossTracks, it + item.crossSpan) }
+        }
+        // 4. Auto-placement from the cursor (dense rescans each time).
+        var cursorFlow = 0
+        var cursorCross = 0
+        for (item in items) {
+            if (item.placed) continue
+            if (dense) {
+                cursorFlow = 0
+                cursorCross = 0
+            }
+            val definiteCross = item.crossStart
+            if (definiteCross != null) {
+                if (!dense && definiteCross < cursorCross) cursorFlow++
+                cursorCross = definiteCross
+                var flow = cursorFlow
+                while (!fits(item, definiteCross, flow)) flow++
+                place(item, definiteCross, flow)
+                cursorFlow = flow
+                cursorCross = definiteCross + item.crossSpan
+            } else {
+                var flow = cursorFlow
+                var cross = cursorCross
+                while (true) {
+                    when {
+                        cross + item.crossSpan > crossTracks -> {
+                            cross = 0
+                            flow++
+                        }
+                        fits(item, cross, flow) -> break
+                        else -> cross++
+                    }
+                }
+                place(item, cross, flow)
+                cursorFlow = flow
+                cursorCross = cross + item.crossSpan
+            }
+            if (cursorCross >= crossTracks) {
+                cursorCross = 0
+                cursorFlow++
+            }
+        }
+
+        val flowTracks = max(flowDeclared, items.maxOfOrNull { it.flow + it.flowSpan } ?: 0)
+        val cells = items.map { item ->
+            val placeholder = MeasuredNode(item.node, Size.ZERO)
+            if (columnFlow) {
+                Cell(item.node, item.flow, item.cross, item.flowSpan, item.crossSpan, placeholder)
+            } else {
+                Cell(item.node, item.cross, item.flow, item.crossSpan, item.flowSpan, placeholder)
+            }
+        }
+        return if (columnFlow) {
+            Placement(cells, columns = flowTracks, rows = crossTracks)
+        } else {
+            Placement(cells, columns = crossTracks, rows = flowTracks)
+        }
     }
 
     /** Row heights from single-row items; spanned deficits distribute evenly. */
@@ -1003,26 +1148,29 @@ public object GridLayout : LayoutStrategy {
                 for (r in cell.row until cell.row + cell.rowSpan) rowHeights[r] += extra
             }
         }
-
         return rowHeights
     }
 
     override fun measure(node: UiNode, constraints: Constraints, scope: MeasureScope): MeasuredNode {
-        if (node.children.isEmpty()) {
-            return MeasuredNode(node, constraints.constrain(Size.ZERO))
+        val inFlow = node.children.filter { !it.isOutOfFlow() }
+        if (inFlow.isEmpty()) {
+            return MeasuredNode(
+                node,
+                constraints.constrain(Size.ZERO),
+                placeOutOfFlowChildren(node.children.filter { it.isOutOfFlow() }),
+            )
         }
         val gap = node.gapDp(scope)
         val columnGap = node.propDp("columnGap", density = scope.density) ?: gap
         val rowGap = node.propDp("rowGap", density = scope.density) ?: gap
-        val columns = (
-            node.propDp("columns")?.toInt()
-                ?: ceil(sqrt(node.children.count { !it.isOutOfFlow() }.toDouble())).toInt()
-            ).coerceAtLeast(1)
+        val placement = placeCells(node, inFlow)
+        val cells = placement.cells
+        val columns = placement.columns.coerceAtLeast(1)
+        val rows = placement.rows
 
-        val (cells, rows) = placeCells(node, columns)
-
-        // Column width: equal share of the offered width, or the widest
-        // intrinsic item when width is unbounded.
+        // Column width: equal share of the offered width across declared
+        // and implicit tracks, or the widest intrinsic item when width
+        // is unbounded.
         val columnWidth: Double = if (constraints.hasBoundedWidth) {
             max(0.0, (constraints.maxWidth - columnGap * (columns - 1)) / columns)
         } else {
@@ -1082,9 +1230,11 @@ public object GridLayout : LayoutStrategy {
         }
 
         val rowHeights = computeRowHeights(cells, rows, rowGap)
-
+        // Trailing declared-but-empty rows add no height or gaps; empty
+        // rows between occupied ones keep their gap.
+        val occupiedRows = cells.maxOfOrNull { it.row + it.rowSpan } ?: 0
         val contentWidth = columnWidth * columns + columnGap * (columns - 1)
-        val contentHeight = rowHeights.sum() + rowGap * max(0, rows - 1)
+        val contentHeight = rowHeights.take(occupiedRows).sum() + rowGap * max(0, occupiedRows - 1)
         val size = constraints.constrain(Size(contentWidth, contentHeight))
 
         val rowOffsets = DoubleArray(rows)
@@ -1102,7 +1252,7 @@ public object GridLayout : LayoutStrategy {
                 ),
                 measured = cell.measured,
             )
-        } + placeOutOfFlowChildren(node.children.filter { it.isOutOfFlow() }, size, scope)
+        } + placeOutOfFlowChildren(node.children.filter { it.isOutOfFlow() })
         return MeasuredNode(node, size, placed)
     }
 }
@@ -1131,7 +1281,7 @@ public object LeafLayout : LayoutStrategy {
                     Constraints(maxWidth = size.width, maxHeight = size.height),
                 ),
             )
-        } + placeOutOfFlowChildren(node.children.filter { it.isOutOfFlow() }, size, scope)
+        } + placeOutOfFlowChildren(node.children.filter { it.isOutOfFlow() })
         return MeasuredNode(node, size, children)
     }
 
@@ -1232,12 +1382,13 @@ public object ButtonLayout : LayoutStrategy {
             else -> 0.0
         }
         val padY = if (isCompose) 8.0 else 0.0
-        val gap = if (node.children.size > 1) 8.0 else 0.0
+        val inFlow = node.children.filter { !it.isOutOfFlow() }
+        val gap = if (inFlow.size > 1) 8.0 else 0.0
         val childConstraints = Constraints(
             maxWidth = (constraints.maxWidth - padX * 2).coerceAtLeast(0.0),
             maxHeight = (constraints.maxHeight - padY * 2).coerceAtLeast(0.0),
         )
-        val measured = node.children.map { scope.measure(it, childConstraints) }
+        val measured = inFlow.map { scope.measure(it, childConstraints) }
         val contentWidth = measured.sumOf { it.size.width } + gap * max(0, measured.size - 1)
         val contentHeight = measured.maxOfOrNull { it.size.height } ?: 0.0
         val minWidth = if (isCompose) 58.0 else 0.0
@@ -1256,7 +1407,7 @@ public object ButtonLayout : LayoutStrategy {
             )
             x += child.size.width + gap
             placedChild
-        }
+        } + placeOutOfFlowChildren(node.children.filter { it.isOutOfFlow() })
         return MeasuredNode(node, size, placed)
     }
 }

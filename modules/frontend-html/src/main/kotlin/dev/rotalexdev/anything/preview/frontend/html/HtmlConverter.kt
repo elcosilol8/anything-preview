@@ -415,10 +415,12 @@ internal class HtmlConverter(
     private fun applyLeafText(element: HtmlElement, draft: NodeDraft) {
         if ("text" in draft.props) return
         val raw = element.textContent()
-        val text = if (element.tag == "pre" || element.tag == "textarea") {
-            raw.trim('\n', '\r')
-        } else {
-            collapseWhitespace(raw)
+        val mode = (draft.props["whiteSpace"] as? PropValue.Str)?.value
+        // The newline right after `<pre>` is not rendered (HTML rule).
+        val source = if (element.tag == "pre") raw.removePrefix("\r\n").removePrefix("\n") else raw
+        val tabSize = (draft.props["tabSize"] as? PropValue.Num)?.value?.toInt() ?: 8
+        val text = applyWhiteSpace(source, mode, tabSize).let {
+            if (preservesWhitespace(mode)) it.trimEnd('\n') else it
         }
         if (text.isNotEmpty()) {
             val transform = (draft.props["textTransform"] as? PropValue.Str)?.value
@@ -451,13 +453,23 @@ internal class HtmlConverter(
         spaceAfter: Boolean = false,
         standaloneSpace: Boolean = false,
     ): UiNode? {
-        val collapsed = collapseWhitespace(text.text)
+        val mode = inherited.whiteSpace
         val spaced = when {
-            collapsed.isEmpty() -> if (standaloneSpace) " " else return null
-            else -> buildString {
-                if (spaceBefore && text.text.first().isWhitespace()) append(' ')
-                append(collapsed)
-                if (spaceAfter && text.text.last().isWhitespace()) append(' ')
+            preservesWhitespace(mode) || mode == "pre-line" -> {
+                val processed = applyWhiteSpace(text.text, mode, inherited.tabSize ?: 8)
+                if (processed.isEmpty()) return null
+                processed
+            }
+            else -> {
+                val collapsed = collapseWhitespace(text.text)
+                when {
+                    collapsed.isEmpty() -> if (standaloneSpace) " " else return null
+                    else -> buildString {
+                        if (spaceBefore && text.text.first().isWhitespace()) append(' ')
+                        append(collapsed)
+                        if (spaceAfter && text.text.last().isWhitespace()) append(' ')
+                    }
+                }
             }
         }
         val props = LinkedHashMap<String, PropValue>()
@@ -468,6 +480,8 @@ internal class HtmlConverter(
             props["whiteSpace"] = PropValue.Str(it)
             if (it == "nowrap") props["maxLines"] = PropValue.Num(1.0)
         }
+        inherited.wordSpacingDp?.let { props["wordSpacing"] = PropValue.Dim(it, DimUnit.DP) }
+        inherited.textIndentDp?.let { props["textIndent"] = PropValue.Dim(it, DimUnit.DP) }
         inherited.color?.let { props["foreground"] = it }
         inherited.fontSizeDp?.let { props["fontSize"] = PropValue.Dim(it, DimUnit.SP) }
         inherited.fontWeight?.let { props["fontWeight"] = PropValue.Num(it.toDouble()) }

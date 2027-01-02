@@ -25,6 +25,13 @@ private fun seedTypography(draft: NodeDraft, inherited: InheritedStyle): Inherit
         seeded = seeded.copy(fontSizeDp = size, fontWeight = 700)
         draft.fontSizeDp = size
     }
+    // UA stylesheet: `pre` preserves whitespace, `textarea` wraps it.
+    if (seeded.whiteSpace == null) {
+        when (tag) {
+            "pre" -> seeded = seeded.copy(whiteSpace = "pre")
+            "textarea" -> seeded = seeded.copy(whiteSpace = "pre-wrap")
+        }
+    }
     when (tag) {
         "strong", "b", "th" -> seeded = seeded.copy(fontWeight = 700)
         "em", "i", "cite", "dfn", "var" -> seeded = seeded.copy(fontStyle = "italic")

@@ -19,6 +19,10 @@ internal fun HtmlConverter.applyExtraCss(
     applyTextOverflow(draft, take, invalid)
     applyGridPlacement(draft, take, invalid)
     applyDirection(draft, take, invalid)
+    applyGridAutoFlow(draft, take, invalid)
+    applyWordBreak(draft, take, invalid)
+    applyTextDecoration(draft, take, invalid)
+    applyListAndControl(draft, take, invalid)
 }
 
 /** `vertical-align` keyword as the typed enum the inline-flow reads. */
@@ -132,6 +136,155 @@ internal fun applyDirection(draft: NodeDraft, take: (String) -> String?, invalid
             draft.props["direction"] = PropValue.EnumVal("Direction", keyword.uppercase())
         } else {
             invalid("direction", value, "ltr or rtl")
+        }
+    }
+}
+
+/**
+ * `word-break: break-all` and `overflow-wrap: anywhere|break-word` as
+ * the renderer's `breakAll` flag: lines may break inside words to fill
+ * the measure instead of moving the whole word down.
+ */
+internal fun applyWordBreak(
+    draft: NodeDraft,
+    take: (String) -> String?,
+    invalid: (String, String, String) -> Unit,
+) {
+    take("word-break")?.let { value ->
+        val keyword = value.trim().lowercase()
+        if (keyword in setOf("normal", "break-all", "keep-all", "break-word")) {
+            draft.props["wordBreak"] = PropValue.Str(keyword)
+            if (keyword == "break-all" || keyword == "break-word") {
+                draft.props["breakAll"] = PropValue.Bool(true)
+            }
+        } else {
+            invalid("word-break", value, "normal, break-all, keep-all or break-word")
+        }
+    }
+    take("overflow-wrap")?.let { value ->
+        val keyword = value.trim().lowercase()
+        if (keyword in setOf("normal", "anywhere", "break-word")) {
+            draft.props["overflowWrap"] = PropValue.Str(keyword)
+            if (keyword != "normal") draft.props["breakAll"] = PropValue.Bool(true)
+        } else {
+            invalid("overflow-wrap", value, "normal, anywhere or break-word")
+        }
+    }
+}
+
+/** Text decoration longhands as typed props paint surfaces can read. */
+internal fun HtmlConverter.applyTextDecoration(
+    draft: NodeDraft,
+    take: (String) -> String?,
+    invalid: (String, String, String) -> Unit,
+) {
+    take("text-decoration-line")?.let { value ->
+        val lines = value.trim().lowercase().split(Regex("\\s+"))
+        if (lines.all { it in setOf("none", "underline", "overline", "line-through") }) {
+            draft.props["textDecorationLine"] = PropValue.Str(lines.joinToString(" "))
+            draft.props["textDecoration"] = PropValue.Str(lines.joinToString(" "))
+        } else {
+            invalid("text-decoration-line", value, "none, underline, overline or line-through")
+        }
+    }
+    take("text-decoration-style")?.let { value ->
+        val keyword = value.trim().lowercase()
+        if (keyword in setOf("solid", "double", "dotted", "dashed", "wavy")) {
+            draft.props["textDecorationStyle"] = PropValue.Str(keyword)
+        } else {
+            invalid("text-decoration-style", value, "solid, double, dotted, dashed or wavy")
+        }
+    }
+    take("text-decoration-color")?.let { value ->
+        val color = parseCssColor(value)
+        if (color == null) {
+            invalid("text-decoration-color", value, "a color")
+        } else {
+            draft.props["textDecorationColor"] = color
+        }
+    }
+    take("text-decoration-thickness")?.let { value ->
+        val keyword = value.trim().lowercase()
+        val dp = if (keyword in setOf("auto", "from-font")) {
+            null
+        } else {
+            cssLengthDp(value, viewport, fontSizeDp = draft.fontSizeDp)
+        }
+        when {
+            keyword in setOf("auto", "from-font") ->
+                draft.props["textDecorationThickness"] = PropValue.Str(keyword)
+            dp != null && dp >= 0.0 ->
+                draft.props["textDecorationThickness"] =
+                    PropValue.Dim(dp, dev.rotalexdev.anything.preview.unified.ir.DimUnit.DP)
+            else -> invalid("text-decoration-thickness", value, "auto, from-font or a length")
+        }
+    }
+}
+
+/** List marker placement, control accent/caret colors, image position. */
+internal fun applyListAndControl(
+    draft: NodeDraft,
+    take: (String) -> String?,
+    invalid: (String, String, String) -> Unit,
+) {
+    take("list-style-position")?.let { value ->
+        val keyword = value.trim().lowercase()
+        if (keyword == "inside" || keyword == "outside") {
+            draft.props["listStylePosition"] = PropValue.Str(keyword)
+        } else {
+            invalid("list-style-position", value, "inside or outside")
+        }
+    }
+    for ((property, key) in listOf("accent-color" to "accentColor", "caret-color" to "caretColor")) {
+        take(property)?.let { value ->
+            val color = parseCssColor(value)
+            if (color == null) invalid(property, value, "a color") else draft.props[key] = color
+        }
+    }
+    take("object-position")?.let { value ->
+        val tokens = splitValueTokens(value.trim().lowercase())
+        val keywords = setOf("left", "right", "top", "bottom", "center")
+        if (tokens.isNotEmpty() && tokens.size <= 2 &&
+            tokens.all { it in keywords || it.endsWith("%") }
+        ) {
+            draft.props["objectPosition"] = PropValue.Str(tokens.joinToString(" "))
+        } else {
+            invalid("object-position", value, "position keywords or percentages")
+        }
+    }
+}
+
+/** `grid-auto-flow` and the `grid-*-start`/`grid-*-end` longhands. */
+internal fun applyGridAutoFlow(
+    draft: NodeDraft,
+    take: (String) -> String?,
+    invalid: (String, String, String) -> Unit,
+) {
+    take("grid-auto-flow")?.let { value ->
+        val tokens = value.trim().lowercase().split(Regex("\\s+"))
+        if (tokens.all { it in setOf("row", "column", "dense") } && tokens.isNotEmpty()) {
+            draft.props["gridAutoFlow"] = PropValue.Str(tokens.joinToString(" "))
+        } else {
+            invalid("grid-auto-flow", value, "row, column and/or dense")
+        }
+    }
+    for ((property, key, spanKey) in listOf(
+        Triple("grid-column-start", "gridColumnStart", "columnSpan"),
+        Triple("grid-column-end", "gridColumnEnd", "columnSpan"),
+        Triple("grid-row-start", "gridRowStart", "rowSpan"),
+        Triple("grid-row-end", "gridRowEnd", "rowSpan"),
+    )) {
+        take(property)?.let { value ->
+            val token = value.trim().lowercase()
+            val line = token.toIntOrNull()?.takeIf { it != 0 }
+            val span = token.removePrefix("span").trim().toIntOrNull()
+                ?.takeIf { token.startsWith("span") && it > 0 }
+            when {
+                line != null -> draft.props[key] = PropValue.Num(line.toDouble())
+                span != null -> draft.props[spanKey] = PropValue.Num(span.toDouble())
+                token == "auto" -> Unit
+                else -> invalid(property, value, "a line number, span N or auto")
+            }
         }
     }
 }

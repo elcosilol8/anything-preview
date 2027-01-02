@@ -91,6 +91,14 @@ public class MeasuredNode(
     public val size: Size,
     public val children: List<PlacedChild> = emptyList(),
 ) {
+    /**
+     * True once an out-of-flow box has been measured and placed against
+     * its containing block (see ContainingBlock.kt). Strategies append
+     * out-of-flow children as unresolved placeholders; the engine flips
+     * this when it resolves them, so a higher ancestor never re-places
+     * a box whose containing block was a nearer positioned ancestor.
+     */
+    internal var containingBlockResolved: Boolean = false
     /** Resolves this subtree to absolute [PlacedNode]s with [origin] as top-left. */
     public fun placeAt(origin: Point): PlacedNode = PlacedNode(
         node = node,
@@ -150,6 +158,12 @@ public interface MeasureScope {
  * [constraints] (the engine clamps defensively; children may then overflow,
  * which paint can clip). Child margins are the strategy's business: read
  * [marginInsets] and include them in the space a child occupies.
+ * Out-of-flow children (`position: absolute`/`fixed`) never contribute to
+ * the size and are not measured against this node: append them with
+ * [placeOutOfFlowChildren] and the engine measures and places them
+ * against their containing block (nearest positioned ancestor, or the
+ * viewport). A strategy invoked without the engine therefore leaves
+ * them as zero-size placeholders, declared.
  */
 public fun interface LayoutStrategy {
     public fun measure(node: UiNode, constraints: Constraints, scope: MeasureScope): MeasuredNode
@@ -205,7 +219,8 @@ public class DeterministicTextMeasurer : TextMeasurer {
         if (line.isEmpty()) return 0.0
         val scale = if (paint.bold) BOLD_WIDENING else 1.0
         val glyphs = GlyphAdvances.textWidthEm(line) * paint.fontSize * scale
-        return glyphs + paint.letterSpacing * (line.length - 1)
+        return glyphs + paint.letterSpacing * (line.length - 1) +
+            paint.wordSpacing * line.count { it == ' ' }
     }
 
     private fun ellipsize(line: String, paint: TextPaint, maxWidth: Double): String {
@@ -217,8 +232,33 @@ public class DeterministicTextMeasurer : TextMeasurer {
     }
 
     private fun wrapParagraph(paragraph: String, paint: TextPaint, maxWidth: Double, out: MutableList<String>) {
+        when (paint.whiteSpace) {
+            // No soft wrapping: the paragraph is one line however wide.
+            WhiteSpace.NoWrap, WhiteSpace.Pre -> {
+                out += paragraph
+                return
+            }
+            WhiteSpace.PreWrap, WhiteSpace.BreakSpaces -> {
+                wrapPreserving(paragraph, paint, maxWidth, out)
+                return
+            }
+            WhiteSpace.Normal, WhiteSpace.PreLine -> Unit
+        }
         if (paragraph.isEmpty()) {
             out += ""
+            return
+        }
+        if (paint.breakAll && maxWidth.isFinite()) {
+            var line = StringBuilder()
+            for (char in paragraph) {
+                if (line.isNotEmpty() && lineWidth(line.toString() + char, paint) > maxWidth) {
+                    out += line.toString()
+                    line = StringBuilder()
+                    if (char == ' ') continue
+                }
+                line.append(char)
+            }
+            out += line.toString()
             return
         }
         // A space-only run is a real advance (the collapsed space
@@ -260,6 +300,58 @@ public class DeterministicTextMeasurer : TextMeasurer {
         flush()
         if (leading.isNotEmpty()) lines[0] = leading + lines[0]
         out += lines
+    }
+
+    /**
+     * Soft-wrap keeping every space: tokens are space runs and words.
+     * `pre-wrap` lets a space run hang at the wrap point (it does not
+     * start the next line); `break-spaces` keeps the run on the line
+     * it ends and breaks after it.
+     */
+    private fun wrapPreserving(paragraph: String, paint: TextPaint, maxWidth: Double, out: MutableList<String>) {
+        if (paragraph.isEmpty()) {
+            out += ""
+            return
+        }
+        val breakSpaces = paint.whiteSpace == WhiteSpace.BreakSpaces
+        var line = StringBuilder()
+        fun flush() {
+            out += line.toString()
+            line = StringBuilder()
+        }
+        var index = 0
+        while (index < paragraph.length) {
+            val spaces = paragraph[index] == ' '
+            var end = index
+            while (end < paragraph.length && (paragraph[end] == ' ') == spaces) end++
+            var token = paragraph.substring(index, end)
+            index = end
+            while (token.isNotEmpty()) {
+                val candidate = line.toString() + token
+                when {
+                    lineWidth(candidate, paint) <= maxWidth -> {
+                        line.append(token)
+                        token = ""
+                    }
+                    spaces && !breakSpaces -> {
+                        // Hanging spaces: fill what fits, wrap, drop rest.
+                        val remaining = maxWidth - lineWidth(line.toString(), paint)
+                        val room = if (remaining <= 0.0) 0 else fittingPrefix(token, paint, remaining)
+                        line.append(token.take(room))
+                        flush()
+                        token = ""
+                    }
+                    line.isNotEmpty() -> flush()
+                    else -> {
+                        val cut = fittingPrefix(token, paint, maxWidth)
+                        line.append(token.take(cut))
+                        token = token.drop(cut)
+                        if (token.isNotEmpty()) flush()
+                    }
+                }
+            }
+        }
+        flush()
     }
 
     /** Longest prefix of [word] fitting [maxWidth]; at least one glyph. */
@@ -390,17 +482,52 @@ public class LayoutEngine(
     public val density: Float = 1f,
     public val fontScale: Float = 1f,
 ) {
-    /** Lays [root] out in [viewport]; the root may use the full viewport size. */
+    /**
+     * Lays [root] out in [viewport]; the root may use the full viewport
+     * size. Out-of-flow descendants resolve against their containing
+     * block: the nearest positioned ancestor, the viewport for `fixed`
+     * and for `absolute` with no positioned ancestor (the initial
+     * containing block).
+     */
     public fun layout(root: UiNode, viewport: Viewport): PlacedNode {
         val constraints = Constraints(
             maxWidth = viewport.widthDp,
             maxHeight = viewport.heightDp,
         )
-        return measure(root, constraints).placeAt(Point.ZERO)
+        val viewportSize = Size(viewport.widthDp, viewport.heightDp)
+        val measured = resolveOutOfFlow(
+            measured = measureNode(root, constraints),
+            absoluteBlock = viewportSize,
+            fixedBlock = viewportSize,
+            density = density,
+            fontScale = fontScale,
+            measureChild = ::measureNode,
+        )
+        return measured.placeAt(Point.ZERO)
     }
 
-    /** Measures [node] under [constraints] (padding and size spec applied). */
+    /**
+     * Measures [node] under [constraints] (padding and size spec
+     * applied). A standalone measure has no viewport, so out-of-flow
+     * descendants with no positioned ancestor inside the subtree (and
+     * `fixed` descendants) resolve against this node's box instead of
+     * the viewport — declared fallback; [layout] is the viewport-true
+     * entry point.
+     */
     public fun measure(node: UiNode, constraints: Constraints): MeasuredNode {
+        val measured = measureNode(node, constraints)
+        return resolveOutOfFlow(
+            measured = measured,
+            absoluteBlock = measured.size,
+            fixedBlock = measured.size,
+            density = density,
+            fontScale = fontScale,
+            measureChild = ::measureNode,
+        )
+    }
+
+    /** Recursive measure; out-of-flow leftovers stay pending for the caller. */
+    private fun measureNode(node: UiNode, constraints: Constraints): MeasuredNode {
         val padding = node.paddingInsets
         val specified = applySizeSpec(node, constraints)
         val contentConstraints = specified.deflate(padding)
@@ -420,9 +547,11 @@ public class LayoutEngine(
             val shift = relativeShift(
                 child.measured.node,
                 Size(
-                    total.width - padding.horizontal,
-                    total.height - padding.vertical,
+                    max(0.0, total.width - padding.horizontal),
+                    max(0.0, total.height - padding.vertical),
                 ),
+                density,
+                fontScale,
             )
             PlacedChild(
                 offset = Point(
@@ -432,7 +561,23 @@ public class LayoutEngine(
                 measured = child.measured,
             )
         }
-        return MeasuredNode(node, total, children)
+        val measured = MeasuredNode(node, total, children)
+        // A positioned node is the containing block for its pending
+        // absolute descendants (nearest positioned ancestor wins, so
+        // deeper positioned subtrees already resolved theirs). Fixed
+        // descendants stay pending for the viewport at the root.
+        return if (node.isPositioned()) {
+            resolveOutOfFlow(
+                measured = measured,
+                absoluteBlock = total,
+                fixedBlock = null,
+                density = density,
+                fontScale = fontScale,
+                measureChild = ::measureNode,
+            )
+        } else {
+            measured
+        }
     }
 
     /**
@@ -516,24 +661,12 @@ public class LayoutEngine(
         return effectiveMin to effectiveMax
     }
 
-    /** Visual shift of a `position: relative` child; zero otherwise. */
-    private fun relativeShift(child: UiNode, contentSize: Size): Point {
-        if (child.positionKeyword() != "relative") return Point.ZERO
-        val dx = child.offsetProp("left", contentSize.width, density, fontScale)
-            ?: child.offsetProp("right", contentSize.width, density, fontScale)?.let { -it }
-            ?: 0.0
-        val dy = child.offsetProp("top", contentSize.height, density, fontScale)
-            ?: child.offsetProp("bottom", contentSize.height, density, fontScale)?.let { -it }
-            ?: 0.0
-        return Point(dx, dy)
-    }
-
     private inner class EngineScope : MeasureScope {
         override val density: Float get() = this@LayoutEngine.density
         override val fontScale: Float get() = this@LayoutEngine.fontScale
         override val textMeasurer: TextMeasurer get() = this@LayoutEngine.textMeasurer
 
         override fun measure(child: UiNode, constraints: Constraints): MeasuredNode =
-            this@LayoutEngine.measure(child, constraints)
+            this@LayoutEngine.measureNode(child, constraints)
     }
 }

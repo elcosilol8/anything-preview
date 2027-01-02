@@ -227,6 +227,8 @@ class LayoutFlexPositionTest {
         val placed = layout(
             node(
                 NodeKinds.Column,
+                // Positioned, so it is the absolute child's containing block.
+                props = mapOf("position" to PropValue.Str("relative")),
                 style = Style(width = SizeSpec.Fixed(200.0), height = SizeSpec.Fixed(100.0)),
                 children = listOf(
                     box("flow", 50.0, 30.0),
@@ -252,6 +254,7 @@ class LayoutFlexPositionTest {
         val placed = layout(
             node(
                 NodeKinds.Box,
+                props = mapOf("position" to PropValue.Str("relative")),
                 style = Style(width = SizeSpec.Fixed(200.0), height = SizeSpec.Fixed(100.0)),
                 children = listOf(
                     node(

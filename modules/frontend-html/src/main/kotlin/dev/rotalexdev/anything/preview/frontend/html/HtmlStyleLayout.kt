@@ -76,9 +76,6 @@ internal val RAW_PROP_PROPERTIES: List<String> = listOf(
     "list-style-type",
     "pointer-events",
     "user-select",
-    "word-break",
-    "overflow-wrap",
-    "text-indent",
 )
 
 internal val BORDER_STYLES: Set<String> = setOf(

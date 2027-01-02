@@ -21,6 +21,9 @@ internal data class InheritedStyle(
     val lineHeight: Double? = null,
     val textTransform: String? = null,
     val whiteSpace: String? = null,
+    val wordSpacingDp: Double? = null,
+    val tabSize: Int? = null,
+    val textIndentDp: Double? = null,
 )
 
 /** Container kinds CSS `display`/`overflow` may reshape; controls keep their kind. */

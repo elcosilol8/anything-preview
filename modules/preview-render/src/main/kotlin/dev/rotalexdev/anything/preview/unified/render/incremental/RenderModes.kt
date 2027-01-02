@@ -4,6 +4,7 @@ import dev.rotalexdev.anything.preview.unified.render.DeterministicTextMeasurer
 import dev.rotalexdev.anything.preview.unified.render.Size
 import dev.rotalexdev.anything.preview.unified.render.TextMeasurer
 import dev.rotalexdev.anything.preview.unified.render.TextPaint
+import dev.rotalexdev.anything.preview.unified.render.WhiteSpace
 import kotlin.math.ceil
 import kotlin.math.max
 
@@ -168,13 +169,17 @@ public class FastTextMeasurer(public val charWidthFactor: Double = 0.50) : TextM
         var lines = 0
         for (paragraph in text.split('\n')) {
             val paragraphWidth = paragraph.length * charWidth
-            val paragraphLines = if (maxWidth.isFinite() && maxWidth > 0.0) {
+            val noWrap = paint.whiteSpace == WhiteSpace.Pre || paint.whiteSpace == WhiteSpace.NoWrap
+            val paragraphLines = if (!noWrap && maxWidth.isFinite() && maxWidth > 0.0) {
                 max(1, ceil(paragraphWidth / maxWidth).toInt())
             } else {
                 1
             }
             lines += paragraphLines
-            widest = max(widest, minOf(paragraphWidth, if (maxWidth.isFinite()) maxWidth else paragraphWidth))
+            widest = max(
+                widest,
+                if (noWrap) paragraphWidth else minOf(paragraphWidth, if (maxWidth.isFinite()) maxWidth else paragraphWidth),
+            )
         }
         val cappedLines = minOf(lines, paint.maxLines)
         return Size(widest, cappedLines * paint.effectiveLineHeight)
@@ -183,7 +188,8 @@ public class FastTextMeasurer(public val charWidthFactor: Double = 0.50) : TextM
     override fun wrap(text: String, paint: TextPaint, maxWidth: Double): List<String> {
         if (text.isEmpty()) return listOf("")
         val charWidth = paint.fontSize * charWidthFactor
-        val maxChars = if (maxWidth.isFinite() && maxWidth > 0.0) {
+        val noWrap = paint.whiteSpace == WhiteSpace.Pre || paint.whiteSpace == WhiteSpace.NoWrap
+        val maxChars = if (!noWrap && maxWidth.isFinite() && maxWidth > 0.0) {
             max(1, (maxWidth / charWidth).toInt())
         } else {
             Int.MAX_VALUE

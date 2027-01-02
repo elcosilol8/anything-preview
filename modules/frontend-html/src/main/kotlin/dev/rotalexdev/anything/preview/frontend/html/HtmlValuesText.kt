@@ -66,6 +66,49 @@ internal fun splitValueTokens(value: String): List<String> {
 /** Collapses whitespace runs (HTML text rendering) and trims; NBSP is preserved. */
 internal fun collapseWhitespace(text: String): String = text.replace(WHITESPACE_RUN, " ").trim()
 
+/** Modes that preserve spaces and forced breaks (`pre` family). */
+internal fun preservesWhitespace(whiteSpace: String?): Boolean =
+    whiteSpace in setOf("pre", "pre-wrap", "break-spaces")
+
+/**
+ * Text as CSS white-space processing leaves it for [whiteSpace]:
+ * `pre`/`pre-wrap`/`break-spaces` keep spaces and breaks (tabs expand
+ * to the tab stop (default 8 columns)), `pre-line` keeps breaks but
+ * collapses space runs and trims line edges, everything else collapses
+ * fully. NBSP is never whitespace here.
+ */
+internal fun applyWhiteSpace(text: String, whiteSpace: String?, tabSize: Int = 8): String {
+    val normalized = text.replace("\r\n", "\n").replace('\r', '\n')
+    return when {
+        preservesWhitespace(whiteSpace) -> expandTabs(normalized, tabSize.coerceAtLeast(1))
+        whiteSpace == "pre-line" -> normalized.split('\n')
+            .joinToString("\n") { collapseWhitespace(it) }
+            .trim('\n')
+        else -> collapseWhitespace(normalized)
+    }
+}
+
+private fun expandTabs(text: String, tabSize: Int): String = buildString {
+    var column = 0
+    for (char in text) {
+        when (char) {
+            '\t' -> {
+                val spaces = tabSize - column % tabSize
+                repeat(spaces) { append(' ') }
+                column += spaces
+            }
+            '\n' -> {
+                append(char)
+                column = 0
+            }
+            else -> {
+                append(char)
+                column++
+            }
+        }
+    }
+}
+
 internal val WHITESPACE_RUN: Regex = Regex("""[ \t\r\n\f]+""")
 internal val LENGTH_PATTERN: Regex = Regex("""([+-]?(?:\d+(?:\.\d+)?|\.\d+)(?:e[+-]?\d+)?)([a-z%]+)""")
 

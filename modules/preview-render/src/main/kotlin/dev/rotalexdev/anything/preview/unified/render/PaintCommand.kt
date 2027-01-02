@@ -148,6 +148,12 @@ public data class TextPaint(
     public val lineHeight: Double = 0.0,
     /** Extra advance between glyphs, in sp-equivalent dp (Material letter spacing). */
     public val letterSpacing: Double = 0.0,
+    /** CSS white-space processing the measurer applies when wrapping. */
+    public val whiteSpace: WhiteSpace = WhiteSpace.Normal,
+    /** Extra advance per space glyph (CSS `word-spacing`), dp. */
+    public val wordSpacing: Double = 0.0,
+    /** CSS `word-break: break-all` / `overflow-wrap: anywhere`: fill lines inside words. */
+    public val breakAll: Boolean = false,
 ) {
     init {
         require(fontSize > 0.0) { "fontSize must be > 0" }
@@ -159,6 +165,9 @@ public data class TextPaint(
 }
 
 public enum class TextAlign { Start, Center, End }
+
+/** CSS `white-space` modes, as far as wrapping/measurement care. */
+public enum class WhiteSpace { Normal, NoWrap, Pre, PreWrap, PreLine, BreakSpaces }
 
 /** Where an [PaintCommand.Image] gets its pixels. */
 public sealed interface ImageSource {

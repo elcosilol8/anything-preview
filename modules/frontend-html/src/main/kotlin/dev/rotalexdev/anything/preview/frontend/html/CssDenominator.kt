@@ -413,4 +413,10 @@ internal val INTERPRETED_CSS_PROPERTIES: Set<String> = setOf(
     "line-height", "letter-spacing", "text-align",
     "text-transform", "white-space", "vertical-align", "object-fit",
     "text-overflow", "grid-column", "grid-row", "direction",
+    "word-spacing", "tab-size", "text-indent", "word-break", "overflow-wrap",
+    "text-decoration-line", "text-decoration-style", "text-decoration-color",
+    "text-decoration-thickness", "list-style-position", "accent-color",
+    "caret-color", "object-position",
+    "grid-auto-flow", "grid-column-start", "grid-column-end",
+    "grid-row-start", "grid-row-end",
 )

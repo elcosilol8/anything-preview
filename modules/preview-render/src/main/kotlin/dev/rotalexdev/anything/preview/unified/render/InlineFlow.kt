@@ -125,7 +125,7 @@ public object InlineFlowLayout : LayoutStrategy {
         val height = rows.sumOf { it.height }
         val size = constraints.constrain(Size(width, height))
         val placed = placeRows(node, rows, width) +
-            placeOutOfFlowChildren(node.children.filter { it.isOutOfFlow() }, size, scope)
+            placeOutOfFlowChildren(node.children.filter { it.isOutOfFlow() })
         return MeasuredNode(node, size, placed)
     }
 

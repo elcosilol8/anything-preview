@@ -16,7 +16,11 @@ import dev.rotalexdev.anything.preview.unified.render.PlacedNode
 import dev.rotalexdev.anything.preview.unified.render.Point
 import dev.rotalexdev.anything.preview.unified.render.Size
 import dev.rotalexdev.anything.preview.unified.render.TextMeasurer
+import dev.rotalexdev.anything.preview.unified.render.isOutOfFlow
+import dev.rotalexdev.anything.preview.unified.render.isPositioned
 import dev.rotalexdev.anything.preview.unified.render.paddingInsets
+import dev.rotalexdev.anything.preview.unified.render.relativeShift
+import dev.rotalexdev.anything.preview.unified.render.resolveOutOfFlow
 
 /**
  * Incremental layout (9A): measure results cached by
@@ -38,6 +42,15 @@ import dev.rotalexdev.anything.preview.unified.render.paddingInsets
  * strategy that reads outside state breaks that contract exactly as it
  * would break any memo; [registryVersion] is the caller's lever to
  * invalidate when registrations change.
+ *
+ * Out-of-flow boxes follow the stock engine's containing-block rules
+ * (see ContainingBlock.kt): strategies append placeholders, a
+ * positioned node's measure resolves its pending absolute descendants
+ * before caching (their bounds depend only on that node's size, which
+ * the constraints already key), and root/viewport resolution happens
+ * after the cached measure on every call, never inside the cache — a
+ * cached static subtree with a pending placeholder therefore stays
+ * valid under any containing block.
  *
  * A hit returns a tree referencing the *old* node instances. Since the
  * hash ignores spans, those spans may be stale; [rebindOnHit] rebuilds
@@ -84,11 +97,38 @@ public class IncrementalLayoutEngine(
 
     public fun layout(root: UiNode, viewport: Viewport): PlacedNode {
         val constraints = Constraints(maxWidth = viewport.widthDp, maxHeight = viewport.heightDp)
-        return measure(root, constraints).placeAt(Point.ZERO)
+        val viewportSize = Size(viewport.widthDp, viewport.heightDp)
+        val measured = resolveOutOfFlow(
+            measured = measureCached(root, constraints),
+            absoluteBlock = viewportSize,
+            fixedBlock = viewportSize,
+            density = density,
+            fontScale = fontScale,
+            measureChild = ::measureCached,
+        )
+        return measured.placeAt(Point.ZERO)
     }
 
-    /** Measures [node] under [constraints], cache-first. */
+    /**
+     * Measures [node] under [constraints], cache-first. Like the stock
+     * engine's standalone measure, out-of-flow leftovers resolve
+     * against this node's box (no viewport here); [layout] resolves
+     * them against the viewport.
+     */
     public fun measure(node: UiNode, constraints: Constraints): MeasuredNode {
+        val measured = measureCached(node, constraints)
+        return resolveOutOfFlow(
+            measured = measured,
+            absoluteBlock = measured.size,
+            fixedBlock = measured.size,
+            density = density,
+            fontScale = fontScale,
+            measureChild = ::measureCached,
+        )
+    }
+
+    /** Cache-first recursive measure; root leftovers stay pending. */
+    private fun measureCached(node: UiNode, constraints: Constraints): MeasuredNode {
         val key = MeasureKey(hasher.hash(node), constraints, fingerprint)
         cache[key]?.let { cached ->
             cacheHits++
@@ -135,12 +175,36 @@ public class IncrementalLayoutEngine(
             ),
         )
         val children = content.children.map { child ->
+            val shift = relativeShift(
+                child.measured.node,
+                Size(
+                    maxOf(0.0, total.width - padding.horizontal),
+                    maxOf(0.0, total.height - padding.vertical),
+                ),
+                density,
+                fontScale,
+            )
             PlacedChild(
-                offset = Point(child.offset.x + padding.left, child.offset.y + padding.top),
+                offset = Point(
+                    child.offset.x + padding.left + shift.x,
+                    child.offset.y + padding.top + shift.y,
+                ),
                 measured = child.measured,
             )
         }
-        return MeasuredNode(node, total, children)
+        val measured = MeasuredNode(node, total, children)
+        return if (node.isPositioned()) {
+            resolveOutOfFlow(
+                measured = measured,
+                absoluteBlock = total,
+                fixedBlock = null,
+                density = density,
+                fontScale = fontScale,
+                measureChild = ::measureCached,
+            )
+        } else {
+            measured
+        }
     }
 
     private fun applySizeSpec(node: UiNode, constraints: Constraints): Constraints {
@@ -169,6 +233,12 @@ public class IncrementalLayoutEngine(
 
     /** Substitutes [newNode] instances into a cached measured tree, by structure. */
     private fun rebind(cached: MeasuredNode, newNode: UiNode): MeasuredNode {
+        // An unresolved out-of-flow placeholder has no measured children
+        // to zip; rebind the node itself so resolution measures the
+        // current instance, not the cached one.
+        if (cached.children.isEmpty() && !cached.containingBlockResolved && newNode.isOutOfFlow()) {
+            return MeasuredNode(newNode, cached.size)
+        }
         if (cached.node.kind != newNode.kind || cached.children.size != newNode.children.size) return cached
         return MeasuredNode(
             node = newNode,
@@ -176,7 +246,7 @@ public class IncrementalLayoutEngine(
             children = cached.children.mapIndexed { index, child ->
                 PlacedChild(child.offset, rebind(child.measured, newNode.children[index]))
             },
-        )
+        ).also { it.containingBlockResolved = cached.containingBlockResolved }
     }
 
     private inner class EngineScope : MeasureScope {
@@ -185,7 +255,7 @@ public class IncrementalLayoutEngine(
         override val textMeasurer: TextMeasurer get() = this@IncrementalLayoutEngine.textMeasurer
 
         override fun measure(child: UiNode, constraints: Constraints): MeasuredNode =
-            this@IncrementalLayoutEngine.measure(child, constraints)
+            this@IncrementalLayoutEngine.measureCached(child, constraints)
     }
 
     public companion object {

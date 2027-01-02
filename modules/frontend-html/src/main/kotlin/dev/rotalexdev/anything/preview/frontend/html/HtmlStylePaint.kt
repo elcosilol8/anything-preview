@@ -128,6 +128,28 @@ internal fun HtmlConverter.applyTextStyle(
         draft.props["whiteSpace"] = PropValue.Str(it)
         if (it == "nowrap") draft.props["maxLines"] = PropValue.Num(1.0)
     }
+    var wordSpacing = inherited.wordSpacingDp
+    take("word-spacing")?.let { value ->
+        val dp = if (value.trim().lowercase() == "normal") {
+            0.0
+        } else {
+            cssLengthDp(value, viewport, fontSizeDp = draft.fontSizeDp)
+        }
+        if (dp == null) invalid("word-spacing", value, "normal or a length") else wordSpacing = dp
+    }
+    wordSpacing?.let { draft.props["wordSpacing"] = PropValue.Dim(it, DimUnit.DP) }
+    var tabSize = inherited.tabSize
+    take("tab-size")?.let { value ->
+        val parsed = value.trim().toIntOrNull()?.takeIf { it in 1..64 }
+        if (parsed == null) invalid("tab-size", value, "an integer in 1..64") else tabSize = parsed
+    }
+    tabSize?.let { draft.props["tabSize"] = PropValue.Num(it.toDouble()) }
+    var textIndent = inherited.textIndentDp
+    take("text-indent")?.let { value ->
+        val dp = cssLengthDp(value, viewport, fontSizeDp = draft.fontSizeDp)
+        if (dp == null) invalid("text-indent", value, "a length") else textIndent = dp
+    }
+    textIndent?.let { draft.props["textIndent"] = PropValue.Dim(it, DimUnit.DP) }
     val resolved = InheritedStyle(
         customProperties = declarations.filterKeys { it.startsWith("--") },
         color = color,
@@ -139,6 +161,9 @@ internal fun HtmlConverter.applyTextStyle(
         lineHeight = lineHeight,
         textTransform = textTransform,
         whiteSpace = whiteSpace,
+        wordSpacingDp = wordSpacing,
+        tabSize = tabSize,
+        textIndentDp = textIndent,
     )
     applyTextProps(draft, resolved)
     applyDeclaredTextProps(draft, declaredFontSize, declaredTextAlign, declaredLineHeight, fontSize)

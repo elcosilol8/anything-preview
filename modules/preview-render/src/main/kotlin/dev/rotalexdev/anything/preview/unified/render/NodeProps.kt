@@ -32,7 +32,15 @@ import dev.rotalexdev.anything.preview.unified.ir.UiNode
  * | `arrangement` | EnumVal/Str | flex main-axis distribution |
  * | `alignment` | EnumVal/Str | flex cross-axis / stack alignment |
  * | `wrap` | Bool | flex line wrapping |
- * | `columns`, `columnSpan`, `rowSpan` | Num | grid placement |
+ * | `columns`/`columnCount`, `rows`/`rowCount` | Num | declared grid track counts |
+ * | `columnSpan`/`gridColumnSpan`, `rowSpan`/`gridRowSpan` | Num | grid item spans |
+ * | `gridColumnStart`, `gridRowStart` | Num | CSS grid start lines (1-based;
+ * negative counts back from the last declared line) |
+ * | `gridColumn`, `gridRow` | Num | XAML `Grid.Column`/`Grid.Row` cell
+ * indexes (0-based; the CSS raw strings of the same name are not numeric
+ * and never reach placement) |
+ * | `gridAutoFlow` (alias `autoFlow`) | Str | `row`/`column`, optionally
+ * `dense` (`row dense`, `column dense`, bare `dense` = row dense) |
  * | `alignSelf` | EnumVal/Str | per-child stack/flex alignment override |
  * | `inline` | Bool | inline-level child inside an `inline-flow` container |
  * | `lineBreak` | Bool | forced line break inside `inline-flow` (`<br>`) |
@@ -46,10 +54,17 @@ import dev.rotalexdev.anything.preview.unified.ir.UiNode
  * | `flexShrink`, `flexBasis` | Num, Num/Dim/Str | CSS flex item shrink factor (declared; HTML seeds the CSS initial 1)
  * and main-size base (length, fraction of the container main size, or
  * `auto`/`content`); resolved by the flex strategy |
- * | `position` | Str | CSS positioning: `static`/`relative` stay in flow
- * (relative shifts by its offsets), `absolute`/`fixed`/`sticky` leave the
- * flow and place against the containing block (the parent content box;
- * `fixed` has no viewport in a strategy, so it anchors like absolute) |
+ * | `position` | Str | CSS positioning: `static`/`relative`/`sticky` stay
+ * in flow (relative shifts by its offsets; sticky has no scroll offset in
+ * a preview, so it keeps its static position and its offsets act as the
+ * stick thresholds they are, not as a shift), `absolute` leaves the flow
+ * and places against its containing block — the padding box of the
+ * nearest positioned ancestor, or the viewport (initial containing
+ * block) when there is none — and `fixed` leaves the flow and places
+ * against the viewport. A standalone `measure` without a viewport
+ * resolves both against the measured root's box instead, declared.
+ * Transformed/filtered ancestors also form containing blocks in CSS;
+ * the IR carries no such flag, so only positioned ancestors count here |
  * | `top`/`right`/`bottom`/`left` | Dim | positioning offsets; a fraction
  * Dim resolves against the containing block extent on that axis |
  * | `anchors` | MapVal | QML anchors (`fill`/`centerIn`/`left`/`right`/
@@ -201,8 +216,21 @@ internal fun UiNode.positionKeyword(): String = when (val keyword = propEnum("po
     else -> "static"
 }
 
-/** True when CSS positioning takes this node out of its parent's flow. */
-internal fun UiNode.isOutOfFlow(): Boolean = positionKeyword() in setOf("absolute", "fixed", "sticky")
+/**
+ * True when CSS positioning takes this node out of its parent's flow.
+ * `sticky` is not out of flow: without a scroll offset it occupies its
+ * static position like a relative box (its `top`/`bottom` are stick
+ * thresholds, not shifts), so strategies lay it out in flow.
+ */
+internal fun UiNode.isOutOfFlow(): Boolean = positionKeyword() in setOf("absolute", "fixed")
+
+/**
+ * True when this node is positioned (`relative`/`absolute`/`fixed`/
+ * `sticky`), so it forms the containing block for absolutely positioned
+ * descendants. CSS also makes transformed/filtered ancestors containing
+ * blocks; the IR has no such flag, so positioned is the whole rule here.
+ */
+internal fun UiNode.isPositioned(): Boolean = positionKeyword() != "static"
 
 /**
  * One positioning offset (`top`/`right`/`bottom`/`left`) in dp, a
