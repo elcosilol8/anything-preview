@@ -110,7 +110,6 @@ public data class Affine(
             return Affine(cos, sin, -sin, cos, 0.0, 0.0)
         }
 
-        /** Rotation around [pivot] instead of the origin. */
         /** CSS `skew(xDeg, yDeg)`: x shears by tan(x), y by tan(y). */
         public fun skew(xDegrees: Double, yDegrees: Double = 0.0): Affine = Affine(
             1.0,
@@ -121,6 +120,7 @@ public data class Affine(
             0.0,
         )
 
+        /** Rotation around [pivot] instead of the origin. */
         public fun rotate(degrees: Double, pivot: Point): Affine =
             translate(pivot.x, pivot.y) * rotate(degrees) * translate(-pivot.x, -pivot.y)
     }
