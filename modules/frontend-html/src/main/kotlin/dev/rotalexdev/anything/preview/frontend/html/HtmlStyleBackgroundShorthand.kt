@@ -102,16 +102,7 @@ private fun parseBackgroundLayer(text: String): BackgroundLayerParts {
                 if (parts.image != null) parts.valid = false else parts.image = token
             }
             lower in BACKGROUND_REPEAT_KEYWORDS -> {
-                // Two-keyword repeat (repeat space) is one value.
-                val next = tokens.getOrNull(index + 1)?.lowercase()
-                if (next != null && next in BACKGROUND_REPEAT_KEYWORDS && parts.repeat == null) {
-                    parts.repeat = "$lower $next"
-                    index++
-                } else if (parts.repeat != null) {
-                    parts.valid = false
-                } else {
-                    parts.repeat = lower
-                }
+                if (applyRepeatToken(parts, lower, tokens.getOrNull(index + 1)?.lowercase())) index++
             }
             lower in BACKGROUND_ATTACHMENT_KEYWORDS -> {
                 if (parts.attachment != null) parts.valid = false else parts.attachment = lower
@@ -119,29 +110,62 @@ private fun parseBackgroundLayer(text: String): BackgroundLayerParts {
             lower in BACKGROUND_BOX_KEYWORD_SET -> {
                 if (parts.boxes.size >= 2) parts.valid = false else parts.boxes += lower
             }
-            token == "/" -> {
-                if (parts.position.isEmpty() || inSize) parts.valid = false else inSize = true
-            }
-            '/' in token && '(' !in token -> {
-                val split = token.split("/", limit = 2)
-                if (split[0].isNotEmpty()) parts.position += split[0]
-                if (split[1].isNotEmpty()) parts.size += split[1]
-                inSize = true
-            }
-            inSize && (lower in setOf("cover", "contain", "auto") || isBackgroundLength(token)) -> {
-                if (parts.size.size >= 2) parts.valid = false else parts.size += token
-            }
-            lower in BACKGROUND_POSITION_KEYWORDS || isBackgroundLength(token) -> {
-                if (parts.position.size >= 4) parts.valid = false else parts.position += token
-            }
-            parseCssColor(token) != null -> {
-                if (parts.color != null) parts.valid = false else parts.color = token
-            }
-            else -> parts.valid = false
+            else -> inSize = applyPositionSizeToken(parts, token, lower, inSize)
         }
         index++
     }
     return parts
+}
+
+/**
+ * One repeat keyword; a following second keyword is the same value
+ * (`repeat space`). Returns true when that next token was consumed.
+ */
+private fun applyRepeatToken(parts: BackgroundLayerParts, lower: String, next: String?): Boolean {
+    if (next != null && next in BACKGROUND_REPEAT_KEYWORDS && parts.repeat == null) {
+        parts.repeat = "$lower $next"
+        return true
+    }
+    if (parts.repeat != null) parts.valid = false else parts.repeat = lower
+    return false
+}
+
+/**
+ * Position/size/color tokens of one layer, including the `/` size
+ * separator. Returns the new in-size state.
+ */
+private fun applyPositionSizeToken(
+    parts: BackgroundLayerParts,
+    token: String,
+    lower: String,
+    inSize: Boolean,
+): Boolean {
+    when {
+        lower == "/" -> {
+            if (parts.position.isEmpty() || inSize) {
+                parts.valid = false
+                return inSize
+            }
+            return true
+        }
+        '/' in token && '(' !in token -> {
+            val split = token.split("/", limit = 2)
+            if (split[0].isNotEmpty()) parts.position += split[0]
+            if (split[1].isNotEmpty()) parts.size += split[1]
+            return true
+        }
+        inSize && (lower in setOf("cover", "contain", "auto") || isBackgroundLength(token)) -> {
+            if (parts.size.size >= 2) parts.valid = false else parts.size += token
+        }
+        lower in BACKGROUND_POSITION_KEYWORDS || isBackgroundLength(token) -> {
+            if (parts.position.size >= 4) parts.valid = false else parts.position += token
+        }
+        parseCssColor(token) != null -> {
+            if (parts.color != null) parts.valid = false else parts.color = token
+        }
+        else -> parts.valid = false
+    }
+    return inSize
 }
 
 /** A length/percentage token usable as background position/size. */

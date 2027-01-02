@@ -72,7 +72,11 @@ internal fun paintProbeContext(probe: CssPropertyProbe): String = PAINT_PROBE_CO
  * for `outline-offset`, …). The probe declaration is appended after
  * them, so it wins the cascade exactly where CSS says it should.
  */
-internal fun paintProbeBaselineExtra(probe: CssPropertyProbe): String = when {
+internal fun paintProbeBaselineExtra(probe: CssPropertyProbe): String =
+    paintProbeBaselineBox(probe) + paintProbeBaselinePaint(probe)
+
+/** Box/layout baselines: background layer, offsets, sizes, overflow. */
+private fun paintProbeBaselineBox(probe: CssPropertyProbe): String = when {
     probe.group == "background" && probe.name !in setOf("background", "background-image") ->
         "background-image:linear-gradient(red, blue);background-size:60px 40px;" +
             when (probe.name) {
@@ -92,6 +96,11 @@ internal fun paintProbeBaselineExtra(probe: CssPropertyProbe): String = when {
     probe.name in setOf("min-height", "min-block-size") -> "height:10px;"
     probe.name in setOf("max-height", "max-block-size") -> "height:200px;"
     probe.name.startsWith("overflow") -> "height:50px;"
+    else -> ""
+}
+
+/** Text/paint baselines: decoration, border-image, animation, grid. */
+private fun paintProbeBaselinePaint(probe: CssPropertyProbe): String = when {
     probe.name == "text-overflow" -> "white-space:nowrap;overflow:hidden;width:90px;"
     probe.name == "line-clamp" -> "width:120px;"
     probe.name == "column-rule" -> "columns:2;"
@@ -199,7 +208,11 @@ private val PAINT_PROBE_CONTEXTS: Map<String, String> = mapOf(
 )
 
 /** One enabling scene with [style] on its target element. */
-internal fun paintProbeDocument(context: String, style: String): String = when (context) {
+internal fun paintProbeDocument(context: String, style: String): String =
+    paintProbeFlexGridDocument(context, style) ?: paintProbeFlowDocument(context, style)
+
+/** Flex/grid enabling scenes; null for the flow scenes. */
+private fun paintProbeFlexGridDocument(context: String, style: String): String? = when (context) {
     "flex" ->
         """<div style="display:flex;width:300px;height:120px;background:#eeeeee;$style">
         <div style="width:60px;height:40px;background:#cc4444">A</div>
@@ -225,6 +238,11 @@ internal fun paintProbeDocument(context: String, style: String): String = when (
         <div style="width:70px;height:40px;background:#cc4444">A</div>
         <div style="width:70px;height:40px;background:#44cc44">B</div>
         <div style="width:70px;height:40px;background:#4444cc">C</div></div>"""
+    else -> null
+}
+
+/** Flow/text/table/scroll enabling scenes. */
+private fun paintProbeFlowDocument(context: String, style: String): String = when (context) {
     "tab" -> "<div style=\"white-space:pre;background:#eeeeee;$style\">a\tb\tc</div>"
     "grid" ->
         """<div style="display:grid;width:300px;height:160px;background:#eeeeee;$style">

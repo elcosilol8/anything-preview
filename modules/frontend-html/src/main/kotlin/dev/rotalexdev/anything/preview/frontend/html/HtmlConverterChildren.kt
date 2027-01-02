@@ -315,17 +315,7 @@ private fun applyTablePaint(element: HtmlElement, draft: NodeDraft, children: Li
     val rows = children.filter { it.kind == NodeKinds.Row }
     val columnCount = rows.maxOfOrNull { it.children.size } ?: 0
     val fixedLayout = (draft.props["tableLayout"] as? PropValue.EnumVal)?.name == "Fixed"
-    // Auto layout approximates content-sized columns by the longest
-    // cell text per column; fixed layout shares equally.
-    val columnWeights = (0 until columnCount).map { column ->
-        if (fixedLayout) {
-            1.0
-        } else {
-            rows.maxOfOrNull { row ->
-                row.children.getOrNull(column)?.let { cellTextLength(it) } ?: 0.0
-            }?.coerceAtLeast(1.0) ?: 1.0
-        }
-    }
+    val columnWeights = tableColumnWeights(rows, columnCount, fixedLayout)
     val totalWeight = columnWeights.sum().coerceAtLeast(1.0)
     var result = children.map { child ->
         if (child.kind != NodeKinds.Row) return@map child
@@ -363,14 +353,35 @@ private fun applyTablePaint(element: HtmlElement, draft: NodeDraft, children: Li
         )
     }
     val captionSide = (draft.props["captionSide"] as? PropValue.EnumVal)?.name
+    return moveCaptionToBottom(element, captionSide, result)
+}
+
+/**
+ * Column width weights: fixed layout shares equally; auto layout
+ * approximates content-sized columns by the longest cell text per
+ * column.
+ */
+private fun tableColumnWeights(rows: List<UiNode>, columnCount: Int, fixedLayout: Boolean): List<Double> =
+    (0 until columnCount).map { column ->
+        if (fixedLayout) {
+            1.0
+        } else {
+            rows.maxOfOrNull { row ->
+                row.children.getOrNull(column)?.let { cellTextLength(it) } ?: 0.0
+            }?.coerceAtLeast(1.0) ?: 1.0
+        }
+    }
+
+/** `caption-side: bottom`/`block-end`: the caption text node goes last. */
+private fun moveCaptionToBottom(element: HtmlElement, captionSide: String?, result: List<UiNode>): List<UiNode> =
     if (captionSide in setOf("Bottom", "BlockEnd") &&
         element.elementChildren.firstOrNull()?.tag == "caption" &&
         result.firstOrNull()?.kind == NodeKinds.Text
     ) {
-        result = result.drop(1) + result.first()
+        result.drop(1) + result.first()
+    } else {
+        result
     }
-    return result
-}
 
 /** Total text length under [node] (cell content weight for auto table layout). */
 private fun cellTextLength(node: UiNode): Double = (node.props.string("text")?.length?.toDouble() ?: 0.0) +

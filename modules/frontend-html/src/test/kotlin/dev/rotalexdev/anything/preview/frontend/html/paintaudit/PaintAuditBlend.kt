@@ -71,44 +71,46 @@ private fun blendColor(backdrop: Int, source: Int, mode: BlendMode): Int {
     )
     val back = channels(backdrop)
     val src = channels(source)
-    val out = when (mode) {
-        BlendMode.Normal -> src
-        BlendMode.Multiply -> DoubleArray(3) { back[it] * src[it] }
-        BlendMode.Screen -> DoubleArray(3) { back[it] + src[it] - back[it] * src[it] }
-        BlendMode.Overlay -> DoubleArray(3) { hardLight(src[it], back[it]) }
-        BlendMode.Darken -> DoubleArray(3) { min(back[it], src[it]) }
-        BlendMode.Lighten -> DoubleArray(3) { max(back[it], src[it]) }
-        BlendMode.ColorDodge -> DoubleArray(3) {
-            if (back[it] == 0.0) {
-                0.0
-            } else if (src[it] >= 1.0) {
-                1.0
-            } else {
-                min(1.0, back[it] / (1 - src[it]))
-            }
-        }
-        BlendMode.ColorBurn -> DoubleArray(3) {
-            if (back[it] >= 1.0) {
-                1.0
-            } else if (src[it] == 0.0) {
-                0.0
-            } else {
-                1 - min(1.0, (1 - back[it]) / src[it])
-            }
-        }
-        BlendMode.HardLight -> DoubleArray(3) { hardLight(back[it], src[it]) }
-        BlendMode.SoftLight -> DoubleArray(3) { softLight(back[it], src[it]) }
-        BlendMode.Difference -> DoubleArray(3) { kotlin.math.abs(back[it] - src[it]) }
-        BlendMode.Exclusion -> DoubleArray(3) { back[it] + src[it] - 2 * back[it] * src[it] }
+    val out = separableBlend(back, src, mode) ?: when (mode) {
         BlendMode.Hue -> setLum(setSat(src, sat(back)), lum(back))
         BlendMode.Saturation -> setLum(setSat(back, sat(src)), lum(back))
         BlendMode.Color -> setLum(src, lum(back))
         BlendMode.Luminosity -> setLum(back, lum(src))
-        BlendMode.PlusDarker -> DoubleArray(3) { max(0.0, back[it] + src[it] - 1) }
-        BlendMode.PlusLighter -> DoubleArray(3) { min(1.0, back[it] + src[it]) }
+        else -> src
     }
     fun pack(value: Double): Int = (value.coerceIn(0.0, 1.0) * 255).toInt()
     return (pack(out[0]) shl 16) or (pack(out[1]) shl 8) or pack(out[2])
+}
+
+/** Per-channel (separable) blend modes; null for the HSL modes. */
+private fun separableBlend(back: DoubleArray, src: DoubleArray, mode: BlendMode): DoubleArray? = when (mode) {
+    BlendMode.Normal -> src
+    BlendMode.Multiply -> DoubleArray(3) { back[it] * src[it] }
+    BlendMode.Screen -> DoubleArray(3) { back[it] + src[it] - back[it] * src[it] }
+    BlendMode.Overlay -> DoubleArray(3) { hardLight(src[it], back[it]) }
+    BlendMode.Darken -> DoubleArray(3) { min(back[it], src[it]) }
+    BlendMode.Lighten -> DoubleArray(3) { max(back[it], src[it]) }
+    BlendMode.ColorDodge -> DoubleArray(3) { colorDodge(back[it], src[it]) }
+    BlendMode.ColorBurn -> DoubleArray(3) { colorBurn(back[it], src[it]) }
+    BlendMode.HardLight -> DoubleArray(3) { hardLight(back[it], src[it]) }
+    BlendMode.SoftLight -> DoubleArray(3) { softLight(back[it], src[it]) }
+    BlendMode.Difference -> DoubleArray(3) { kotlin.math.abs(back[it] - src[it]) }
+    BlendMode.Exclusion -> DoubleArray(3) { back[it] + src[it] - 2 * back[it] * src[it] }
+    BlendMode.PlusDarker -> DoubleArray(3) { max(0.0, back[it] + src[it] - 1) }
+    BlendMode.PlusLighter -> DoubleArray(3) { min(1.0, back[it] + src[it]) }
+    else -> null
+}
+
+private fun colorDodge(backdrop: Double, source: Double): Double = when {
+    backdrop == 0.0 -> 0.0
+    source >= 1.0 -> 1.0
+    else -> min(1.0, backdrop / (1 - source))
+}
+
+private fun colorBurn(backdrop: Double, source: Double): Double = when {
+    backdrop >= 1.0 -> 1.0
+    source == 0.0 -> 0.0
+    else -> 1 - min(1.0, (1 - backdrop) / source)
 }
 
 private fun hardLight(backdrop: Double, source: Double): Double =
