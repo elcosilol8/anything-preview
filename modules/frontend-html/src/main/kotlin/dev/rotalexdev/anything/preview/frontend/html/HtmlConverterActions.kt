@@ -8,7 +8,7 @@ import dev.rotalexdev.anything.preview.unified.ir.Props
 import dev.rotalexdev.anything.preview.unified.ir.Role
 import dev.rotalexdev.anything.preview.unified.ir.UiNode
 
-/**
+/*
  * Node finishing for [HtmlConverter]: inline-flow layout, action
  * registration (explicit handlers plus implicit click/submit) and the
  * session event marks read back onto the node.

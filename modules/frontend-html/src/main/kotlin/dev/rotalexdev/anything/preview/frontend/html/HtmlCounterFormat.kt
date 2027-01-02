@@ -1,6 +1,6 @@
 package dev.rotalexdev.anything.preview.frontend.html
 
-/**
+/*
  * Counter style formatting (CSS Counter Styles 3) for generated
  * content and list markers: decimal, alphabetic, roman, Greek and
  * the symbol styles. See HtmlCounters.kt for the counter state.

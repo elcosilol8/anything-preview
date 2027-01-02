@@ -1,6 +1,6 @@
 package dev.rotalexdev.anything.preview.frontend.html
 
-/**
+/*
  * Quoted CSS strings: recognizing one string token and resolving its
  * backslash escapes per CSS syntax. Used by `content`, `quotes`,
  * list markers and `clip-path: path(...)`.

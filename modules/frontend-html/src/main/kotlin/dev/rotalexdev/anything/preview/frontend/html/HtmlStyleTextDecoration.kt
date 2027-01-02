@@ -2,7 +2,7 @@ package dev.rotalexdev.anything.preview.frontend.html
 
 import dev.rotalexdev.anything.preview.unified.ir.PropValue
 
-/**
+/*
  * The `text-decoration` shorthand and longhands as typed props paint
  * surfaces can read. Split out of HtmlStyleExtra.kt.
  */

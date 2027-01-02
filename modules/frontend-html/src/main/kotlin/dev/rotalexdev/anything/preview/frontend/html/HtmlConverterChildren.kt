@@ -4,7 +4,7 @@ import dev.rotalexdev.anything.preview.unified.ir.PropValue
 import dev.rotalexdev.anything.preview.unified.ir.Props
 import dev.rotalexdev.anything.preview.unified.ir.UiNode
 
-/**
+/*
  * Child conversion for [HtmlConverter]: walking an element's children
  * into IR nodes (text runs, flattened/skipped subtrees, `li` marker
  * numbering, flex/grid item seeding and `order` sorting).
@@ -268,7 +268,7 @@ private fun listTypeHint(element: HtmlElement): String? = when (element.attrValu
         ?.takeIf { it in setOf("disc", "circle", "square") }
 }
 
-/**
+/*
  * A text-bearing element whose element children are plain formatting
  * (no id/class/style/handler/link) flattens to one `text` prop; anything
  * richer keeps real child nodes so actions and styling survive.

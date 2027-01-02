@@ -2,7 +2,7 @@ package dev.rotalexdev.anything.preview.frontend.html
 
 import dev.rotalexdev.anything.preview.unified.ir.PropValue
 
-/**
+/*
  * `clip-path` basic shapes as typed props: the shape kind as an enum
  * plus the normalized shape text, validated against each shape's
  * grammar so an unreadable value warns and stays raw. Split out of
