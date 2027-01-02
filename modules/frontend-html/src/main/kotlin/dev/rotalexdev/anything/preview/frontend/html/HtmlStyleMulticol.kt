@@ -3,7 +3,7 @@ package dev.rotalexdev.anything.preview.frontend.html
 import dev.rotalexdev.anything.preview.unified.ir.DimUnit
 import dev.rotalexdev.anything.preview.unified.ir.PropValue
 
-/** Multicol, fragmentation, quotes and counter properties; see HtmlStyleEffects.kt. */
+// Multicol, fragmentation, quotes and counter properties; see HtmlStyleEffects.kt.
 /**
  * The `columns` family: the shorthand takes a column width and/or a
  * column count in either order, the longhands win over it (the cascade
