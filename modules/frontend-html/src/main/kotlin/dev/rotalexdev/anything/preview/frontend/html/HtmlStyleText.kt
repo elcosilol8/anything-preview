@@ -124,6 +124,54 @@ internal fun declaredKeyword(
     return value
 }
 
+/** Declared `word-spacing` in dp (`normal` is 0), or the inherited one. */
+internal fun HtmlConverter.declaredWordSpacing(
+    draft: NodeDraft,
+    inherited: InheritedStyle,
+    take: (String) -> String?,
+    invalid: (String, String, String) -> Unit,
+): Double? {
+    var wordSpacing = inherited.wordSpacingDp
+    take("word-spacing")?.let { value ->
+        val dp = if (value.trim().lowercase() == "normal") {
+            0.0
+        } else {
+            cssLengthDp(value, viewport, fontSizeDp = draft.fontSizeDp)
+        }
+        if (dp == null) invalid("word-spacing", value, "normal or a length") else wordSpacing = dp
+    }
+    return wordSpacing
+}
+
+/** Declared `tab-size` (an integer in 1..64), or the inherited one. */
+internal fun declaredTabSize(
+    inherited: InheritedStyle,
+    take: (String) -> String?,
+    invalid: (String, String, String) -> Unit,
+): Int? {
+    var tabSize = inherited.tabSize
+    take("tab-size")?.let { value ->
+        val parsed = value.trim().toIntOrNull()?.takeIf { it in 1..64 }
+        if (parsed == null) invalid("tab-size", value, "an integer in 1..64") else tabSize = parsed
+    }
+    return tabSize
+}
+
+/** Declared `text-indent` in dp, or the inherited one. */
+internal fun HtmlConverter.declaredTextIndent(
+    draft: NodeDraft,
+    inherited: InheritedStyle,
+    take: (String) -> String?,
+    invalid: (String, String, String) -> Unit,
+): Double? {
+    var textIndent = inherited.textIndentDp
+    take("text-indent")?.let { value ->
+        val dp = cssLengthDp(value, viewport, fontSizeDp = draft.fontSizeDp)
+        if (dp == null) invalid("text-indent", value, "a length") else textIndent = dp
+    }
+    return textIndent
+}
+
 /** Applies a resolved `text-transform` to one text run. */
 internal fun transformText(text: String, transform: String?): String = when (transform) {
     "uppercase" -> text.uppercase()

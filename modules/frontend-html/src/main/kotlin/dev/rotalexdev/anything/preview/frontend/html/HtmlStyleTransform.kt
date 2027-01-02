@@ -117,7 +117,10 @@ internal fun HtmlConverter.parseTransformList(value: String, draft: NodeDraft): 
     return tokens.map { token -> parseTransformFunction(token, draft) ?: return null }
 }
 
-/** One `name(args)` transform function as its typed map; null when unreadable. */
+/**
+ * One `name(args)` transform function as its typed map; null when
+ * unreadable. Dispatches by name to the per-family parsers below.
+ */
 private fun HtmlConverter.parseTransformFunction(token: String, draft: NodeDraft): PropValue.MapVal? {
     val open = token.indexOf('(')
     if (open <= 0 || !token.endsWith(")")) return null
@@ -131,78 +134,120 @@ private fun HtmlConverter.parseTransformFunction(token: String, draft: NodeDraft
         rawArgs.split(' ', '\t').filter { it.isNotBlank() }
     }
     if (args.any { it.isBlank() || it.any { char -> char.isWhitespace() } }) return null
+    return when (name) {
+        "translate", "translatex", "translatey" -> parseTranslateFunction(name, args, draft)
+        "scale", "scalex", "scaley" -> parseScaleFunction(name, args)
+        "rotate", "matrix" -> parseRotateMatrixFunction(name, args)
+        else -> null
+    }
+}
+
+/** A transform function map: the `fn` name plus its typed fields. */
+private fun transformFnMap(name: String, vararg fields: Pair<String, PropValue>): PropValue.MapVal =
+    PropValue.MapVal(mapOf("fn" to PropValue.Str(name), *fields))
+
+/** `translate`/`translateX`/`translateY` as a `translate` map with Dim `x`/`y`. */
+private fun HtmlConverter.parseTranslateFunction(
+    name: String,
+    args: List<String>,
+    draft: NodeDraft,
+): PropValue.MapVal? {
     fun length(arg: String): PropValue.Dim? = when (val size = parseCssSize(arg, viewport, draft.fontSizeDp)) {
         is CssSize.Dp -> PropValue.Dim(size.value, DimUnit.DP)
         is CssSize.Fraction -> PropValue.Dim(size.value, DimUnit.FRACTION)
         else -> null
     }
-    fun factor(arg: String): Double? =
-        if (arg.endsWith("%")) parseCssNumber(arg.dropLast(1))?.div(100.0) else parseCssNumber(arg)
-    fun fnMap(name: String, vararg fields: Pair<String, PropValue>): PropValue.MapVal =
-        PropValue.MapVal(mapOf("fn" to PropValue.Str(name), *fields))
+    val zero = PropValue.Dim(0.0, DimUnit.DP)
     return when (name) {
         "translate" -> {
-            if (args.size !in 1..2) return null
-            val x = length(args[0]) ?: return null
-            val y = args.getOrNull(1)?.let { length(it) ?: return null }
-                ?: PropValue.Dim(0.0, DimUnit.DP)
-            fnMap("translate", "x" to x, "y" to y)
+            if (args.size !in 1..2) {
+                null
+            } else {
+                val x = length(args[0])
+                val y = if (args.size == 2) length(args[1]) else zero
+                if (x == null || y == null) null else transformFnMap("translate", "x" to x, "y" to y)
+            }
         }
         "translatex" -> {
-            if (args.size != 1) return null
-            val x = length(args[0]) ?: return null
-            fnMap(
-                "translate",
-                "x" to x,
-                "y" to PropValue.Dim(0.0, DimUnit.DP),
-            )
+            if (args.size != 1) {
+                null
+            } else {
+                length(args[0])?.let { transformFnMap("translate", "x" to it, "y" to zero) }
+            }
         }
-        "translatey" -> {
-            if (args.size != 1) return null
-            val y = length(args[0]) ?: return null
-            fnMap(
-                "translate",
-                "x" to PropValue.Dim(0.0, DimUnit.DP),
-                "y" to y,
-            )
+        else -> {
+            if (args.size != 1) {
+                null
+            } else {
+                length(args[0])?.let { transformFnMap("translate", "x" to zero, "y" to it) }
+            }
         }
+    }
+}
+
+/** `scale`/`scaleX`/`scaleY` as a `scale` map with Num `x`/`y` factors. */
+private fun parseScaleFunction(name: String, args: List<String>): PropValue.MapVal? {
+    fun factor(arg: String): Double? =
+        if (arg.endsWith("%")) parseCssNumber(arg.dropLast(1))?.div(100.0) else parseCssNumber(arg)
+    return when (name) {
         "scale" -> {
-            if (args.size !in 1..2) return null
-            val x = factor(args[0]) ?: return null
-            val y = args.getOrNull(1)?.let { factor(it) ?: return null } ?: x
-            fnMap("scale", "x" to PropValue.Num(x), "y" to PropValue.Num(y))
+            if (args.size !in 1..2) {
+                null
+            } else {
+                val x = factor(args[0])
+                val y = if (args.size == 2) factor(args[1]) else x
+                if (x == null || y == null) {
+                    null
+                } else {
+                    transformFnMap("scale", "x" to PropValue.Num(x), "y" to PropValue.Num(y))
+                }
+            }
         }
         "scalex" -> {
-            if (args.size != 1) return null
-            val x = factor(args[0]) ?: return null
-            fnMap("scale", "x" to PropValue.Num(x), "y" to PropValue.Num(1.0))
+            if (args.size != 1) {
+                null
+            } else {
+                factor(args[0])?.let { transformFnMap("scale", "x" to PropValue.Num(it), "y" to PropValue.Num(1.0)) }
+            }
         }
-        "scaley" -> {
-            if (args.size != 1) return null
-            val y = factor(args[0]) ?: return null
-            fnMap("scale", "x" to PropValue.Num(1.0), "y" to PropValue.Num(y))
+        else -> {
+            if (args.size != 1) {
+                null
+            } else {
+                factor(args[0])?.let { transformFnMap("scale", "x" to PropValue.Num(1.0), "y" to PropValue.Num(it)) }
+            }
         }
-        "rotate" -> {
-            if (args.size != 1) return null
-            val degrees = parseCssAngleDegrees(args[0]) ?: return null
-            fnMap("rotate", "deg" to PropValue.Num(degrees))
+    }
+}
+
+/** `rotate` as a `rotate` map with Num `deg`; `matrix` with Num `a`–`f`. */
+private fun parseRotateMatrixFunction(name: String, args: List<String>): PropValue.MapVal? = when (name) {
+    "rotate" -> {
+        if (args.size != 1) {
+            null
+        } else {
+            parseCssAngleDegrees(args[0])?.let { transformFnMap("rotate", "deg" to PropValue.Num(it)) }
         }
-        "matrix" -> {
-            if (args.size != 6) return null
-            val numbers = args.map { parseCssNumber(it) ?: return null }
-            PropValue.MapVal(
-                mapOf(
-                    "fn" to PropValue.Str("matrix"),
+    }
+    else -> {
+        if (args.size != 6) {
+            null
+        } else {
+            val numbers = args.map { parseCssNumber(it) }.filterNotNull()
+            if (numbers.size != 6) {
+                null
+            } else {
+                transformFnMap(
+                    "matrix",
                     "a" to PropValue.Num(numbers[0]),
                     "b" to PropValue.Num(numbers[1]),
                     "c" to PropValue.Num(numbers[2]),
                     "d" to PropValue.Num(numbers[3]),
                     "e" to PropValue.Num(numbers[4]),
                     "f" to PropValue.Num(numbers[5]),
-                ),
-            )
+                )
+            }
         }
-        else -> null
     }
 }
 
@@ -230,24 +275,12 @@ internal fun parseCssAngleDegrees(value: String): Double? {
 internal fun HtmlConverter.parseTransformOrigin(value: String, draft: NodeDraft): Pair<PropValue.Dim, PropValue.Dim>? {
     val tokens = splitValueTokens(value.trim().lowercase())
     if (tokens.size !in 1..2) return null
-    fun fraction(amount: Double): PropValue.Dim = PropValue.Dim(amount, DimUnit.FRACTION)
-    fun axisValue(token: String, horizontal: Boolean): PropValue.Dim? = when (token) {
-        "left" -> if (horizontal) fraction(0.0) else null
-        "right" -> if (horizontal) fraction(1.0) else null
-        "top" -> if (horizontal) null else fraction(0.0)
-        "bottom" -> if (horizontal) null else fraction(1.0)
-        "center" -> fraction(0.5)
-        else -> when (val size = parseCssSize(token, viewport, draft.fontSizeDp)) {
-            is CssSize.Dp -> PropValue.Dim(size.value, DimUnit.DP)
-            is CssSize.Fraction -> fraction(size.value)
-            else -> null
-        }
-    }
+    val center = PropValue.Dim(0.5, DimUnit.FRACTION)
     if (tokens.size == 1) {
         val token = tokens[0]
         return when (token) {
-            "top", "bottom" -> fraction(0.5) to axisValue(token, horizontal = false)!!
-            else -> axisValue(token, horizontal = true)?.let { it to fraction(0.5) }
+            "top", "bottom" -> center to transformOriginAxis(token, horizontal = false, draft)!!
+            else -> transformOriginAxis(token, horizontal = true, draft)?.let { it to center }
         }
     }
     // Two values: x then y, except a leading vertical keyword swaps
@@ -256,7 +289,26 @@ internal fun HtmlConverter.parseTransformOrigin(value: String, draft: NodeDraft)
         tokens[1] in setOf("left", "right", "center")
     val xToken = if (swapped) tokens[1] else tokens[0]
     val yToken = if (swapped) tokens[0] else tokens[1]
-    val x = axisValue(xToken, horizontal = true) ?: return null
-    val y = axisValue(yToken, horizontal = false) ?: return null
+    val x = transformOriginAxis(xToken, horizontal = true, draft) ?: return null
+    val y = transformOriginAxis(yToken, horizontal = false, draft) ?: return null
     return x to y
 }
+
+/**
+ * One `transform-origin` component on one axis: a keyword for that
+ * axis as a fraction, a length as dp, a percentage as a fraction;
+ * null for a keyword of the other axis or an unreadable value.
+ */
+private fun HtmlConverter.transformOriginAxis(token: String, horizontal: Boolean, draft: NodeDraft): PropValue.Dim? =
+    when (token) {
+        "left" -> if (horizontal) PropValue.Dim(0.0, DimUnit.FRACTION) else null
+        "right" -> if (horizontal) PropValue.Dim(1.0, DimUnit.FRACTION) else null
+        "top" -> if (horizontal) null else PropValue.Dim(0.0, DimUnit.FRACTION)
+        "bottom" -> if (horizontal) null else PropValue.Dim(1.0, DimUnit.FRACTION)
+        "center" -> PropValue.Dim(0.5, DimUnit.FRACTION)
+        else -> when (val size = parseCssSize(token, viewport, draft.fontSizeDp)) {
+            is CssSize.Dp -> PropValue.Dim(size.value, DimUnit.DP)
+            is CssSize.Fraction -> PropValue.Dim(size.value, DimUnit.FRACTION)
+            else -> null
+        }
+    }

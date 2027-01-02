@@ -128,37 +128,16 @@ internal fun HtmlConverter.applyTextStyle(
         draft.props["whiteSpace"] = PropValue.Str(it)
         if (it == "nowrap") draft.props["maxLines"] = PropValue.Num(1.0)
     }
-    var wordSpacing = inherited.wordSpacingDp
-    take("word-spacing")?.let { value ->
-        val dp = if (value.trim().lowercase() == "normal") {
-            0.0
-        } else {
-            cssLengthDp(value, viewport, fontSizeDp = draft.fontSizeDp)
-        }
-        if (dp == null) invalid("word-spacing", value, "normal or a length") else wordSpacing = dp
-    }
+    val wordSpacing = declaredWordSpacing(draft, inherited, take, invalid)
     wordSpacing?.let { draft.props["wordSpacing"] = PropValue.Dim(it, DimUnit.DP) }
-    var tabSize = inherited.tabSize
-    take("tab-size")?.let { value ->
-        val parsed = value.trim().toIntOrNull()?.takeIf { it in 1..64 }
-        if (parsed == null) invalid("tab-size", value, "an integer in 1..64") else tabSize = parsed
-    }
+    val tabSize = declaredTabSize(inherited, take, invalid)
     tabSize?.let { draft.props["tabSize"] = PropValue.Num(it.toDouble()) }
-    var textIndent = inherited.textIndentDp
-    take("text-indent")?.let { value ->
-        val dp = cssLengthDp(value, viewport, fontSizeDp = draft.fontSizeDp)
-        if (dp == null) invalid("text-indent", value, "a length") else textIndent = dp
-    }
+    val textIndent = declaredTextIndent(draft, inherited, take, invalid)
     textIndent?.let { draft.props["textIndent"] = PropValue.Dim(it, DimUnit.DP) }
     val hyphens = declaredKeyword(inherited.hyphens, "hyphens", HYPHENS_KEYWORDS, take, invalid)
     hyphens?.let { draft.props["hyphens"] = PropValue.EnumVal("Hyphens", enumName(it)) }
-    val textAlignLast = declaredKeyword(
-        inherited.textAlignLast,
-        "text-align-last",
-        TEXT_ALIGN_LAST_KEYWORDS,
-        take,
-        invalid,
-    )
+    val textAlignLast =
+        declaredKeyword(inherited.textAlignLast, "text-align-last", TEXT_ALIGN_LAST_KEYWORDS, take, invalid)
     textAlignLast?.let {
         draft.props["textAlignLast"] = PropValue.EnumVal("TextAlignLast", enumName(it))
     }
