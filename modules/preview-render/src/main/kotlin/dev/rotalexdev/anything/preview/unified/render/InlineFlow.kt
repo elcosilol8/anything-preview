@@ -100,10 +100,11 @@ public object InlineFlowLayout : LayoutStrategy {
         val inFlow = node.children.withIndex().filter { !it.value.isOutOfFlow() }
         val firstInline = inFlow.firstOrNull { it.value.isInlineLevel() && !it.value.isLineBreak() }
         val runCarriesIndent = indent != 0.0 && firstInline?.value?.isBreakableText() == true
+        val firstIndex = firstInline?.index
         val children = node.children.mapIndexed { index, child ->
             when {
                 indent == 0.0 || !child.isInlineLevel() -> child
-                runCarriesIndent && index == firstInline?.index ->
+                runCarriesIndent && index == firstIndex ->
                     child.copy(props = child.props + ("textIndent" to PropValue.Dim(indent, DimUnit.DP)))
                 else -> child.withoutTextIndent()
             }
