@@ -160,7 +160,12 @@ class RenderInteractionTest {
         )
         // A rect over the untransformed layout position selects
         // nothing of it: the glyphs paint 200dp to the right.
-        val layoutSelection = Bounds(movedText.bounds.x + 1.0, movedText.bounds.y + 1.0, 20.0, movedText.bounds.height - 2.0)
+        val layoutSelection = Bounds(
+            movedText.bounds.x + 1.0,
+            movedText.bounds.y + 1.0,
+            20.0,
+            movedText.bounds.height - 2.0,
+        )
         assertFalse(
             selectedRegions(outcome.interaction, layoutSelection).contains(movedText),
         )
