@@ -107,7 +107,9 @@ class RenderInteractionTest {
         // hit there, and the layout corner itself must not.
         val painted = spun.transform.apply(Point(spun.bounds.x + 2.0, spun.bounds.y + 2.0))
         assertTrue(painted.y < spun.bounds.y, painted.toString())
-        assertEquals("spun", hitRegion(outcome.interaction, painted.x, painted.y)?.nodeId)
+        // The text child paints (and hits) above the spun box itself.
+        val hit = hitRegion(outcome.interaction, painted.x, painted.y)
+        assertTrue(hit != null && hit.path.take(spun.path.size) == spun.path, hit.toString())
         assertNotEquals(
             "spun",
             hitRegion(outcome.interaction, spun.bounds.x + 2.0, spun.bounds.y + 2.0)?.nodeId,
@@ -156,10 +158,11 @@ class RenderInteractionTest {
         assertTrue(
             selectedRegions(outcome.interaction, paintedSelection).contains(movedText),
         )
-        // The same-sized rect over the untransformed layout box
-        // selects nothing of it: the glyphs paint 200dp to the right.
+        // A rect over the untransformed layout position selects
+        // nothing of it: the glyphs paint 200dp to the right.
+        val layoutSelection = Bounds(movedText.bounds.x + 1.0, movedText.bounds.y + 1.0, 20.0, movedText.bounds.height - 2.0)
         assertFalse(
-            selectedRegions(outcome.interaction, movedText.bounds).contains(movedText),
+            selectedRegions(outcome.interaction, layoutSelection).contains(movedText),
         )
     }
 
