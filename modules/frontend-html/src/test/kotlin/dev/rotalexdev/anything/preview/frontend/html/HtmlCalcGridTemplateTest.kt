@@ -98,7 +98,8 @@ class HtmlCalcGridTemplateTest {
     @Test
     fun `grid shorthand track lists auto-flow and longhand override`() {
         val root = rootOf(
-            """<div style="display: grid; grid: auto-flow dense 30px / 1fr 2fr; grid-template-columns: 50px 50px"></div>""",
+            """<div style="display: grid; grid: auto-flow dense 30px / 1fr 2fr; """ +
+                """grid-template-columns: 50px 50px"></div>""",
         )
         assertEquals("30px", root.props.string("gridTemplateRows"))
         assertEquals("50px 50px", root.props.string("gridTemplateColumns"))

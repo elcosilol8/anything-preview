@@ -61,38 +61,49 @@ internal fun parseCssNumber(value: String): Double? = value.trim().toDoubleOrNul
  */
 internal fun parseCssSize(value: String, viewport: Viewport, fontSizeDp: Double = BASE_FONT_DP): CssSize? {
     val text = value.trim().lowercase()
-    when (text) {
-        "auto" -> return CssSize.Auto
-        "fit-content", "max-content", "min-content" -> return CssSize.Wrap
-        "0" -> return CssSize.Dp(0.0)
-    }
-    if (isCssMathFunction(text)) {
-        return when (val math = parseCssMath(text, viewport, fontSizeDp)) {
-            is CalcValue.Length -> when {
-                math.fraction == 0.0 -> CssSize.Dp(math.dp)
-                math.dp == 0.0 -> CssSize.Fraction(math.fraction)
-                else -> CssSize.Mixed(math.fraction, math.dp)
-            }
-            is CalcValue.Number -> if (math.value == 0.0) CssSize.Dp(0.0) else null
-            else -> null
+    return when (text) {
+        "auto" -> CssSize.Auto
+        "fit-content", "max-content", "min-content" -> CssSize.Wrap
+        "0" -> CssSize.Dp(0.0)
+        else -> if (isCssMathFunction(text)) {
+            mathCssSize(text, viewport, fontSizeDp)
+        } else {
+            plainCssSize(text, viewport, fontSizeDp)
         }
     }
-    val match = LENGTH_PATTERN.matchEntire(text) ?: return null
-    val amount = match.groupValues[1].toDoubleOrNull()?.takeIf { it.isFinite() } ?: return null
-    return when (match.groupValues[2]) {
-        "px", "dp" -> CssSize.Dp(amount)
-        "rem" -> CssSize.Dp(amount * BASE_FONT_DP)
-        "em" -> CssSize.Dp(amount * fontSizeDp)
-        "%" -> CssSize.Fraction(amount / 100.0)
-        "vw" -> CssSize.Dp(amount * viewport.widthDp / 100.0)
-        "vh" -> CssSize.Dp(amount * viewport.heightDp / 100.0)
-        "pt" -> CssSize.Dp(amount * 96.0 / 72.0)
-        "pc" -> CssSize.Dp(amount * 16.0)
-        "in" -> CssSize.Dp(amount * 96.0)
-        "cm" -> CssSize.Dp(amount * 96.0 / 2.54)
-        "mm" -> CssSize.Dp(amount * 96.0 / 25.4)
+}
+
+/** A math-function length as a [CssSize]; null when not a length. */
+private fun mathCssSize(text: String, viewport: Viewport, fontSizeDp: Double): CssSize? =
+    when (val math = parseCssMath(text, viewport, fontSizeDp)) {
+        is CalcValue.Length -> when {
+            math.fraction == 0.0 -> CssSize.Dp(math.dp)
+            math.dp == 0.0 -> CssSize.Fraction(math.fraction)
+            else -> CssSize.Mixed(math.fraction, math.dp)
+        }
+        is CalcValue.Number -> if (math.value == 0.0) CssSize.Dp(0.0) else null
         else -> null
     }
+
+/** A plain `amount+unit` length as a [CssSize]. */
+private fun plainCssSize(text: String, viewport: Viewport, fontSizeDp: Double): CssSize? {
+    val match = LENGTH_PATTERN.matchEntire(text) ?: return null
+    val amount = match.groupValues[1].toDoubleOrNull()?.takeIf { it.isFinite() } ?: return null
+    val dpPerUnit = when (match.groupValues[2]) {
+        "px", "dp" -> 1.0
+        "rem" -> BASE_FONT_DP
+        "em" -> fontSizeDp
+        "vw" -> viewport.widthDp / 100.0
+        "vh" -> viewport.heightDp / 100.0
+        "pt" -> 96.0 / 72.0
+        "pc" -> 16.0
+        "in" -> 96.0
+        "cm" -> 96.0 / 2.54
+        "mm" -> 96.0 / 25.4
+        "%" -> return CssSize.Fraction(amount / 100.0)
+        else -> return null
+    }
+    return CssSize.Dp(amount * dpPerUnit)
 }
 
 /** Absolute dp for a length, resolving `%` against [percentBaseDp]; null when not absolute. */

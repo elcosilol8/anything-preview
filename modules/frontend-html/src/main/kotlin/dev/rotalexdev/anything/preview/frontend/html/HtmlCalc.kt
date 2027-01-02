@@ -64,50 +64,45 @@ private fun tokenizeCalc(text: String): List<CalcToken>? {
     var index = 0
     while (index < text.length) {
         val char = text[index]
-        when {
-            char.isWhitespace() -> index++
-            char == '(' -> {
-                tokens += CalcToken.Open
-                index++
-            }
-            char == ')' -> {
-                tokens += CalcToken.Close
-                index++
-            }
-            char == ',' -> {
-                tokens += CalcToken.Comma
-                index++
-            }
-            char in "+-*/" -> {
-                val spaced = index > 0 &&
-                    text[index - 1].isWhitespace() &&
-                    index + 1 < text.length &&
-                    text[index + 1].isWhitespace()
-                tokens += CalcToken.Operator(char, spaced)
-                index++
-            }
-            char.isDigit() || char == '.' -> {
-                val match = CALC_NUMBER.find(text, index)?.takeIf { it.range.first == index }
-                    ?: return null
-                var end = match.range.last + 1
-                while (end < text.length && (text[end].isLetter() || text[end] == '%')) end++
-                val amount = match.value.toDoubleOrNull()?.takeIf { it.isFinite() } ?: return null
-                tokens += CalcToken.Operand(amount, text.substring(match.range.last + 1, end))
-                index = end
-            }
-            char.isLetter() -> {
-                var end = index
-                while (end < text.length && (text[end].isLetter() || text[end] == '-')) end++
-                val name = text.substring(index, end)
-                if (name !in setOf("calc", "min", "max", "clamp")) return null
-                tokens += CalcToken.Function(name)
-                index = end
-            }
+        val scanned: Pair<CalcToken?, Int> = when {
+            char.isWhitespace() -> null to index + 1
+            char == '(' -> CalcToken.Open to index + 1
+            char == ')' -> CalcToken.Close to index + 1
+            char == ',' -> CalcToken.Comma to index + 1
+            char in "+-*/" -> CalcToken.Operator(char, isSpacedOperator(text, index)) to index + 1
+            char.isDigit() || char == '.' -> scanCalcOperand(text, index) ?: return null
+            char.isLetter() -> scanCalcFunction(text, index) ?: return null
             else -> return null
         }
+        scanned.first?.let { tokens += it }
+        index = scanned.second
         if (tokens.size > 256) return null
     }
     return tokens
+}
+
+/** True when the operator at [index] has whitespace on both sides. */
+private fun isSpacedOperator(text: String, index: Int): Boolean = index > 0 &&
+    text[index - 1].isWhitespace() &&
+    index + 1 < text.length &&
+    text[index + 1].isWhitespace()
+
+/** One number+unit operand at [index] as (token, next index). */
+private fun scanCalcOperand(text: String, index: Int): Pair<CalcToken, Int>? {
+    val match = CALC_NUMBER.find(text, index)?.takeIf { it.range.first == index } ?: return null
+    var end = match.range.last + 1
+    while (end < text.length && (text[end].isLetter() || text[end] == '%')) end++
+    val amount = match.value.toDoubleOrNull()?.takeIf { it.isFinite() } ?: return null
+    return CalcToken.Operand(amount, text.substring(match.range.last + 1, end)) to end
+}
+
+/** One math function name at [index] as (token, next index). */
+private fun scanCalcFunction(text: String, index: Int): Pair<CalcToken, Int>? {
+    var end = index
+    while (end < text.length && (text[end].isLetter() || text[end] == '-')) end++
+    val name = text.substring(index, end)
+    if (name !in setOf("calc", "min", "max", "clamp")) return null
+    return CalcToken.Function(name) to end
 }
 
 /** Recursive-descent evaluator over [tokens] with CSS calc typing. */

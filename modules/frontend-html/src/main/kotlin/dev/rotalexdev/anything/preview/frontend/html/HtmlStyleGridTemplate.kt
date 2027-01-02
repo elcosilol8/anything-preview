@@ -89,8 +89,7 @@ internal fun parseGridTemplateShorthand(value: String, allowAutoFlow: Boolean): 
     if (text.equals("none", ignoreCase = true)) {
         return GridTemplateShorthand(rows = "none", columns = "none", areas = null, autoFlow = null)
     }
-    val sides = splitGridSlash(text) ?: return null
-    if (sides.size !in 1..2) return null
+    val sides = splitGridSlash(text)?.takeIf { it.size in 1..2 } ?: return null
     var left = sides[0].trim()
     var right = sides.getOrNull(1)?.trim()
     var autoFlow: String? = null
@@ -102,24 +101,26 @@ internal fun parseGridTemplateShorthand(value: String, allowAutoFlow: Boolean): 
         left = strippedLeft.first
         right = strippedRight?.first
     }
-    if (left.isEmpty() && right.isNullOrEmpty()) return null
-    if ('"' in left || '\'' in left) {
-        val areaRows = parseAreaRows(left) ?: return null
-        return GridTemplateShorthand(
-            rows = areaRows.second,
+    val hasAreas = '"' in left || '\'' in left
+    // A bare track list without a slash is not a valid shorthand.
+    if (!hasAreas && (right == null || (left.isEmpty() && right.isEmpty()))) return null
+    return if (hasAreas) {
+        parseAreaRows(left)?.let { areaRows ->
+            GridTemplateShorthand(
+                rows = areaRows.second,
+                columns = right?.takeIf { it.isNotEmpty() },
+                areas = areaRows.first,
+                autoFlow = autoFlow,
+            )
+        }
+    } else {
+        GridTemplateShorthand(
+            rows = left.takeIf { it.isNotEmpty() },
             columns = right?.takeIf { it.isNotEmpty() },
-            areas = areaRows.first,
+            areas = null,
             autoFlow = autoFlow,
         )
     }
-    // A bare track list without a slash is not a valid shorthand.
-    if (right == null) return null
-    return GridTemplateShorthand(
-        rows = left.takeIf { it.isNotEmpty() },
-        columns = right.takeIf { it.isNotEmpty() },
-        areas = null,
-        autoFlow = autoFlow,
-    )
 }
 
 /** Removes a leading/trailing `auto-flow [dense]`; (rest, flow or null). */
@@ -164,11 +165,8 @@ private fun parseAreaRows(left: String): Pair<String, String>? {
                 var size = "auto"
                 var cursor = index
                 while (cursor < left.length && left[cursor].isWhitespace()) cursor++
-                if (cursor < left.length &&
-                    left[cursor] != '"' &&
-                    left[cursor] != '\'' &&
-                    left[cursor] != '['
-                ) {
+                val startsSize = cursor < left.length && left[cursor] !in "\"'["
+                if (startsSize) {
                     val token = splitGridTokens(left.substring(cursor)).firstOrNull() ?: return null
                     size = token
                     index = cursor + token.length

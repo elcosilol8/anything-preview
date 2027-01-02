@@ -263,7 +263,7 @@ private fun parseCalcBound(token: String): ParsedBound? {
 }
 
 private val CALC_BOUND: Regex =
-    Regex("^(-?\\d+(?:\\.\\d+)?|-?\\.\\d+)%\\s*([+-])\\s*(\\d+(?:\\.\\d+)?|\\.\\d+)(?:px|dp)$")
+    Regex("""^(-?\d+(?:\.\d+)?|-?\.\d+)%\s*([+-])\s*(\d+(?:\.\d+)?|\.\d+)(?:px|dp)$""")
 
 /** `minmax(a, b)`: `a` length/percentage/`auto`; `b` `fr`/length/percentage/`auto`. */
 private fun parseMinMax(token: String): GridTrack? {
